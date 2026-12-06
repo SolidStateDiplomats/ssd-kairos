@@ -134,10 +134,10 @@ async function Jour({ id }: { id: string }) {
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent} />
-        <Link href={`/question/${element.questionId}`} className="text-mer underline-offset-2 hover:underline">
+        <Link href={`/question/${element.questionId}`} className={boutonPlein}>
           La question
         </Link>
-        <LienVoisin sens="suivant" voisin={element.suivant} />
+        <LienVoisin sens="suivant" voisin={element.suivant} bouton />
       </nav>
     </article>
   );
@@ -231,11 +231,25 @@ function References({ references, attribution }: { references: readonly Referenc
   );
 }
 
-function LienVoisin({ sens, voisin }: { sens: "précédent" | "suivant"; voisin: VoisinElement | null }) {
+const boutonPlein =
+  "inline-flex min-h-11 max-w-full items-center justify-center rounded-full bg-mer px-5 py-2 text-center text-sm font-medium text-white hover:bg-mer-profond";
+
+function LienVoisin({
+  sens,
+  voisin,
+  bouton = false,
+}: {
+  sens: "précédent" | "suivant";
+  voisin: VoisinElement | null;
+  bouton?: boolean;
+}) {
   if (!voisin) return <span />;
   const libelle = voisin.etat === "ouvert" ? `Jour ${sens} : ${voisin.titre}` : `Jour ${sens}`;
   return (
-    <Link href={`/jour/${voisin.id}`} className="max-w-[16rem] text-mer underline-offset-2 hover:underline">
+    <Link
+      href={`/jour/${voisin.id}`}
+      className={bouton ? `${boutonPlein} max-w-[18rem]` : "max-w-[16rem] text-mer underline-offset-2 hover:underline"}
+    >
       {libelle}
     </Link>
   );

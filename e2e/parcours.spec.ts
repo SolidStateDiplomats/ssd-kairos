@@ -78,6 +78,10 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
     return haut(".texte-long") < haut("#comprendre-titre") && haut("#comprendre-titre") < haut("#sources");
   });
   expect(ordre).toBe(true);
+  for (const nomLien of ["La question", /Jour suivant/]) {
+    const boite = await page.getByRole("link", { name: nomLien }).boundingBox();
+    expect(boite?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
   await sansDebordement(page);
   await page.screenshot({ path: `${dossier}/element-${nom}.png`, fullPage: true });
 });
