@@ -130,6 +130,8 @@ export type JalonAffiche = {
   type: "element_question" | "repere_long";
   libelle: string | null;
   annee: number | null;
+  /** Numéro de jour de la question. L'ordre de la frise n'est pas un jour. */
+  jour: number | null;
   ordre: number;
   href: string | null;
   courant: boolean;
@@ -647,19 +649,22 @@ export function preparerJalons(
   episodeId: string,
   verrouilles: ReadonlySet<string>,
   fictif = false,
+  jours: ReadonlyMap<string, number> = new Map(),
 ): JalonAffiche[] {
   return lignes.flatMap((ligne, index) => {
     const ordre = nombre(ligne.ordre) ?? index + 1;
     const type = texte(ligne.jalon_type) === "element_question" ? "element_question" : "repere_long";
-    const cible = texte(ligne.cible_episode_id);
+    const cible = texte(ligne.cible_episode_id) ?? texte(ligne.element_id);
     const verrouille = type === "element_question" && cible != null && verrouilles.has(cible);
     const courant = cible === episodeId;
     const href = type === "element_question" && cible && !courant && !verrouille ? `/jour/${cible}` : null;
+    const jourConnu = type === "element_question" && cible != null ? jours.get(cible) : undefined;
     const jalon: JalonAffiche = {
       cle: `${type}-${ordre}-${index}`,
       type,
       libelle: verrouille ? null : texte(ligne.libelle),
       annee: nombre(ligne.annee),
+      jour: jourConnu ?? null,
       ordre,
       href,
       courant,
@@ -746,6 +751,7 @@ async function lireJalons(
   id: string,
   transport: Transport,
   verrouilles: ReadonlySet<string>,
+  jours: ReadonlyMap<string, number>,
 ): Promise<{ etat: "ok"; jalons: JalonAffiche[] } | { etat: "erreur" }> {
   const vue = await lireVue(
     transport,
@@ -754,7 +760,7 @@ async function lireJalons(
   );
   if (vue.etat === "erreur") return { etat: "erreur" };
   if (vue.etat === "ok" && vue.lignes.length > 0) {
-    return { etat: "ok", jalons: preparerJalons(vue.lignes, id, verrouilles) };
+    return { etat: "ok", jalons: preparerJalons(vue.lignes, id, verrouilles, false, jours) };
   }
   if (vue.etat === "absente" && transport.mock) {
     const lignes = friseFictive(id).map((jalon) => ({
@@ -764,7 +770,7 @@ async function lireJalons(
       cible_episode_id: jalon.cibleEpisodeId,
       ordre: jalon.ordre,
     }));
-    return { etat: "ok", jalons: preparerJalons(lignes, id, verrouilles, true) };
+    return { etat: "ok", jalons: preparerJalons(lignes, id, verrouilles, true, jours) };
   }
   return { etat: "ok", jalons: [] };
 }
@@ -956,6 +962,7 @@ export async function lireElement(
   }
 
   const verrouilles = identifiantsVerrouilles(sources, ouverte, maintenant);
+  const jours = new Map(sources.map((element) => [element.id, element.rang]));
   const [episode, references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
     lireVue(transport, VUES_KAIROS.episode, `select=${COLONNES.episode}&id=eq.${encodeURIComponent(id)}&limit=1`),
     lireVue(
@@ -964,7 +971,7 @@ export async function lireElement(
       `select=${COLONNES.references}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
     ),
     lireCadrage(id, transport, source.annee),
-    lireJalons(id, transport, verrouilles),
+    lireJalons(id, transport, verrouilles, jours),
     lireNoeuds(id, transport, verrouilles),
     lireCivilisations(id, transport, source.annee),
     lirePhrases(id, transport),

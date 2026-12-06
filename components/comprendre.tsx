@@ -88,9 +88,13 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
                 className={`absolute top-4 -left-[7px] h-3.5 w-3.5 rounded-full border-2 border-papier ${jalon.courant ? "bg-terre" : "bg-olivier"}`}
               />
               <p className="text-sm text-terre">
-                {jalon.type === "repere_long" ? "Repère" : `Jour ${jalon.ordre}`}
-                {jalon.annee != null ? ` · ${formaterAnnee(jalon.annee)}` : ""}
-                {jalon.fictif ? " · Exemple" : ""}
+                {[
+                  jalon.type === "repere_long" ? "Repère" : jalon.jour != null ? `Jour ${jalon.jour}` : null,
+                  jalon.annee != null ? formaterAnnee(jalon.annee) : null,
+                  jalon.fictif ? "Exemple" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
               {jalon.verrouille ? (
                 <p className="mt-1 text-mute">À venir</p>
