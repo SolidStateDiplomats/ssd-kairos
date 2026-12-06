@@ -1,0 +1,344 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  DELAIS_RELANCE_MS,
+  ESSAIS_MAX,
+  classerRole,
+  lireAccueilQuestions,
+  lireElement,
+  lireQuestion,
+  projeterElements,
+  type ReponseTransport,
+  type Transport,
+} from "./kairos-data.ts";
+
+const MAINTENANT = new Date("2026-12-06T12:00:00+01:00");
+
+type Table = { statut: number; corps: unknown };
+
+function json(statut: number, corps: unknown): ReponseTransport {
+  return { ok: statut >= 200 && statut < 300, status: statut, json: async () => corps };
+}
+
+function transportDe(
+  tables: Record<string, Table | ((url: string) => Table)>,
+  options?: { mock?: boolean },
+) {
+  const appels: string[] = [];
+  const attentes: number[] = [];
+  const transport: Transport = {
+    env: { url: "https://exemple.test", cle: "cle-test" },
+    mock: options?.mock ?? false,
+    vols: new Map(),
+    attendre: async (ms) => {
+      attentes.push(ms);
+    },
+    fetch: async (url) => {
+      appels.push(url);
+      const vue = /\/rest\/v1\/([^?]+)/.exec(url)?.[1] ?? "";
+      const definition = tables[vue];
+      const table = typeof definition === "function" ? definition(url) : definition;
+      if (!table) return json(404, { code: "PGRST205", message: "absent" });
+      return json(table.statut, table.corps);
+    },
+  };
+  return { transport, appels, attentes };
+}
+
+function question(partiel: Record<string, unknown> = {}) {
+  return {
+    question_id: "question-a",
+    saison_code: "autre",
+    saison_nom: "Autre saison",
+    semaine: 2,
+    intitule: "Une question",
+    accroche: null,
+    presentation: null,
+    illustration_url: null,
+    illustration_generee: false,
+    debut_annee: -3000,
+    fin_annee: null,
+    date_debut: "2026-12-06",
+    est_courante: true,
+    ouverture_complete: false,
+    ...partiel,
+  };
+}
+
+function element(rang: number, jour: string, partiel: Record<string, unknown> = {}) {
+  return {
+    question_id: "question-a",
+    episode_id: `element-${rang}`,
+    rang,
+    titre: `Titre ${rang}`,
+    resume: `Résumé ${rang}`,
+    annee: -1000 + rang,
+    date_publication: jour,
+    ...partiel,
+  };
+}
+
+test("une accroche vide reprend la description déjà publiée", async () => {
+  const { transport } = transportDe({
+    v_questions: { statut: 200, corps: [question()] },
+    v_accueil_semaine: {
+      statut: 200,
+      corps: [{ question_id: "question-a", description: "Le Nil raconté simplement.", intitule: "Une question" }],
+    },
+  });
+  const accueil = await lireAccueilQuestions(transport);
+  assert.equal(accueil.etat, "ok");
+  if (accueil.etat !== "ok") return;
+  assert.equal(accueil.courante.accroche, "Le Nil raconté simplement.");
+  assert.equal(accueil.courante.illustrationUrl, null);
+  assert.equal(accueil.courante.illustrationGeneree, false);
+  assert.deepEqual(accueil.precedentes, []);
+  const page = await lireQuestion("question-a", transport, MAINTENANT);
+  assert.equal(page.etat, "ok");
+  if (page.etat !== "ok") return;
+  assert.equal(page.presentation, null);
+});
+
+test("une seule question suffit, et une vue vide se replie sur l'accueil", async () => {
+  const { transport, appels } = transportDe({
+    v_questions: { statut: 200, corps: [] },
+    v_accueil_semaine: {
+      statut: 200,
+      corps: [
+        {
+          question_id: "question-a",
+          saison_code: "autre",
+          saison_nom: "Autre saison",
+          semaine: 2,
+          intitule: "Une question",
+          description: "Accroche de repli",
+          debut_annee: -100,
+          fin_annee: 100,
+        },
+      ],
+    },
+  });
+  const accueil = await lireAccueilQuestions(transport);
+  assert.equal(accueil.etat, "ok");
+  if (accueil.etat !== "ok") return;
+  assert.equal(accueil.courante.intitule, "Une question");
+  assert.equal(accueil.courante.accroche, "Accroche de repli");
+  assert.equal(accueil.precedentes.length, 0);
+  assert.equal(appels.filter((url) => url.includes("v_questions")).length, 1);
+});
+
+test("une vue absente n'est pas relancée, une erreur l'est trois fois puis s'arrête", async () => {
+  const absente = transportDe({ v_questions: { statut: 404, corps: { code: "42P01" } }, v_accueil_semaine: { statut: 200, corps: [] } });
+  await lireAccueilQuestions(absente.transport);
+  assert.equal(absente.appels.filter((url) => url.includes("v_questions")).length, 1);
+  assert.deepEqual(absente.attentes, []);
+
+  let essais = 0;
+  const panne = transportDe({
+    v_questions: () => {
+      essais += 1;
+      return { statut: 503, corps: { message: "panne" } };
+    },
+  });
+  const resultat = await lireAccueilQuestions(panne.transport);
+  assert.equal(resultat.etat, "erreur");
+  assert.equal(essais, ESSAIS_MAX);
+  assert.deepEqual(panne.attentes, [...DELAIS_RELANCE_MS]);
+});
+
+test("deux lectures simultanées de la même ressource n'ouvrent qu'une requête", async () => {
+  let depart: () => void = () => {};
+  const porte = new Promise<void>((resoudre) => {
+    depart = resoudre;
+  });
+  let requetes = 0;
+  const transport: Transport = {
+    env: { url: "https://exemple.test", cle: "cle-test" },
+    mock: false,
+    vols: new Map(),
+    attendre: async () => {},
+    fetch: async (url) => {
+      requetes += 1;
+      if (url.includes("v_questions")) await porte;
+      if (url.includes("v_questions")) {
+        return json(200, [question({ accroche: "Déjà écrite" })]);
+      }
+      return json(200, []);
+    },
+  };
+  const lectures = Promise.all([lireAccueilQuestions(transport), lireAccueilQuestions(transport)]);
+  await Promise.resolve();
+  assert.equal(requetes, 1);
+  depart();
+  const [gauche, droite] = await lectures;
+  assert.equal(gauche.etat, "ok");
+  assert.equal(droite.etat, "ok");
+  assert.equal(requetes, 1);
+});
+
+test("l'ouverture complète montre les jours à venir, sinon leur corps reste absent", () => {
+  const sources = [1, 2].map((rang) => ({
+    id: `element-${rang}`,
+    questionId: "question-a",
+    rang,
+    titre: `Titre ${rang}`,
+    resume: `Résumé ${rang}`,
+    annee: -1000 + rang,
+    datePublication: rang === 1 ? "2026-12-06" : "2026-12-20",
+  }));
+  const ouverts = projeterElements(sources, true, MAINTENANT);
+  assert.equal(ouverts[1].etat, "ouvert");
+  if (ouverts[1].etat === "ouvert") assert.equal(ouverts[1].titre, "Titre 2");
+  const fermes = projeterElements(sources, false, MAINTENANT);
+  assert.equal(fermes[1].etat, "verrouille");
+  assert.deepEqual(Object.keys(fermes[1]).sort(), ["datePublication", "etat", "rang"]);
+});
+
+test("un jour verrouillé ne déclenche pas la lecture du récit", async () => {
+  const { transport, appels } = transportDe({
+    v_question_elements: {
+      statut: 200,
+      corps: [element(1, "2026-12-06"), element(2, "2099-01-01")],
+    },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: false, accroche: "Accroche" })] },
+  });
+  const elementLu = await lireElement("element-2", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "verrouille");
+  if (elementLu.etat === "verrouille") {
+    assert.equal("corps" in elementLu, false);
+    assert.equal("titre" in elementLu, false);
+  }
+  assert.equal(appels.some((url) => url.includes("v_episode_publie")), false);
+});
+
+test("zéro ligne masque la couche, même si les exemples sont autorisés", async () => {
+  const { transport } = transportDe(
+    {
+      v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+      v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+      v_episode_publie: { statut: 200, corps: [{ id: "element-1", titre: "Titre 1", resume: "Résumé 1", corps: "Récit." }] },
+      v_episode_references: { statut: 200, corps: [] },
+      v_episode_position: { statut: 200, corps: [] },
+      v_element_frise: { statut: 200, corps: [] },
+      v_element_noeuds: { statut: 200, corps: [] },
+      v_element_civilisation: { statut: 200, corps: [] },
+    },
+    { mock: true },
+  );
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.deepEqual(elementLu.jalons, []);
+  assert.deepEqual(elementLu.noeuds, []);
+  assert.deepEqual(elementLu.civilisations, []);
+  assert.equal(elementLu.cadrage, null);
+  assert.deepEqual(elementLu.phrases, []);
+  assert.deepEqual(elementLu.liensCausaux, []);
+});
+
+test("une vue absente peut montrer un exemple, et un rôle vide va dans Lié à", async () => {
+  assert.equal(classerRole(null), "lie");
+  assert.equal(classerRole("cause"), "cause");
+  assert.equal(classerRole("consequence"), "consequence");
+  const { transport } = transportDe(
+    {
+      v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+      v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+      v_episode_publie: { statut: 200, corps: [{ titre: "Titre 1", resume: "Résumé 1", corps: "Récit." }] },
+      v_episode_references: { statut: 200, corps: [] },
+      v_episode_position: { statut: 404, corps: { code: "42P01" } },
+      v_element_frise: { statut: 404, corps: { code: "PGRST205" } },
+      v_element_noeuds: {
+        statut: 200,
+        corps: [{ episode_id: "element-1", noeud_id: "noeud-a", libelle: "Ebsambal", role: null, description_courte: null, ordre: 1 }],
+      },
+      v_noeud_liens: { statut: 200, corps: [] },
+      v_element_civilisation: { statut: 404, corps: { code: "42P01" } },
+    },
+    { mock: true },
+  );
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.jalons.some((jalon) => jalon.fictif), true);
+  assert.equal(elementLu.civilisations[0]?.fictif, true);
+  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
+  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
+});
+
+test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal se lit en flèche", async () => {
+  const { transport } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ corps: "Récit." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: { statut: 200, corps: [] },
+    v_element_noeuds: {
+      statut: 200,
+      corps: [
+        {
+          episode_id: "element-1",
+          noeud_id: "noeud-a",
+          libelle: "Ebsambal",
+          role: null,
+          role_brut: "associe",
+          description_courte: null,
+          ordre: 1,
+          couche: "quand",
+        },
+      ],
+    },
+    v_noeud_liens: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
+    v_element_couches: {
+      statut: 200,
+      corps: [
+        { couche: "quand", phrase: "Une phrase pour situer le jour.", ordre: 1 },
+        { couche: "qui", phrase: null, ordre: 2 },
+        { couche: "pourquoi", phrase: "   ", ordre: 3 },
+      ],
+    },
+    v_element_liens_causaux: {
+      statut: 200,
+      corps: [
+        { relation: "permet", source_enonce: "La crue", cible_enonce: "la récolte", ordre: 1 },
+        { relation: null, source_enonce: null, cible_enonce: "sans cause", ordre: 2 },
+      ],
+    },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.noeuds[0]?.couche, "quand");
+  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
+  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
+  assert.deepEqual(
+    elementLu.phrases.map((phrase) => phrase.couche),
+    ["quand"],
+  );
+  assert.equal(elementLu.liensCausaux.length, 1);
+  assert.equal(elementLu.liensCausaux[0]?.relation, "permet");
+  assert.equal(elementLu.liensCausaux[0]?.source, "La crue");
+  assert.equal(elementLu.liensCausaux[0]?.cible, "la récolte");
+  assert.deepEqual(elementLu.civilisations, []);
+});
+
+test("sans l'interrupteur, une vue absente reste masquée", async () => {
+  const { transport } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ corps: "Récit." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: { statut: 404, corps: { code: "42P01" } },
+    v_element_noeuds: { statut: 404, corps: { code: "42P01" } },
+    v_element_civilisation: { statut: 404, corps: { code: "42P01" } },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.deepEqual(elementLu.jalons, []);
+  assert.deepEqual(elementLu.noeuds, []);
+  assert.deepEqual(elementLu.civilisations, []);
+});

@@ -99,7 +99,7 @@ export function SelecteurAnnees({ annees, annee, onChoisir, desactive = false }:
           <button
             key={repere.libelle}
             type="button"
-            className="shrink-0 rounded-full border border-ligne px-2 py-1 text-[0.7rem] text-mute hover:border-brique hover:text-encre disabled:opacity-40"
+            className="shrink-0 rounded-full border border-ligne px-2 py-1 text-[0.7rem] text-mute hover:border-mer hover:text-encre disabled:opacity-40"
             disabled={!pret}
             onClick={() => choisirIndex(indexLePlusProche(triees, repere.annee))}
           >

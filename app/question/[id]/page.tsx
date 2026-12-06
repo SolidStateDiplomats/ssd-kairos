@@ -1,0 +1,94 @@
+import { cacheLife, unstable_noStore as noStore } from "next/cache";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { BandeauQuestion } from "@/components/bandeau-question";
+import { ElementsQuestion } from "@/components/elements-question";
+import { EtatVide } from "@/components/etat-vide";
+import { TexteLong } from "@/components/texte-long";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { lireIdsQuestions, lireQuestion, type QuestionLue } from "@/lib/kairos-data";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateStaticParams() {
+  try {
+    const ids = await lireIdsQuestions();
+    return ids.map((id) => ({ id }));
+  } catch {
+    return [];
+  }
+}
+
+async function questionEnCache(id: string): Promise<Exclude<QuestionLue, { etat: "erreur" }>> {
+  "use cache";
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
+  const question = await lireQuestion(id);
+  if (question.etat === "erreur") throw new Error("chargement");
+  return question;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  try {
+    const { id } = await params;
+    const question = await questionEnCache(id);
+    if (question.etat === "ok") return { title: question.intitule, description: question.accroche ?? undefined };
+    return { title: MESSAGE_NON_PUBLIE };
+  } catch {
+    return { title: "Chargement impossible" };
+  }
+}
+
+export default function PageQuestion({ params }: Props) {
+  return (
+    <Suspense fallback={<p className="px-4 py-10 text-mute">Chargement…</p>}>
+      <Question params={params} />
+    </Suspense>
+  );
+}
+
+async function Question({ params }: Props) {
+  const { id } = await params;
+  let question: Exclude<QuestionLue, { etat: "erreur" }>;
+  try {
+    question = await questionEnCache(id);
+  } catch {
+    noStore();
+    return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
+  }
+  if (question.etat === "vide") {
+    return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
+  }
+  return (
+    <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
+      <p>
+        <Link href="/" className="text-sm text-mer underline-offset-2 hover:underline">
+          Toutes les questions
+        </Link>
+      </p>
+      <div className="mt-4 max-w-xs">
+        <BandeauQuestion
+          taille="petit"
+          url={question.illustrationUrl}
+          generee={question.illustrationGeneree}
+          alt={question.intitule}
+          saisonNom={question.saisonNom}
+          debutAnnee={question.debutAnnee}
+          finAnnee={question.finAnnee}
+        />
+      </div>
+      <h1 className="mt-6 max-w-[70ch] font-serif text-4xl leading-tight">{question.intitule}</h1>
+      {question.presentation ? (
+        <div className="mt-6 max-w-[70ch]">
+          <TexteLong texte={question.presentation} />
+        </div>
+      ) : null}
+      <section className="mt-10" aria-labelledby="elements-titre">
+        <h2 id="elements-titre" className="mb-4 font-serif text-2xl">
+          Les sept jours
+        </h2>
+        <ElementsQuestion elements={question.elements} />
+      </section>
+    </article>
+  );
+}

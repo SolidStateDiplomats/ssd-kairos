@@ -1,0 +1,1026 @@
+import { empriseSaison } from "../config/saison.ts";
+import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
+import { civilisationsFictives, friseFictive, noeudsFictifs } from "./mock-kairos.ts";
+import { estParu, semaineEstOuverte } from "./parution.ts";
+
+/**
+ * Lectures de la hiérarchie questions → éléments.
+ * Les noms de vues ne sont écrits qu'ici.
+ * Une erreur n'est jamais conservée : seul un succès entre dans le cache de page.
+ */
+
+export const VUES_KAIROS = {
+  questions: "v_questions",
+  elements: "v_question_elements",
+  frise: "v_element_frise",
+  noeuds: "v_element_noeuds",
+  liens: "v_noeud_liens",
+  liensCausaux: "v_element_liens_causaux",
+  couches: "v_element_couches",
+  civilisation: "v_element_civilisation",
+  accueil: "v_accueil_semaine",
+  jours: "v_semaine_jours",
+  episode: "v_episode_publie",
+  references: "v_episode_references",
+  position: "v_episode_position",
+} as const;
+
+/** Trois relances au plus, après 1 s, puis 2 s, puis 4 s. L'appel initial ne compte pas. */
+export const DELAIS_RELANCE_MS = [1000, 2000, 4000] as const;
+export const RELANCES_MAX = 3;
+export const ESSAIS_MAX = RELANCES_MAX + 1;
+
+const DELAI_REQUETE_MS = 8000;
+
+const COLONNES = {
+  questions:
+    "question_id,saison_code,saison_nom,semaine,intitule,accroche,presentation,illustration_url,illustration_generee,debut_annee,fin_annee,date_debut,est_courante,ouverture_complete",
+  elements: "question_id,episode_id,rang,titre,resume,annee,date_publication",
+  frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre",
+  noeuds: "episode_id,noeud_id,libelle,role,description_courte,ordre,couche,role_brut",
+  liens: "noeud_id,cible_type,cible_id,cible_titre,cible_question_id,cible_rang",
+  liensCausaux: "episode_id,noeud_id,relation,ordre,source_enonce,cible_enonce",
+  couches: "episode_id,couche,phrase,ordre",
+  civilisation: "episode_id,civilisation_id,nom,description_courte,entite_ids",
+  accueil: "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee",
+  jours: "id,rang,titre,resume,date_publication,question_id",
+  episode: "id,titre,resume,corps,date_publication",
+  references:
+    "episode_id,ordre,passage,fait_enonce,source_id,source_titre,source_auteur,source_url,source_licence,source_attribution",
+  position: "episode_id,annee,ouest,sud,est,nord",
+  positionCadre: "episode_id,annee,ouest,sud,est,nord,cadre_explicite",
+} as const;
+
+type Ligne = Record<string, unknown>;
+
+type Lecture =
+  | { etat: "ok"; lignes: Ligne[] }
+  | { etat: "absente" }
+  | { etat: "erreur"; statut: number };
+
+export type ReponseTransport = {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+};
+
+export type Transport = {
+  env: { url: string; cle: string } | null;
+  fetch: (url: string, init: RequestInit) => Promise<ReponseTransport>;
+  attendre: (ms: number) => Promise<void>;
+  mock: boolean;
+  vols: Map<string, Promise<Lecture>>;
+};
+
+const volsPartages = new Map<string, Promise<Lecture>>();
+
+export function configurationKairos(): { url: string; cle: string } | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !cle) return null;
+  return { url: url.replace(/\/$/, ""), cle };
+}
+
+export function transportParDefaut(): Transport {
+  return {
+    env: configurationKairos(),
+    fetch: (url, init) => fetch(url, init),
+    attendre: (ms) => new Promise((resoudre) => setTimeout(resoudre, ms)),
+    mock: process.env.NEXT_PUBLIC_KAIROS_MOCK === "1",
+    vols: volsPartages,
+  };
+}
+
+export type QuestionCarte = {
+  id: string;
+  saisonNom: string | null;
+  semaine: number | null;
+  intitule: string;
+  accroche: string | null;
+  illustrationUrl: string | null;
+  illustrationGeneree: boolean;
+  debutAnnee: number | null;
+  finAnnee: number | null;
+};
+
+export type AccueilLu =
+  | { etat: "ok"; courante: QuestionCarte; precedentes: QuestionCarte[] }
+  | { etat: "vide" }
+  | { etat: "erreur" };
+
+export type ElementCarte =
+  | {
+      etat: "ouvert";
+      id: string;
+      rang: number;
+      titre: string;
+      resume: string;
+      annee: number | null;
+      datePublication: string;
+    }
+  | { etat: "verrouille"; rang: number; datePublication: string };
+
+export type QuestionLue =
+  | (QuestionCarte & { etat: "ok"; presentation: string | null; elements: ElementCarte[] })
+  | { etat: "vide" }
+  | { etat: "erreur" };
+
+export type JalonAffiche = {
+  cle: string;
+  type: "element_question" | "repere_long";
+  libelle: string | null;
+  annee: number | null;
+  ordre: number;
+  href: string | null;
+  courant: boolean;
+  verrouille: boolean;
+  fictif: boolean;
+};
+
+export type LienAffiche = { href: string; titre: string };
+
+export type GroupeNoeud = "cause" | "consequence" | "lie";
+
+export type Couche = "quand" | "ou" | "pourquoi" | "qui";
+
+export type NoeudAffiche = {
+  id: string;
+  libelle: string;
+  description: string | null;
+  groupe: GroupeNoeud;
+  couche: Couche | null;
+  liens: LienAffiche[];
+  ordre: number;
+  fictif: boolean;
+};
+
+export type PhraseCouche = {
+  couche: Couche;
+  phrase: string;
+  ordre: number;
+};
+
+export type LienCausal = {
+  relation: string | null;
+  source: string;
+  cible: string;
+  ordre: number;
+  fictif: boolean;
+};
+
+export type CivilisationAffiche = {
+  id: string;
+  nom: string;
+  description: string | null;
+  lienCarte: string | null;
+  fictif: boolean;
+};
+
+export type ReferenceAffiche = {
+  ordre: number;
+  passage: string | null;
+  faitEnonce: string | null;
+  sourceId: string | null;
+  sourceTitre: string | null;
+  sourceAuteur: string | null;
+  sourceUrl: string | null;
+  sourceLicence: string | null;
+  sourceAttribution: string | null;
+};
+
+export type CadrageElement = {
+  annee: number | null;
+  bbox: [number, number, number, number];
+  repriseSaison: boolean;
+};
+
+export type VoisinElement =
+  | { etat: "ouvert"; id: string; rang: number; titre: string }
+  | { etat: "verrouille"; id: string; rang: number };
+
+export type ElementLu =
+  | {
+      etat: "ouvert";
+      id: string;
+      rang: number;
+      titre: string;
+      resume: string;
+      annee: number | null;
+      corps: string;
+      questionId: string;
+      questionTitre: string;
+      jalons: JalonAffiche[];
+      cadrage: CadrageElement | null;
+      phrases: PhraseCouche[];
+      noeuds: NoeudAffiche[];
+      liensCausaux: LienCausal[];
+      civilisations: CivilisationAffiche[];
+      references: ReferenceAffiche[];
+      precedent: VoisinElement | null;
+      suivant: VoisinElement | null;
+    }
+  | {
+      etat: "verrouille";
+      rang: number;
+      datePublication: string;
+      questionId: string;
+      questionTitre: string;
+    }
+  | { etat: "vide" }
+  | { etat: "erreur" };
+
+type QuestionBrute = QuestionCarte & {
+  saisonCode: string | null;
+  presentation: string | null;
+  dateDebut: string | null;
+  estCourante: boolean;
+  ouvertureComplete: boolean | null;
+};
+
+type ElementSource = {
+  id: string;
+  questionId: string | null;
+  rang: number;
+  titre: string;
+  resume: string;
+  annee: number | null;
+  datePublication: string;
+};
+
+type AccueilBrut = {
+  questionId: string | null;
+  description: string | null;
+  question: QuestionBrute | null;
+};
+
+function texte(valeur: unknown): string | null {
+  if (typeof valeur !== "string") return null;
+  const propre = valeur.trim();
+  return propre || null;
+}
+
+function nombre(valeur: unknown): number | null {
+  if (typeof valeur === "number" && Number.isFinite(valeur)) return valeur;
+  if (typeof valeur === "string" && valeur.trim() !== "" && Number.isFinite(Number(valeur))) return Number(valeur);
+  return null;
+}
+
+function booleen(valeur: unknown): boolean | null {
+  if (typeof valeur === "boolean") return valeur;
+  if (valeur === "true" || valeur === "t") return true;
+  if (valeur === "false" || valeur === "f") return false;
+  return null;
+}
+
+function identifiantSur(id: string): boolean {
+  return /^[\w-]{1,80}$/.test(id);
+}
+
+function urlHttp(valeur: unknown): string | null {
+  const url = texte(valeur);
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  return url;
+}
+
+function vueAbsente(statut: number, code: string | null): boolean {
+  return statut === 404 || code === "42P01" || code === "PGRST205";
+}
+
+function entetes(cle: string): HeadersInit {
+  return { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json" };
+}
+
+/** Une ressource n'a qu'une requête en vol. Le résultat d'erreur n'est pas gardé. */
+async function lireChemin(transport: Transport, chemin: string): Promise<Lecture> {
+  const enCours = transport.vols.get(chemin);
+  if (enCours) return enCours;
+  const vol = executer(transport, chemin).finally(() => {
+    if (transport.vols.get(chemin) === vol) transport.vols.delete(chemin);
+  });
+  transport.vols.set(chemin, vol);
+  return vol;
+}
+
+async function executer(transport: Transport, chemin: string): Promise<Lecture> {
+  if (!transport.env) return { etat: "erreur", statut: 0 };
+  const url = `${transport.env.url}${chemin}`;
+  let statut = 0;
+  for (let essai = 0; essai < ESSAIS_MAX; essai += 1) {
+    if (essai > 0) await transport.attendre(DELAIS_RELANCE_MS[essai - 1] ?? 4000);
+    try {
+      const reponse = await transport.fetch(url, {
+        headers: entetes(transport.env.cle),
+        signal: AbortSignal.timeout(DELAI_REQUETE_MS),
+        cache: "no-store",
+      });
+      statut = reponse.status;
+      if (reponse.ok) {
+        const json: unknown = await reponse.json();
+        if (!Array.isArray(json)) return { etat: "erreur", statut };
+        return { etat: "ok", lignes: json as Ligne[] };
+      }
+      const code = await lireCode(reponse);
+      if (vueAbsente(reponse.status, code)) return { etat: "absente" };
+      const transitoire = reponse.status === 0 || reponse.status === 408 || reponse.status === 429 || reponse.status >= 500;
+      if (!transitoire) return { etat: "erreur", statut: reponse.status };
+    } catch {
+      statut = 0;
+    }
+  }
+  return { etat: "erreur", statut };
+}
+
+async function lireCode(reponse: ReponseTransport): Promise<string | null> {
+  try {
+    const corps = (await reponse.json()) as { code?: string };
+    return corps.code ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function lireVue(transport: Transport, vue: string, requete: string): Promise<Lecture> {
+  return lireChemin(transport, `/rest/v1/${vue}?${requete}`);
+}
+
+function mapperQuestion(ligne: Ligne): QuestionBrute | null {
+  const id = texte(ligne.question_id);
+  const intitule = texte(ligne.intitule);
+  if (!id || !intitule) return null;
+  return {
+    id,
+    saisonCode: texte(ligne.saison_code),
+    saisonNom: texte(ligne.saison_nom),
+    semaine: nombre(ligne.semaine),
+    intitule,
+    accroche: texte(ligne.accroche),
+    presentation: texte(ligne.presentation),
+    illustrationUrl: urlHttp(ligne.illustration_url),
+    illustrationGeneree: booleen(ligne.illustration_generee) === true,
+    debutAnnee: nombre(ligne.debut_annee),
+    finAnnee: nombre(ligne.fin_annee),
+    dateDebut: texte(ligne.date_debut),
+    estCourante: booleen(ligne.est_courante) === true,
+    ouvertureComplete: booleen(ligne.ouverture_complete),
+  };
+}
+
+function mapperQuestionAccueil(ligne: Ligne): QuestionBrute | null {
+  const question = mapperQuestion({ ...ligne, accroche: ligne.description, est_courante: true });
+  if (!question) return null;
+  return { ...question, presentation: null, illustrationUrl: null, illustrationGeneree: false, ouvertureComplete: null };
+}
+
+function mapperElement(ligne: Ligne): ElementSource | null {
+  const id = texte(ligne.episode_id) ?? texte(ligne.id);
+  const rang = nombre(ligne.rang);
+  const datePublication = texte(ligne.date_publication);
+  if (!id || rang == null || !datePublication) return null;
+  return {
+    id,
+    questionId: texte(ligne.question_id),
+    rang,
+    titre: texte(ligne.titre) ?? "",
+    resume: texte(ligne.resume) ?? "",
+    annee: nombre(ligne.annee),
+    datePublication,
+  };
+}
+
+function semaineOuverte(question: QuestionBrute): boolean {
+  if (question.ouvertureComplete === true) return true;
+  if (question.ouvertureComplete === false) return false;
+  return semaineEstOuverte({
+    saison: question.saisonCode,
+    semaine: question.semaine,
+    intitule: question.intitule,
+    questionId: question.id,
+  });
+}
+
+export function projeterElements(
+  elements: readonly ElementSource[],
+  ouverte: boolean,
+  maintenant: Date,
+): ElementCarte[] {
+  return [...elements]
+    .sort((a, b) => a.rang - b.rang)
+    .map((element) => {
+      if (ouverte || estParu(element.datePublication, maintenant)) {
+        return {
+          etat: "ouvert" as const,
+          id: element.id,
+          rang: element.rang,
+          titre: element.titre,
+          resume: element.resume,
+          annee: element.annee,
+          datePublication: element.datePublication,
+        };
+      }
+      return { etat: "verrouille" as const, rang: element.rang, datePublication: element.datePublication };
+    });
+}
+
+export function choisirCourante(questions: readonly QuestionBrute[]): {
+  courante: QuestionBrute;
+  precedentes: QuestionBrute[];
+} | null {
+  if (questions.length === 0) return null;
+  const triees = [...questions].sort((a, b) => {
+    if (a.estCourante !== b.estCourante) return a.estCourante ? -1 : 1;
+    return (b.dateDebut ?? "").localeCompare(a.dateDebut ?? "");
+  });
+  return { courante: triees[0], precedentes: triees.slice(1) };
+}
+
+function versCarte(question: QuestionBrute): QuestionCarte {
+  return {
+    id: question.id,
+    saisonNom: question.saisonNom,
+    semaine: question.semaine,
+    intitule: question.intitule,
+    accroche: question.accroche,
+    illustrationUrl: question.illustrationUrl,
+    illustrationGeneree: question.illustrationGeneree,
+    debutAnnee: question.debutAnnee,
+    finAnnee: question.finAnnee,
+  };
+}
+
+async function lireAccueilBrut(transport: Transport): Promise<{ etat: "ok"; accueil: AccueilBrut } | { etat: "erreur" } | { etat: "vide" }> {
+  const vue = await lireVue(transport, VUES_KAIROS.accueil, `select=${COLONNES.accueil}&limit=1`);
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat !== "ok" || vue.lignes.length === 0) return { etat: "vide" };
+  const ligne = vue.lignes[0];
+  return {
+    etat: "ok",
+    accueil: {
+      questionId: texte(ligne.question_id),
+      description: texte(ligne.description),
+      question: mapperQuestionAccueil(ligne),
+    },
+  };
+}
+
+async function completerAccroche(
+  question: QuestionBrute,
+  transport: Transport,
+): Promise<{ etat: "ok"; question: QuestionBrute } | { etat: "erreur" }> {
+  if (question.accroche) return { etat: "ok", question };
+  const accueil = await lireAccueilBrut(transport);
+  if (accueil.etat === "erreur") return { etat: "erreur" };
+  if (accueil.etat !== "ok" || accueil.accueil.questionId !== question.id || !accueil.accueil.description) {
+    return { etat: "ok", question };
+  }
+  return { etat: "ok", question: { ...question, accroche: accueil.accueil.description } };
+}
+
+async function questionsBrutes(
+  transport: Transport,
+): Promise<{ etat: "ok"; questions: QuestionBrute[] } | { etat: "vide" } | { etat: "erreur" }> {
+  const vue = await lireVue(transport, VUES_KAIROS.questions, `select=${COLONNES.questions}&order=date_debut.desc`);
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  const lignes = vue.etat === "ok" ? vue.lignes.flatMap((ligne) => {
+    const question = mapperQuestion(ligne);
+    return question ? [question] : [];
+  }) : [];
+  if (lignes.length > 0) {
+    const aCompleter = lignes.some((question) => !question.accroche);
+    const accueil = aCompleter ? await lireAccueilBrut(transport) : null;
+    if (accueil?.etat === "erreur") return { etat: "erreur" };
+    const description = accueil?.etat === "ok" ? accueil.accueil.description : null;
+    const questionAccueil = accueil?.etat === "ok" ? accueil.accueil.questionId : null;
+    return {
+      etat: "ok",
+      questions: lignes.map((question) =>
+        question.accroche || !description || question.id !== questionAccueil
+          ? question
+          : { ...question, accroche: description },
+      ),
+    };
+  }
+  const accueil = await lireAccueilBrut(transport);
+  if (accueil.etat === "erreur") return { etat: "erreur" };
+  if (accueil.etat !== "ok" || !accueil.accueil.question) return { etat: "vide" };
+  return { etat: "ok", questions: [accueil.accueil.question] };
+}
+
+export async function lireAccueilQuestions(
+  transport: Transport = transportParDefaut(),
+): Promise<AccueilLu> {
+  const questions = await questionsBrutes(transport);
+  if (questions.etat !== "ok") return questions;
+  const choix = choisirCourante(questions.questions);
+  if (!choix) return { etat: "vide" };
+  return {
+    etat: "ok",
+    courante: versCarte(choix.courante),
+    precedentes: choix.precedentes.map(versCarte),
+  };
+}
+
+async function chargerQuestion(
+  id: string,
+  transport: Transport,
+  avecAccroche = true,
+): Promise<{ etat: "ok"; question: QuestionBrute } | { etat: "vide" } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.questions,
+    `select=${COLONNES.questions}&question_id=eq.${encodeURIComponent(id)}&limit=1`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  const ligne = vue.etat === "ok" ? vue.lignes[0] : undefined;
+  const question = ligne ? mapperQuestion(ligne) : null;
+  if (question) return avecAccroche ? completerAccroche(question, transport) : { etat: "ok", question };
+  const accueil = await lireAccueilBrut(transport);
+  if (accueil.etat === "erreur") return { etat: "erreur" };
+  if (accueil.etat === "ok" && accueil.accueil.question?.id === id) {
+    return { etat: "ok", question: accueil.accueil.question };
+  }
+  return { etat: "vide" };
+}
+
+async function chargerElements(
+  questionId: string,
+  transport: Transport,
+): Promise<{ etat: "ok"; elements: ElementSource[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.elements,
+    `select=${COLONNES.elements}&question_id=eq.${encodeURIComponent(questionId)}&order=rang.asc`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat === "ok" && vue.lignes.length > 0) {
+    return { etat: "ok", elements: vue.lignes.flatMap((ligne) => {
+      const element = mapperElement(ligne);
+      return element ? [element] : [];
+    }) };
+  }
+  const jours = await lireVue(
+    transport,
+    VUES_KAIROS.jours,
+    `select=${COLONNES.jours}&question_id=eq.${encodeURIComponent(questionId)}&order=rang.asc`,
+  );
+  if (jours.etat === "erreur") return { etat: "erreur" };
+  if (jours.etat !== "ok") return { etat: "ok", elements: [] };
+  return {
+    etat: "ok",
+    elements: jours.lignes.flatMap((ligne) => {
+      const element = mapperElement(ligne);
+      return element ? [element] : [];
+    }),
+  };
+}
+
+export async function lireQuestion(
+  id: string,
+  transport: Transport = transportParDefaut(),
+  maintenant: Date = new Date(),
+): Promise<QuestionLue> {
+  if (!identifiantSur(id)) return { etat: "vide" };
+  const question = await chargerQuestion(id, transport);
+  if (question.etat !== "ok") return question;
+  const elements = await chargerElements(id, transport);
+  if (elements.etat === "erreur") return { etat: "erreur" };
+  return {
+    etat: "ok",
+    ...versCarte(question.question),
+    presentation: question.question.presentation,
+    elements: projeterElements(elements.elements, semaineOuverte(question.question), maintenant),
+  };
+}
+
+async function situerElement(
+  id: string,
+  transport: Transport,
+): Promise<{ etat: "ok"; question: QuestionBrute; sources: ElementSource[] } | { etat: "vide" } | { etat: "erreur" }> {
+  const direct = await lireVue(
+    transport,
+    VUES_KAIROS.elements,
+    `select=${COLONNES.elements}&episode_id=eq.${encodeURIComponent(id)}&limit=1`,
+  );
+  if (direct.etat === "erreur") return { etat: "erreur" };
+  let questionId = direct.etat === "ok" ? texte(direct.lignes[0]?.question_id) : null;
+  if (!questionId) {
+    const jour = await lireVue(
+      transport,
+      VUES_KAIROS.jours,
+      `select=${COLONNES.jours}&id=eq.${encodeURIComponent(id)}&limit=1`,
+    );
+    if (jour.etat === "erreur") return { etat: "erreur" };
+    questionId = jour.etat === "ok" ? texte(jour.lignes[0]?.question_id) : null;
+  }
+  if (!questionId) return { etat: "vide" };
+  const question = await chargerQuestion(questionId, transport, false);
+  if (question.etat !== "ok") return question;
+  const elements = await chargerElements(questionId, transport);
+  if (elements.etat === "erreur") return { etat: "erreur" };
+  if (!elements.elements.some((element) => element.id === id)) return { etat: "vide" };
+  return { etat: "ok", question: question.question, sources: elements.elements };
+}
+
+export function classerRole(role: string | null): GroupeNoeud {
+  const brut = (role ?? "").trim().toLowerCase();
+  if (brut === "cause") return "cause";
+  if (brut === "consequence") return "consequence";
+  return "lie";
+}
+
+export function coucheDe(valeur: string | null): Couche | null {
+  const brut = (valeur ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+  if (brut === "quand" || brut === "ou" || brut === "pourquoi" || brut === "qui") return brut;
+  return null;
+}
+
+function identifiantsVerrouilles(sources: readonly ElementSource[], ouverte: boolean, maintenant: Date): Set<string> {
+  if (ouverte) return new Set();
+  return new Set(sources.filter((element) => !estParu(element.datePublication, maintenant)).map((element) => element.id));
+}
+
+export function preparerJalons(
+  lignes: readonly Ligne[],
+  episodeId: string,
+  verrouilles: ReadonlySet<string>,
+  fictif = false,
+): JalonAffiche[] {
+  return lignes.flatMap((ligne, index) => {
+    const ordre = nombre(ligne.ordre) ?? index + 1;
+    const type = texte(ligne.jalon_type) === "element_question" ? "element_question" : "repere_long";
+    const cible = texte(ligne.cible_episode_id);
+    const verrouille = type === "element_question" && cible != null && verrouilles.has(cible);
+    const courant = cible === episodeId;
+    const href = type === "element_question" && cible && !courant && !verrouille ? `/jour/${cible}` : null;
+    const jalon: JalonAffiche = {
+      cle: `${type}-${ordre}-${index}`,
+      type,
+      libelle: verrouille ? null : texte(ligne.libelle),
+      annee: nombre(ligne.annee),
+      ordre,
+      href,
+      courant,
+      verrouille,
+      fictif,
+    };
+    return [jalon];
+  }).sort((a, b) => a.ordre - b.ordre || (a.annee ?? 0) - (b.annee ?? 0));
+}
+
+function mapperReference(ligne: Ligne): ReferenceAffiche | null {
+  const ordre = nombre(ligne.ordre);
+  if (ordre == null) return null;
+  return {
+    ordre,
+    passage: texte(ligne.passage),
+    faitEnonce: texte(ligne.fait_enonce),
+    sourceId: texte(ligne.source_id),
+    sourceTitre: texte(ligne.source_titre),
+    sourceAuteur: texte(ligne.source_auteur),
+    sourceUrl: texte(ligne.source_url),
+    sourceLicence: texte(ligne.source_licence),
+    sourceAttribution: texte(ligne.source_attribution),
+  };
+}
+
+async function lireCadrage(
+  id: string,
+  transport: Transport,
+  repliAnnee: number | null,
+): Promise<{ etat: "ok"; cadrage: CadrageElement | null } | { etat: "erreur" }> {
+  const filtre = `episode_id=eq.${encodeURIComponent(id)}&limit=1`;
+  let vue = await lireVue(transport, VUES_KAIROS.position, `select=${COLONNES.positionCadre}&${filtre}`);
+  if (vue.etat === "erreur" && (vue.statut === 400 || vue.statut === 404)) {
+    const sansCadre = await lireVue(transport, VUES_KAIROS.position, `select=${COLONNES.position}&${filtre}`);
+    if (sansCadre.etat === "erreur" && positionIndisponible(sansCadre.statut)) return { etat: "ok", cadrage: null };
+    vue = sansCadre;
+  }
+  if (vue.etat === "erreur" && positionIndisponible(vue.statut)) return { etat: "ok", cadrage: null };
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat === "absente" || vue.lignes.length === 0) return { etat: "ok", cadrage: null };
+  const ligne = vue.lignes[0];
+  const annee = nombre(ligne.annee);
+  const ouest = nombre(ligne.ouest);
+  const sud = nombre(ligne.sud);
+  const est = nombre(ligne.est);
+  const nord = nombre(ligne.nord);
+  const bbox =
+    ouest != null && sud != null && est != null && nord != null ? normaliserEmprise(ouest, sud, est, nord) : null;
+  if (annee == null && !bbox) return { etat: "ok", cadrage: null };
+  return {
+    etat: "ok",
+    cadrage: resoudreCadrage({
+      annee: annee ?? repliAnnee,
+      bbox,
+      cadreExplicite: lireCadreExplicite(ligne.cadre_explicite, "cadre_explicite" in ligne) && bbox != null,
+      empriseSaison: empriseSaison(),
+    }),
+  };
+}
+
+function lienNoeud(ligne: Ligne, episodeId: string, verrouilles: ReadonlySet<string>): LienAffiche | null {
+  const cible = texte(ligne.cible_id);
+  const titre = texte(ligne.cible_titre);
+  const type = texte(ligne.cible_type);
+  if (!cible || !titre || cible === episodeId) return null;
+  if (type === "element") {
+    if (verrouilles.has(cible)) return null;
+    const rang = nombre(ligne.cible_rang);
+    return { href: `/jour/${cible}`, titre: rang != null ? `Jour ${rang} — ${titre}` : titre };
+  }
+  if (type === "question") return { href: `/question/${cible}`, titre };
+  return null;
+}
+
+function lienCarte(nom: string, annee: number | null): string {
+  const params = new URLSearchParams();
+  if (annee != null) params.set("annee", String(Math.trunc(annee)));
+  params.set("miseEnAvant", nom);
+  return `/carte?${params.toString()}`;
+}
+
+async function lireJalons(
+  id: string,
+  transport: Transport,
+  verrouilles: ReadonlySet<string>,
+): Promise<{ etat: "ok"; jalons: JalonAffiche[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.frise,
+    `select=${COLONNES.frise}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat === "ok" && vue.lignes.length > 0) {
+    return { etat: "ok", jalons: preparerJalons(vue.lignes, id, verrouilles) };
+  }
+  if (vue.etat === "absente" && transport.mock) {
+    const lignes = friseFictive(id).map((jalon) => ({
+      jalon_type: jalon.jalonType,
+      libelle: jalon.libelle,
+      annee: jalon.annee,
+      cible_episode_id: jalon.cibleEpisodeId,
+      ordre: jalon.ordre,
+    }));
+    return { etat: "ok", jalons: preparerJalons(lignes, id, verrouilles, true) };
+  }
+  return { etat: "ok", jalons: [] };
+}
+
+async function lireNoeuds(
+  id: string,
+  transport: Transport,
+  verrouilles: ReadonlySet<string>,
+): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.noeuds,
+    `select=${COLONNES.noeuds}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat === "absente" && transport.mock) {
+    const lignes = noeudsFictifs(id).map((noeud) => ({
+      noeud_id: noeud.noeudId,
+      libelle: noeud.libelle,
+      role: noeud.role,
+      description_courte: noeud.descriptionCourte,
+      ordre: noeud.ordre,
+    }));
+    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], id, verrouilles, true) };
+  }
+  if (vue.etat !== "ok" || vue.lignes.length === 0) return { etat: "ok", noeuds: [] };
+  const ids = vue.lignes.flatMap((ligne) => {
+    const noeud = texte(ligne.noeud_id);
+    return noeud ? [noeud] : [];
+  });
+  let liens: Ligne[] = [];
+  if (ids.length > 0) {
+    const lus = await lireVue(
+      transport,
+      VUES_KAIROS.liens,
+      `select=${COLONNES.liens}&noeud_id=in.(${ids.map(encodeURIComponent).join(",")})`,
+    );
+    if (lus.etat === "erreur") return { etat: "erreur" };
+    if (lus.etat === "ok") liens = lus.lignes;
+  }
+  return { etat: "ok", noeuds: noeudsDepuis(vue.lignes, liens, id, verrouilles, false) };
+}
+
+function noeudsDepuis(
+  lignes: readonly Ligne[],
+  liens: readonly Ligne[],
+  episodeId: string,
+  verrouilles: ReadonlySet<string>,
+  fictif: boolean,
+): NoeudAffiche[] {
+  return lignes.flatMap((ligne) => {
+    const libelle = texte(ligne.libelle);
+    const id = texte(ligne.noeud_id);
+    if (!libelle || !id) return [];
+    const duNoeud = liens.filter((lien) => texte(lien.noeud_id) === id);
+    const noeud: NoeudAffiche = {
+      id,
+      libelle,
+      description: texte(ligne.description_courte),
+      groupe: classerRole(texte(ligne.role)),
+      couche: coucheDe(texte(ligne.couche)),
+      liens: duNoeud.flatMap((lien) => {
+        const affiche = lienNoeud(lien, episodeId, verrouilles);
+        return affiche ? [affiche] : [];
+      }),
+      ordre: nombre(ligne.ordre) ?? 0,
+      fictif,
+    };
+    return [noeud];
+  });
+}
+
+async function lireCivilisations(
+  id: string,
+  transport: Transport,
+  annee: number | null,
+): Promise<{ etat: "ok"; civilisations: CivilisationAffiche[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.civilisation,
+    `select=${COLONNES.civilisation}&episode_id=eq.${encodeURIComponent(id)}`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat === "ok" && vue.lignes.length > 0) {
+    return { etat: "ok", civilisations: civilisationsDepuis(vue.lignes, annee, false) };
+  }
+  if (vue.etat === "absente" && transport.mock) {
+    const lignes = civilisationsFictives().map((civilisation) => ({
+      civilisation_id: civilisation.civilisationId,
+      nom: civilisation.nom,
+      description_courte: civilisation.descriptionCourte,
+    }));
+    return { etat: "ok", civilisations: civilisationsDepuis(lignes, annee, true) };
+  }
+  return { etat: "ok", civilisations: [] };
+}
+
+function civilisationsDepuis(lignes: readonly Ligne[], annee: number | null, fictif: boolean): CivilisationAffiche[] {
+  return lignes.flatMap((ligne) => {
+    const nom = texte(ligne.nom);
+    const description = texte(ligne.description_courte);
+    const id = texte(ligne.civilisation_id) ?? nom;
+    if (!id || (!nom && !description)) return [];
+    const entites = Array.isArray(ligne.entite_ids) ? ligne.entite_ids.filter((id) => typeof id === "string" && id) : [];
+    const civilisation: CivilisationAffiche = {
+      id,
+      nom: nom ?? "",
+      description,
+      lienCarte: nom && entites.length > 0 ? lienCarte(nom, annee) : null,
+      fictif,
+    };
+    return [civilisation];
+  });
+}
+
+async function lirePhrases(id: string, transport: Transport): Promise<{ etat: "ok"; phrases: PhraseCouche[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.couches,
+    `select=${COLONNES.couches}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat !== "ok") return { etat: "ok", phrases: [] };
+  const phrases = vue.lignes.flatMap((ligne) => {
+    const couche = coucheDe(texte(ligne.couche));
+    const phrase = texte(ligne.phrase);
+    if (!couche || !phrase) return [];
+    return [{ couche, phrase, ordre: nombre(ligne.ordre) ?? 0 }];
+  });
+  return { etat: "ok", phrases };
+}
+
+async function lireLiensCausaux(
+  id: string,
+  transport: Transport,
+): Promise<{ etat: "ok"; liens: LienCausal[] } | { etat: "erreur" }> {
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.liensCausaux,
+    `select=${COLONNES.liensCausaux}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+  );
+  if (vue.etat === "erreur") return { etat: "erreur" };
+  if (vue.etat !== "ok") return { etat: "ok", liens: [] };
+  const liens = vue.lignes.flatMap((ligne) => {
+    const source = texte(ligne.source_enonce);
+    const cible = texte(ligne.cible_enonce);
+    if (!source || !cible) return [];
+    const lien: LienCausal = {
+      relation: texte(ligne.relation)?.replaceAll("_", " ") ?? null,
+      source,
+      cible,
+      ordre: nombre(ligne.ordre) ?? 0,
+      fictif: false,
+    };
+    return [lien];
+  });
+  return { etat: "ok", liens };
+}
+
+function voisinDepuis(source: ElementSource | undefined, ouverte: boolean, maintenant: Date): VoisinElement | null {
+  if (!source) return null;
+  if (ouverte || estParu(source.datePublication, maintenant)) {
+    return { etat: "ouvert", id: source.id, rang: source.rang, titre: source.titre };
+  }
+  return { etat: "verrouille", id: source.id, rang: source.rang };
+}
+
+export async function lireElement(
+  id: string,
+  transport: Transport = transportParDefaut(),
+  maintenant: Date = new Date(),
+): Promise<ElementLu> {
+  if (!identifiantSur(id)) return { etat: "vide" };
+  const place = await situerElement(id, transport);
+  if (place.etat !== "ok") return place;
+  const ouverte = semaineOuverte(place.question);
+  const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
+  const index = sources.findIndex((element) => element.id === id);
+  const source = sources[index];
+  if (!source) return { etat: "vide" };
+  if (!(ouverte || estParu(source.datePublication, maintenant))) {
+    return {
+      etat: "verrouille",
+      rang: source.rang,
+      datePublication: source.datePublication,
+      questionId: place.question.id,
+      questionTitre: place.question.intitule,
+    };
+  }
+
+  const verrouilles = identifiantsVerrouilles(sources, ouverte, maintenant);
+  const [episode, references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
+    lireVue(transport, VUES_KAIROS.episode, `select=${COLONNES.episode}&id=eq.${encodeURIComponent(id)}&limit=1`),
+    lireVue(
+      transport,
+      VUES_KAIROS.references,
+      `select=${COLONNES.references}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+    ),
+    lireCadrage(id, transport, source.annee),
+    lireJalons(id, transport, verrouilles),
+    lireNoeuds(id, transport, verrouilles),
+    lireCivilisations(id, transport, source.annee),
+    lirePhrases(id, transport),
+    lireLiensCausaux(id, transport),
+  ]);
+  if (episode.etat === "erreur" || references.etat === "erreur") return { etat: "erreur" };
+  if (
+    cadrage.etat === "erreur" ||
+    jalons.etat === "erreur" ||
+    noeuds.etat === "erreur" ||
+    civilisations.etat === "erreur" ||
+    phrases.etat === "erreur" ||
+    liensCausaux.etat === "erreur"
+  ) {
+    return { etat: "erreur" };
+  }
+  const ligne = episode.etat === "ok" ? episode.lignes[0] : undefined;
+  const refs = references.etat === "ok" ? references.lignes.flatMap((entree) => {
+    const reference = mapperReference(entree);
+    return reference ? [reference] : [];
+  }) : [];
+  return {
+    etat: "ouvert",
+    id,
+    rang: source.rang,
+    titre: texte(ligne?.titre) ?? source.titre,
+    resume: texte(ligne?.resume) ?? source.resume,
+    annee: source.annee,
+    corps: texte(ligne?.corps) ?? "",
+    questionId: place.question.id,
+    questionTitre: place.question.intitule,
+    jalons: jalons.jalons,
+    cadrage: cadrage.cadrage,
+    phrases: phrases.phrases,
+    noeuds: noeuds.noeuds,
+    liensCausaux: liensCausaux.liens,
+    civilisations: civilisations.civilisations,
+    references: refs,
+    precedent: voisinDepuis(sources[index - 1], ouverte, maintenant),
+    suivant: voisinDepuis(sources[index + 1], ouverte, maintenant),
+  };
+}
+
+export async function lireIdsQuestions(transport: Transport = transportParDefaut()): Promise<string[]> {
+  const accueil = await lireAccueilQuestions(transport);
+  if (accueil.etat !== "ok") return [];
+  return [accueil.courante.id, ...accueil.precedentes.map((question) => question.id)];
+}
+
+export async function lireIdsElements(transport: Transport = transportParDefaut()): Promise<string[]> {
+  const ids = await lireIdsQuestions(transport);
+  const trouves: string[] = [];
+  for (const id of ids) {
+    const elements = await chargerElements(id, transport);
+    if (elements.etat !== "ok") continue;
+    for (const element of elements.elements) trouves.push(element.id);
+  }
+  return trouves;
+}

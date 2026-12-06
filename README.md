@@ -25,8 +25,9 @@ npm test
 npm run dev
 ```
 
-- `/` accueil de la semaine
-- `/jour/[id]` texte d'un jour paru, sources, carte
+- `/` les questions : celle de la semaine en grand, les précédentes en cartes
+- `/question/[id]` présentation, puis les sept jours
+- `/jour/[id]` récit d'un élément paru, bloc Comprendre, sources
 - `/carte` exploration mondiale (`?annee=-196&lat=…&lng=…&zoom=…` ou `?bbox=ouest,sud,est,nord`)
 
 ## Variables sur Vercel
@@ -35,22 +36,23 @@ Projet → Settings → Environment Variables. Ajouter les deux variables pour P
 
 ## Données
 
-Toutes les lectures Supabase passent par `lib/donnees.ts`. Les noms de vues, provisoires, n'y sont écrits qu'une fois :
+Les lectures de la carte passent par `lib/donnees.ts`. Celles des questions et des éléments passent par `lib/kairos-data.ts`.
 
-- `v_accueil_semaine`, `v_semaine_jours`, `v_episode_publie`, `v_episode_references`, `v_episode_position`
-- `v_carte_dates` et les RPC `carte_couche` (`p_leger`) et `carte_zone_detail` (`p_id`)
+- Questions : `v_questions`, `v_question_elements`, `v_element_frise`, `v_element_noeuds`, `v_noeud_liens`, `v_element_civilisation`
+- Déjà en place : `v_accueil_semaine`, `v_semaine_jours`, `v_episode_publie`, `v_episode_references`, `v_episode_position`
+- Carte : `v_carte_dates`, RPC `carte_couche` (`p_leger`) et `carte_zone_detail` (`p_id`)
 
-Si une vue ou une RPC n'existe pas encore, la page reste vide (« Contenu bientôt disponible ») ou la carte se replie sur le fond de relief. Aucun épisode n'est inventé.
+Si `accroche` est vide, le texte vient de `description` dans `v_accueil_semaine`. Une présentation vide, une frise vide, des nœuds vides ou une civilisation vide ne s'affichent pas. Zéro ligne et une vue absente (404 ou `42P01`) se traitent de la même façon pour les questions et les éléments : on reprend les vues déjà en place. Une couche d'exemple n'existe que dans `lib/mock-kairos.ts` et ne s'affiche que si `NEXT_PUBLIC_KAIROS_MOCK=1` et que la vue est absente. Une vue qui répond zéro ligne reste masquée.
 
 `carte_couche` est appelée avec `p_leger: true`. Le détail (note de méthode, source, licence, années, Wikipédia) est chargé au clic via `carte_zone_detail`, et mis en cache par identifiant. Si la signature allégée est refusée, un appel sans `p_leger` reste possible. Une erreur 500 ne déclenche qu'un seul nouvel essai, puis le message « Couche indisponible pour cette date. » : le fond de carte reste utilisable.
 
-Les pages d'accueil et de jour sont régénérées au plus toutes les 300 secondes. Un jour paraît donc quelques minutes après minuit, heure de Paris.
+Les pages d'accueil, de question et de jour sont régénérées au plus toutes les 60 secondes. Un jour paraît donc peu après minuit, heure de Paris. Une erreur de chargement n'est pas mise en cache. Une lecture ratée est relancée au plus trois fois, après 1 s, 2 s puis 4 s. Une vue absente n'est pas relancée.
 
 ## Parution des jours
 
-Par défaut, un jour est ouvert si `date_publication` est antérieure ou égale à aujourd'hui en heure de Paris. Les jours suivants restent visibles, verrouillés, sans titre, sans accroche et sans lien. Leur texte n'est pas envoyé au navigateur.
+Par défaut, un jour est ouvert si `date_publication` est antérieure ou égale à aujourd'hui en heure de Paris. Les jours suivants restent visibles, verrouillés, sans titre, sans résumé et sans lien. Leur texte n'est pas envoyé au navigateur.
 
-`config/semaines-ouvertes.ts` liste les semaines entièrement ouvertes. Elle contient pour l'instant la semaine Égypte (S1, semaine 1, « Le fleuve qui fit un État »), le test du 6 décembre 2026.
+Si `ouverture_complete` vaut vrai, les sept éléments sont ouverts. Quand la colonne est vide, la semaine Égypte listée dans `config/semaines-ouvertes.ts` reste ouverte pour le test du 6 décembre 2026.
 
 ## Carte
 
@@ -62,6 +64,6 @@ Attribution toujours visible sur chaque carte : Cliopatria v0.2.2 (CC BY 4.0), B
 
 ## Limites
 
-- Les vues d'épisodes ne sont pas encore créées : l'accueil affiche l'état vide.
+- Les nœuds se rangent selon leur couche. Un rôle vide, sans couche, reste dans « Lié à ». Pourquoi montre les liens causaux sous la forme « cause → conséquence ». Une phrase de couche absente est masquée, sans erreur. La frise n'a pas encore de repère de temps long.
 - `p_leger` et `carte_zone_detail` ne sont pas encore déployés : les couches complètes sont chargées, et la note de méthode vient de la propriété déjà présente.
 - Fusionner cette branche sur le projet Vercel qui sert aujourd'hui le site statique le remplacerait. Ce n'est pas fait ici.

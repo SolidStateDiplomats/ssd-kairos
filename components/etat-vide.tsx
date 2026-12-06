@@ -14,7 +14,7 @@ export function EtatVide({
         {detail ?? "Ce contenu n'est pas encore publié. La carte du monde, elle, est ouverte."}
       </p>
       <p className="mt-6">
-        <Link href="/carte" className="text-brique underline-offset-2 hover:underline">
+        <Link href="/carte" className="text-mer underline-offset-2 hover:underline">
           Explorer la carte
         </Link>
       </p>

@@ -2,9 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 const DOSSIER = "/opt/cursor/artifacts";
 
-/** Dernier jour publié, lu dans la liste de l'accueil (v_semaine_jours), sans identifiant figé. */
+/** Dernier jour publié, suivi depuis l'accueil jusqu'à la question, sans identifiant figé. */
 async function ouvrirDernierJour(page: Page) {
   await page.goto("/");
+  await page.getByRole("link", { name: "Lire la question" }).first().click();
   const liens = page.locator("a[href^='/jour/']");
   await expect(liens.first()).toBeVisible();
   const nombre = await liens.count();
