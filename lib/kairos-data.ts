@@ -958,6 +958,7 @@ async function lireLiensCausaux(
   const liens = vue.lignes.flatMap((ligne) => {
     const source = texte(ligne.source_enonce);
     const cible = texte(ligne.cible_enonce);
+    // Filtre permanent : une conséquence ou une source vide n'est pas un lien affichable.
     if (!source || !cible) return [];
     const [sourceLibelle, cibleLibelle] = paireLibelles(ligne.source_libelle);
     const lien: LienCausal = {

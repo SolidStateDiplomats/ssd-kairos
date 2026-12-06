@@ -39,6 +39,22 @@ test("une source reliée à trois cibles n'est écrite qu'une fois, les trois li
   assert.equal(groupes[0]?.faits[0]?.libelleSource, "Hérodote");
 });
 
+test("une source ou une conséquence vide est écartée, et le nœud sans lien disparaît", () => {
+  const groupes = grouperLiensCausaux([
+    lien({ noeudId: "n-vide", source: "Une cause", cible: "   ", cibleFaitId: "vide" }),
+    lien({ noeudId: "n-vide", source: "", cible: "Une suite", sourceFaitId: "sans-source" }),
+    lien({ noeudId: "n-vide", source: "   ", cible: "   " }),
+    lien({ noeudId: "n-reste", source: "Le barrage", cible: "Le limon", ordre: 2 }),
+  ]);
+  assert.equal(groupes.length, 1);
+  assert.equal(groupes[0]?.noeudId, "n-reste");
+  assert.deepEqual(
+    groupes[0]?.faits.map((fait) => fait.enonce),
+    ["Le barrage", "Le limon"],
+  );
+  assert.equal(groupes[0]?.paires.length, 1);
+});
+
 test("le même fait source reste dans chaque nœud, une seule fois dans chacun", () => {
   const source = "Le Country Study écrit que le barrage fut construit en 1964";
   const cibles = ["la Nubie", "le limon", "l'électricité"];

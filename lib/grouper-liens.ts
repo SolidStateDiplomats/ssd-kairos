@@ -19,10 +19,22 @@ function cleFait(id: string | null, role: "s" | "c", enonce: string): string {
   return id ?? `${role}:${enonce}`;
 }
 
-/** Une phrase par fait dans le nœud, puis toutes les paires, sans en retirer. */
+function enonceGarde(valeur: string | null | undefined): string | null {
+  if (typeof valeur !== "string") return null;
+  const propre = valeur.trim();
+  return propre || null;
+}
+
+/** Une phrase par fait dans le nœud. Les énoncés vides sont écartés ; les paires complètes restent toutes. */
 export function grouperLiensCausaux(liens: readonly LienCausal[]): GroupeCausal[] {
+  const gardes = liens.flatMap((lien) => {
+    const source = enonceGarde(lien.source);
+    const cible = enonceGarde(lien.cible);
+    if (!source || !cible) return [];
+    return [{ ...lien, source, cible }];
+  });
   const parNoeud = new Map<string, LienCausal[]>();
-  for (const lien of liens) {
+  for (const lien of gardes) {
     const cle = lien.noeudId ?? "";
     const liste = parNoeud.get(cle);
     if (liste) liste.push(lien);
