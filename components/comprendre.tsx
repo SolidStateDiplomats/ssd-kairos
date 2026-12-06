@@ -2,8 +2,8 @@ import Link from "next/link";
 import { CarteJour } from "@/components/carte-jour";
 import { MentionDate } from "@/components/mention-date";
 import { enonceAffiche } from "@/lib/enonces";
-import { grouperLiensCausaux } from "@/lib/grouper-liens";
-import { libelleRelation } from "@/lib/relations";
+import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
+import { verbeLiaison } from "@/lib/relations";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -178,32 +178,84 @@ function LiensCausaux({ liens, noeuds }: { liens: readonly LienCausal[]; noeuds:
   if (groupes.length === 0) return null;
   const titres = new Map(noeuds.map((noeud) => [noeud.id, noeud.libelle]));
   return (
-    <div className="mt-4 max-w-[70ch] space-y-6">
+    <div className="mt-4 max-w-full space-y-6">
       {groupes.map((groupe) => {
-        const numeros = new Map(groupe.faits.map((fait, index) => [fait.cle, index + 1]));
         const titre = groupe.noeudId ? titres.get(groupe.noeudId) : null;
         return (
-          <section key={groupe.noeudId ?? "episode"} className="min-w-0 rounded-xl border border-terre bg-papier p-4">
+          <section key={groupe.noeudId ?? "episode"} className="min-w-0">
             {titre ? <h4 className="font-serif text-xl leading-snug">{titre}</h4> : null}
-            <ol className={`list-decimal space-y-2 pl-5 ${titre ? "mt-3" : ""}`}>
-              {groupe.faits.map((fait) => (
-                <li key={fait.cle} className="font-serif text-lg leading-snug break-words">
-                  {enonceAffiche(fait.enonce, fait.libelleSource)}
-                </li>
+            <div className={titre ? "mt-3 space-y-4" : "space-y-4"}>
+              {schemasDuGroupe(groupe).map((schema) => (
+                <SchemaCausal key={schema.cle} schema={schema} />
               ))}
-            </ol>
-            <ul className="mt-3 space-y-1 text-sm text-terre">
-              {groupe.paires.map((paire, index) => (
-                <li key={`${paire.sourceCle}-${paire.cibleCle}-${paire.ordre}-${index}`}>
-                  {numeros.get(paire.sourceCle)} {libelleRelation(paire.relation) ?? <span aria-hidden="true">↓</span>}{" "}
-                  {numeros.get(paire.cibleCle)}
-                </li>
-              ))}
-            </ul>
+            </div>
           </section>
         );
       })}
     </div>
+  );
+}
+
+function schemasDuGroupe(groupe: GroupeCausal) {
+  const faits = new Map(groupe.faits.map((fait) => [fait.cle, fait]));
+  const schemas = new Map<
+    string,
+    { cle: string; verbe: string | null; sources: FaitGroupe[]; cibles: FaitGroupe[]; ordre: number; vus: Set<string> }
+  >();
+  for (const paire of groupe.paires) {
+    const verbe = verbeLiaison(paire.relation);
+    const cle = verbe ?? "fleche";
+    const schema = schemas.get(cle) ?? { cle, verbe, sources: [], cibles: [], ordre: paire.ordre, vus: new Set<string>() };
+    const source = faits.get(paire.sourceCle);
+    const cible = faits.get(paire.cibleCle);
+    if (source && !schema.vus.has(`s:${source.cle}`)) {
+      schema.sources.push(source);
+      schema.vus.add(`s:${source.cle}`);
+    }
+    if (cible && !schema.vus.has(`c:${cible.cle}`)) {
+      schema.cibles.push(cible);
+      schema.vus.add(`c:${cible.cle}`);
+    }
+    schemas.set(cle, schema);
+  }
+  return [...schemas.values()].sort((a, b) => a.ordre - b.ordre);
+}
+
+function SchemaCausal({
+  schema,
+}: {
+  schema: { verbe: string | null; sources: FaitGroupe[]; cibles: FaitGroupe[] };
+}) {
+  return (
+    <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+      <ul className="flex min-w-0 flex-1 flex-col gap-2">
+        {schema.sources.map((fait) => (
+          <BoiteFait key={fait.cle} fait={fait} />
+        ))}
+      </ul>
+      <p className="flex shrink-0 items-center justify-center gap-2 py-1 text-sm font-medium text-terre lg:flex-col lg:px-3">
+        <span aria-hidden="true" className="text-xl leading-none lg:hidden">
+          ↓
+        </span>
+        <span aria-hidden="true" className="hidden text-xl leading-none lg:inline">
+          →
+        </span>
+        {schema.verbe ? <span>{schema.verbe}</span> : <span className="sr-only">vers</span>}
+      </p>
+      <ul className="flex min-w-0 flex-1 flex-col gap-2">
+        {schema.cibles.map((fait) => (
+          <BoiteFait key={fait.cle} fait={fait} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function BoiteFait({ fait }: { fait: FaitGroupe }) {
+  return (
+    <li className="rounded-xl border border-terre bg-terre-clair px-3 py-2.5 font-serif text-base leading-snug break-words text-encre">
+      {enonceAffiche(fait.enonce, fait.libelleSource)}
+    </li>
   );
 }
 

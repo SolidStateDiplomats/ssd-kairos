@@ -54,9 +54,8 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(ou.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(pourquoi.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(qui.getByText("Ouvrir", { exact: true })).toHaveCount(0);
-  await expect(pourquoi.getByText("ce qui permet que").first()).toBeVisible();
+  await expect(pourquoi.getByText("permet", { exact: true }).first()).toBeVisible();
   await expect(pourquoi.getByText("conditionne", { exact: true })).toHaveCount(0);
-  await expect(pourquoi.getByText("permet", { exact: true })).toHaveCount(0);
   await page.locator("details summary").first().click();
   await expect(page.locator("details[open]").first()).toBeVisible();
   await expect(page.locator("#sources")).toBeVisible();
