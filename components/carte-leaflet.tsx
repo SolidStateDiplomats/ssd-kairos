@@ -23,6 +23,7 @@ import {
   toponymesHistoriques,
   type ProprietesEntite,
 } from "@/lib/egypte";
+import { empriseUtile } from "@/lib/carte-episode";
 import { boiteGeometrie } from "@/lib/geometrie";
 import {
   MESSAGE_COUCHE_INDISPONIBLE,
@@ -188,6 +189,20 @@ function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
   publierZoom(carte, { lat, lng: centreLng });
 }
 
+function cadrerSurBoite(carte: CarteLeaflet, bbox: NonNullable<PropsCarte["bbox"]>) {
+  const conteneur = carte.getContainer();
+  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return;
+  carte.invalidateSize();
+  carte.fitBounds(
+    [
+      [bbox[1], bbox[0]],
+      [bbox[3], bbox[2]],
+    ],
+    { padding: [24, 24], animate: false },
+  );
+  publierZoom(carte);
+}
+
 function demiLatitude(carte: CarteLeaflet, zoom: number): number {
   const hauteur = carte.getContainer().clientHeight;
   const echelle = 256 * 2 ** zoom;
@@ -259,6 +274,7 @@ export default function CarteInterieure({
   synchroniserUrl = false,
   datesInitiales,
   curseur = true,
+  cadrageNil = true,
   className = "",
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
@@ -295,6 +311,7 @@ export default function CarteInterieure({
     ).addTo(carte);
   }
   const lieuxRef = useRef<Layer | null>(null);
+  const empriseCoucheRef = useRef<PropsCarte["bbox"] | null>(null);
   const toponymesRef = useRef<Layer | null>(null);
   const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
   const anneeUrl = useRef(annee ?? SAISON_EN_COURS.anneeParDefaut);
@@ -354,7 +371,8 @@ export default function CarteInterieure({
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
       const cadreJour = !curseur && Boolean(bbox);
-      const [ouest, sud, est, nord] = cadreJour ? empriseDuJour(bbox) : empriseSaison();
+      const nil = cadreJour && cadrageNil;
+      const [ouest, sud, est, nord] = nil ? empriseDuJour(bbox) : cadreJour && bbox ? bbox : empriseSaison();
       carte = L.map(conteneur.current, {
         preferCanvas: true,
         attributionControl: false,
@@ -387,8 +405,8 @@ export default function CarteInterieure({
       const lieux = carte.getPane("lieux");
       if (lieux) lieux.style.zIndex = "640";
 
-      appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
-      poserCadre(L, carte, cadreJour ? empriseDuJour(bbox) : bbox, !curseur);
+      appliquerVue(carte, bbox, centre, zoom, true, nil);
+      poserCadre(L, carte, nil ? empriseDuJour(bbox) : bbox, !curseur);
       const fond = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
         { maxZoom: 13, updateWhenIdle: false },
@@ -447,10 +465,11 @@ export default function CarteInterieure({
         const taille = `${Math.round(width)}x${Math.round(height)}`;
         if (cadreJour && bbox && taille !== tailleVue) {
           tailleVue = taille;
-          ouvrirSurJour(vue, bbox);
+          if (nil) ouvrirSurJour(vue, bbox);
+          else cadrerSurBoite(vue, empriseCoucheRef.current ?? bbox);
           if (!jourCadre) {
             jourCadre = true;
-            poserCadre(L, vue, empriseDuJour(bbox), true);
+            poserCadre(L, vue, nil ? empriseDuJour(bbox) : bbox, true);
           }
         }
         revelerFond();
@@ -483,16 +502,17 @@ export default function CarteInterieure({
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
     const jour = !curseur && Boolean(bbox);
-    appliquerVue(carte, bbox, centre, zoom, false, jour);
+    const nil = jour && cadrageNil;
+    appliquerVue(carte, bbox, centre, zoom, false, nil);
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
-      poserCadre(L, carteRef.current, jour ? empriseDuJour(bbox) : bbox, jour);
+      poserCadre(L, carteRef.current, nil ? empriseDuJour(bbox) : bbox, jour);
     });
     return () => {
       annule = true;
     };
-  }, [cleAppliquee, bbox, centre, zoom, curseur]);
+  }, [cleAppliquee, bbox, centre, zoom, curseur, cadrageNil]);
 
   useEffect(() => {
     if (dates) return;
@@ -624,7 +644,20 @@ export default function CarteInterieure({
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
-        if (!curseur && bbox) ouvrirSurJour(vue, bbox);
+        if (!curseur && bbox) {
+          if (cadrageNil) ouvrirSurJour(vue, bbox);
+          else {
+            const zones = features.flatMap((feature) => {
+              const boite = boiteGeometrie(feature.geometry);
+              if (!boite) return [];
+              return [{ ouest: boite.minLon, sud: boite.minLat, est: boite.maxLon, nord: boite.maxLat }];
+            });
+            const utile = empriseUtile(zones, bbox);
+            const boite = utile ?? bbox;
+            empriseCoucheRef.current = boite;
+            cadrerSurBoite(vue, boite);
+          }
+        }
       });
 
       const toponymes = toponymesHistoriques(couche.features);
@@ -649,7 +682,7 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant, prete, curseur, bbox]);
+  }, [couche, entitesEnAvant, prete, curseur, bbox, cadrageNil]);
 
   useEffect(() => {
     const carte = carteRef.current;

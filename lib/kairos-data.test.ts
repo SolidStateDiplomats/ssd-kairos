@@ -509,3 +509,27 @@ test("le libellé de date s'affiche tel quel, et un libellé vide ne montre pas 
   assert.equal(estimation?.libelleDate, "3400 av. J.-C.");
   assert.equal(estimation?.repereUsuel, false);
 });
+
+test("un identifiant inconnu ne devient un jour sans carte que dans les exemples", async () => {
+  const nom = ["NEXT_PUBLIC", "KAIROS_MOCK"].join("_");
+  const precedent = process.env[nom];
+  delete process.env[nom];
+  const { transport } = transportDe({
+    v_question_elements: { statut: 200, corps: [] },
+    v_questions: { statut: 200, corps: [] },
+  });
+  const sansExemple = await lireElement("fictif-sans-carte", transport, MAINTENANT);
+  assert.equal(sansExemple.etat, "vide");
+  process.env[nom] = "1";
+  try {
+    const exemple = await lireElement("fictif-sans-carte", transport, MAINTENANT);
+    assert.equal(exemple.etat, "ouvert");
+    if (exemple.etat !== "ouvert") return;
+    assert.equal(exemple.titre, "Jour fictif sans carte");
+    assert.equal(exemple.cadrage, null);
+    assert.equal(exemple.saisonCode, "autre");
+  } finally {
+    if (precedent == null) delete process.env[nom];
+    else process.env[nom] = precedent;
+  }
+});

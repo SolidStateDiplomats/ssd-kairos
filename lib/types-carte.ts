@@ -20,5 +20,10 @@ export type PropsCarte = {
   datesInitiales?: readonly DateCarte[];
   /** Le curseur des dates. Fermé sur la carte d'un jour. */
   curseur?: boolean;
+  /**
+   * Vrai pour la saison du Nil : le cadrage actuel est conservé.
+   * Faux : la vue suit l'emprise publiée, pas la vallée.
+   */
+  cadrageNil?: boolean;
   className?: string;
 };

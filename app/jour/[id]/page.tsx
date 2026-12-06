@@ -7,6 +7,8 @@ import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
+import { episodeADesLieux, modeCarte, saisonDuNil } from "@/lib/carte-episode";
+import { exemplesActifs } from "@/lib/exemples";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { enonceAffiche } from "@/lib/enonces";
@@ -31,11 +33,11 @@ export async function generateStaticParams() {
   }
 }
 
-async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
+async function elementEnCache(id: string, exemples: boolean): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
   cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: REVALIDATE_JOUR_S * 24 });
   cacheTag(`lecture-${VERSION_LECTURE}`);
-  const element = await lireElement(id);
+  const element = await lireElement(id, undefined, new Date(), exemples);
   if (element.etat === "erreur") throw new Error("chargement");
   return element;
 }
@@ -43,7 +45,7 @@ async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "e
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { id } = await params;
-    const element = await elementEnCache(id);
+    const element = await elementEnCache(id, exemplesActifs());
     if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
     if (element.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
     return { title: MESSAGE_NON_PUBLIE };
@@ -60,7 +62,7 @@ export default async function PageJour({ params }: Props) {
 async function Jour({ id }: { id: string }) {
   let element: Exclude<ElementLu, { etat: "erreur" }>;
   try {
-    element = await elementEnCache(id);
+    element = await elementEnCache(id, exemplesActifs());
   } catch {
     return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
   }
@@ -85,6 +87,11 @@ async function Jour({ id }: { id: string }) {
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
   const anneeCarte = element.cadrage?.annee;
+  const carte = modeCarte({
+    saisonNil: saisonDuNil(element.saisonCode, element.saisonNom),
+    cadrage: element.cadrage,
+    aDesLieux: await episodeADesLieux(element.id),
+  });
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       {anneeCarte != null ? (
@@ -106,6 +113,7 @@ async function Jour({ id }: { id: string }) {
               phrases: element.phrases,
               liensCausaux: element.liensCausaux,
               exemples: EXEMPLES,
+              carte,
             }),
           )
             .filter((entree) => entree[1])
@@ -150,6 +158,7 @@ async function Jour({ id }: { id: string }) {
         phrases={element.phrases}
         liensCausaux={element.liensCausaux}
         exemples={EXEMPLES}
+        carte={carte}
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">

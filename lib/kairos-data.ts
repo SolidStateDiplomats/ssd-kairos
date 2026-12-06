@@ -1,5 +1,6 @@
 import { empriseSaison } from "../config/saison.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
+import { exemplesActifs } from "./exemples.ts";
 import { civilisationsFictives, friseFictive, noeudsFictifs } from "./mock-kairos.ts";
 import { estParu, semaineEstOuverte } from "./parution.ts";
 
@@ -227,6 +228,8 @@ export type ElementLu =
       corps: string;
       questionId: string;
       questionTitre: string;
+      saisonCode: string | null;
+      saisonNom: string | null;
       jalons: JalonAffiche[];
       cadrage: CadrageElement | null;
       phrases: PhraseCouche[];
@@ -986,13 +989,43 @@ function voisinDepuis(source: ElementSource | undefined, ouverte: boolean, maint
   return { etat: "verrouille", id: source.id, rang: source.rang };
 }
 
+/** FICTIF. Un identifiant inconnu, seulement quand les exemples de test sont demandés. */
+function elementFictifSansCarte(id: string): ElementLu {
+  return {
+    etat: "ouvert",
+    id,
+    rang: 1,
+    titre: "Jour fictif sans carte",
+    resume: "Exemple fictif, réservé aux tests.",
+    annee: null,
+    libelleDate: null,
+    repereUsuel: false,
+    corps: "Récit fictif, réservé aux tests.",
+    questionId: "question-fictive",
+    questionTitre: "Question fictive",
+    saisonCode: "autre",
+    saisonNom: "Saison fictive",
+    jalons: [],
+    cadrage: null,
+    phrases: [],
+    noeuds: [],
+    liensCausaux: [],
+    civilisations: [],
+    references: [],
+    precedent: null,
+    suivant: null,
+  };
+}
+
 export async function lireElement(
   id: string,
   transport: Transport = transportParDefaut(),
   maintenant: Date = new Date(),
+  exemples: boolean = exemplesActifs(),
 ): Promise<ElementLu> {
   if (!identifiantSur(id)) return { etat: "vide" };
   const place = await situerElement(id, transport);
+  if (place.etat === "vide" && exemples) return elementFictifSansCarte(id);
   if (place.etat !== "ok") return place;
   const ouverte = semaineOuverte(place.question);
   const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
@@ -1054,6 +1087,8 @@ export async function lireElement(
     corps: texte(ligne?.corps) ?? "",
     questionId: place.question.id,
     questionTitre: place.question.intitule,
+    saisonCode: place.question.saisonCode,
+    saisonNom: place.question.saisonNom,
     jalons: jalons.jalons,
     cadrage: cadrage.cadrage,
     phrases: phrases.phrases,

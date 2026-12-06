@@ -4,6 +4,7 @@ import { MentionDate } from "@/components/mention-date";
 import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { verbeLiaison } from "@/lib/relations";
+import type { ModeCarte } from "@/lib/carte-episode";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -31,6 +32,7 @@ export function presenceComprendre(entree: {
   phrases: readonly PhraseCouche[];
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
+  carte?: ModeCarte;
 }): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
   const frise = garder(entree.jalons, entree.exemples);
   const tous = garder(entree.noeuds, entree.exemples);
@@ -40,7 +42,7 @@ export function presenceComprendre(entree: {
   const sansCouche = tous.filter((noeud) => noeud.couche == null);
   return {
     quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0 || de("quand").length > 0,
-    ou: Boolean(phraseDe(entree.phrases, "ou")) || entree.cadrage != null || de("ou").length > 0,
+    ou: Boolean(phraseDe(entree.phrases, "ou")) || entree.cadrage != null || de("ou").length > 0 || entree.carte === "absente",
     pourquoi:
       Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
     qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0 || de("qui").length > 0,
@@ -55,6 +57,7 @@ export function Comprendre({
   phrases,
   liensCausaux,
   exemples,
+  carte = "nil",
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -63,6 +66,7 @@ export function Comprendre({
   phrases: readonly PhraseCouche[];
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
+  carte?: ModeCarte;
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -82,6 +86,7 @@ export function Comprendre({
     phrases,
     liensCausaux,
     exemples,
+    carte,
   });
   if (!montreQuand && !montreOu && !montrePourquoi && !montreQui) return null;
   return (
@@ -90,7 +95,7 @@ export function Comprendre({
         Comprendre
       </h2>
       {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} /> : null}
-      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} /> : null}
+      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} /> : null}
       {montrePourquoi ? (
         <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
       ) : null}
@@ -156,26 +161,40 @@ function Ou({
   phrase,
   cadrage,
   noeuds,
+  carte,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
   noeuds: readonly NoeudAffiche[];
+  carte: ModeCarte;
 }) {
+  const plan = carte === "emprise" && cadrage != null && !cadrage.repriseSaison;
+  const nil = carte === "nil" && cadrage != null;
   return (
-    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre">
+    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre" data-ou>
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
       <Phrase texte={phrase} />
-      {cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
-      {cadrage ? (
+      {nil && cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
+      {nil || plan ? (
         <div
           data-carte-jour
           className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full flex-col overflow-hidden rounded-2xl border border-ligne"
         >
-          <CarteJour className="h-full min-h-0" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
+          <CarteJour
+            className="h-full min-h-0"
+            annee={cadrage?.annee ?? undefined}
+            bbox={cadrage?.bbox}
+            curseur={false}
+            cadrageNil={nil}
+          />
         </div>
-      ) : null}
+      ) : (
+        <p className="mt-4 rounded-2xl border border-ligne bg-papier px-4 py-6 text-mute" data-carte-absente>
+          Carte à venir
+        </p>
+      )}
       <Noeuds noeuds={noeuds} enLien />
     </section>
   );
