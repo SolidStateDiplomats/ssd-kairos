@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Feature } from "geojson";
-import { libelleDansLaSource, nomAffiche, noteEgypte, preparerCouche, toponymesHistoriques } from "./egypte.ts";
+import {
+  extraireCollection,
+  libelleDansLaSource,
+  nomAffiche,
+  noteEgypte,
+  preparerCouche,
+  toponymesHistoriques,
+} from "./egypte.ts";
 
 test("un nom identique à la source n'est pas présenté comme un nom français", () => {
   assert.equal(nomAffiche({ nom_normalise: "Kingdom of Kush", nom_source: "Kingdom of Kush" }), "« Kingdom of Kush »");
@@ -44,6 +51,17 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
     feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
   ]);
   assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman (dans la source : Ottoman Empire).");
+});
+
+test("l'ordre des clés du JSON n'est pas requis", () => {
+  const brut = JSON.parse(
+    '{"features":[{"geometry":{"coordinates":[[[0,0],[1,0],[1,1],[0,0]]],"type":"Polygon"},"properties":{"nom_source":"Ottoman Empire","nom_normalise":"Empire ottoman"},"type":"Feature"}],"type":"FeatureCollection"}',
+  );
+  const collection = extraireCollection(brut);
+  assert.equal(collection?.type, "FeatureCollection");
+  assert.equal(collection?.features.length, 1);
+  assert.equal(collection?.features[0].properties?.nom_normalise, "Empire ottoman");
+  assert.equal(collection?.features[0].properties?.nom_source, "Ottoman Empire");
 });
 
 test("aucun toponyme historique n'est inventé", () => {

@@ -2,9 +2,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 const DOSSIER = "/opt/cursor/artifacts";
 
-async function ouvrirJourSept(page: Page) {
+/** Dernier jour publié, lu dans la liste de l'accueil (v_semaine_jours), sans identifiant figé. */
+async function ouvrirDernierJour(page: Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: /Ebsambal/ }).click();
+  const liens = page.locator("a[href^='/jour/']");
+  await expect(liens.first()).toBeVisible();
+  const nombre = await liens.count();
+  await liens.nth(nombre - 1).click();
   await expect(page).toHaveURL(/\/jour\/[0-9a-f-]{36}/);
 }
 
@@ -72,7 +76,7 @@ test("les années positives s'affichent sans apr. J.-C.", async ({ page }) => {
 });
 
 test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) => {
-  await ouvrirJourSept(page);
+  await ouvrirDernierJour(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.locator("body")).not.toContainText("Élément du jour");
   await expect(page.locator("body")).not.toContainText("Sommet · publié");
@@ -106,7 +110,11 @@ test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) =>
 
 test("l'accueil n'affiche pas le titre en double ni la mention de publication", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Le fleuve qui fit un État" })).toHaveCount(1);
+  const titre = page.getByRole("heading", { level: 1 });
+  await expect(titre).toHaveCount(1);
+  const texte = (await titre.innerText()).trim();
+  expect(texte.length).toBeGreaterThan(0);
+  await expect(page.getByRole("heading", { name: texte, exact: true })).toHaveCount(1);
   await expect(page.locator("body")).not.toContainText("Sommet · publié");
   await expect(page.locator("body")).not.toContainText("Élément du jour");
   await sansDebordement(page);
@@ -125,7 +133,7 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await sansDebordement(page);
     await page.screenshot({ path: `${DOSSIER}/accueil${vue.suffixe}.png`, fullPage: true });
-    await ouvrirJourSept(page);
+    await ouvrirDernierJour(page);
     await expect(page.locator("#sources")).toBeVisible();
     await carteDessinee(page);
     await sansDebordement(page);

@@ -4,7 +4,7 @@ import { EtatVide } from "@/components/etat-vide";
 import { JoursSemaine } from "@/components/jours-semaine";
 import { TexteLong } from "@/components/texte-long";
 import { filtrerCorps } from "@/lib/corps";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, lireAccueil } from "@/lib/donnees";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, lireAccueil } from "@/lib/donnees";
 
 export default function PageAccueil() {
   return (
@@ -25,7 +25,7 @@ async function Accueil() {
 
 async function AccueilCache() {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const resultat = await lireAccueil();
   if (!resultat.ok) {
     if (resultat.raison === "indisponible") return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;

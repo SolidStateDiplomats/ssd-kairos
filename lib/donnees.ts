@@ -3,7 +3,7 @@ import { cache } from "react";
 import { empriseSaison } from "../config/saison.ts";
 import { anneeChronologiqueLaPlusProche } from "./annees.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
-import { estCollection, extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
+import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
 import {
   estParu,
   projeterJours,
@@ -50,9 +50,28 @@ const COLONNES = {
 
 export const MESSAGE_COUCHE_INDISPONIBLE = "Couche indisponible pour cette date.";
 
-/** Une erreur 500 ou un délai dépassé : un seul nouvel essai, pas davantage. */
-export function doitRelancerCouche(statut: number, dejaRelance: boolean): boolean {
-  if (dejaRelance) return false;
+/** Accueil et jours : assez court pour suivre une republication. */
+export const FRAICHEUR_PAGES_S = 30;
+
+/**
+ * Trois relances au plus, après 1 s, puis 2 s, puis 4 s.
+ * L'appel initial ne compte pas dans ces trois essais.
+ */
+export const DELAIS_REESSAI_COUCHE_MS = [1000, 2000, 4000] as const;
+export const RELANCES_COUCHE_MAX = 3;
+export const ESSAIS_COUCHE_MAX = RELANCES_COUCHE_MAX + 1;
+
+/** Délai avant cet essai (0 pour le premier). La série s'arrête à ESSAIS_COUCHE_MAX. */
+export function delaiAvantEssai(essai: number): number {
+  if (essai <= 0) return 0;
+  const indice = essai - 1;
+  if (indice >= DELAIS_REESSAI_COUCHE_MS.length) return DELAIS_REESSAI_COUCHE_MS[DELAIS_REESSAI_COUCHE_MS.length - 1];
+  return DELAIS_REESSAI_COUCHE_MS[indice];
+}
+
+/** Un 500 ou un délai dépassé peut encore être relancé, dans la limite de trois essais. */
+export function doitRelancerCouche(statut: number, essaisDejaFaits: number): boolean {
+  if (essaisDejaFaits >= ESSAIS_COUCHE_MAX) return false;
   return statut === 0 || statut >= 500;
 }
 
@@ -152,7 +171,18 @@ export type DateCarte = {
 type Ligne = Record<string, unknown>;
 
 const cacheCouches = new Map<string, FeatureCollection<GeometryLike, ProprietesEntite>>();
-const volsCouches = new Map<string, Promise<FeatureCollection<GeometryLike, ProprietesEntite>>>();
+
+type VolCouche = {
+  promesse: Promise<FeatureCollection<GeometryLike, ProprietesEntite>>;
+  controleur: AbortController;
+  attente: number;
+};
+
+const volsCouches = new Map<string, VolCouche>();
+
+type SuiviServeur = { controleur: AbortController; attente: number };
+const suivisServeur = new Map<number, SuiviServeur>();
+const volsServeur = new Map<number, Promise<FeatureCollection<GeometryLike, ProprietesEntite>>>();
 
 type GeometryLike = FeatureCollection["features"][number]["geometry"];
 
@@ -181,22 +211,32 @@ type ReponseApi =
   | { ok: false; raison: RaisonVide; statut: number; code: string | null };
 
 const DELAI_MS = 8000;
-export const DELAI_REESSAI_COUCHE_MS = 1500;
+const LECTURE_FRAICHE: OptionsAppel = { fraicheur: FRAICHEUR_PAGES_S };
 
 type OptionsAppel = {
   essai?: number;
   delai?: number;
-  /** Un 500 (souvent 57014) n'est pas relancé ici : la couche attend avant de réessayer. */
+  /** Un 500 de couche n'est pas relancé ici : le délai croissant est dehors. */
   relancer?: boolean;
   /** Une erreur de couche ne doit pas entrer dans le cache de fetch. */
   memoriser?: boolean;
+  /** Durée de fraîcheur du cache de fetch, en secondes. */
+  fraicheur?: number;
+  signal?: AbortSignal;
 };
+
+function signalBorne(externe: AbortSignal | undefined, delai: number): AbortSignal {
+  const echeance = AbortSignal.timeout(delai);
+  if (!externe) return echeance;
+  return AbortSignal.any([externe, echeance]);
+}
 
 async function appeler(chemin: string, init?: RequestInit, options: OptionsAppel = {}): Promise<ReponseApi> {
   const essai = options.essai ?? 0;
   const delai = options.delai ?? DELAI_MS;
   const relancer = options.relancer ?? true;
   const memoriser = options.memoriser ?? true;
+  const fraicheur = options.fraicheur ?? 300;
   const config = configurationSupabase();
   if (!config) return { ok: false, raison: "configuration", statut: 0, code: null };
   const suivant: OptionsAppel = { ...options, essai: essai + 1 };
@@ -204,10 +244,10 @@ async function appeler(chemin: string, init?: RequestInit, options: OptionsAppel
     const reponse = await fetch(`${config.url}${chemin}`, {
       ...init,
       headers: { ...entetes(config.cle, Boolean(init?.body)), ...init?.headers },
-      signal: AbortSignal.timeout(delai),
+      signal: signalBorne(options.signal, delai),
       ...(typeof window === "undefined"
         ? memoriser
-          ? { next: { revalidate: 300 } }
+          ? { next: { revalidate: fraicheur } }
           : { cache: "no-store" as const }
         : {}),
     });
@@ -274,8 +314,8 @@ function mapperJour(ligne: Ligne): JourSource | null {
 
 export async function lireAccueil(maintenant = new Date()): Promise<Resultat<Accueil>> {
   const [accueil, jours] = await Promise.all([
-    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`),
-    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`),
+    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`, undefined, LECTURE_FRAICHE),
+    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`, undefined, LECTURE_FRAICHE),
   ]);
 
   if (!accueil.ok && !jours.ok) return accueil;
@@ -372,10 +412,16 @@ async function lirePositionEpisode(id: string) {
   const filtre = `episode_id=eq.${encodeURIComponent(id)}&limit=1`;
   const avecCadre = await appeler(
     `/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.positionAvecCadre}`,
+    undefined,
+    LECTURE_FRAICHE,
   );
   if (!avecCadre.ok && positionIndisponible(avecCadre.statut)) return POSITION_VIDE;
   if (!avecCadre.ok && (avecCadre.statut === 400 || avecCadre.code === "42703" || avecCadre.code === "PGRST204")) {
-    const sansCadre = await appeler(`/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.position}`);
+    const sansCadre = await appeler(
+      `/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.position}`,
+      undefined,
+      LECTURE_FRAICHE,
+    );
     if (!sansCadre.ok && positionIndisponible(sansCadre.statut)) return POSITION_VIDE;
     return sansCadre;
   }
@@ -395,8 +441,8 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
   if (!identifiantSur(id)) return { etat: "vide" };
 
   const [accueil, jours] = await Promise.all([
-    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`),
-    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`),
+    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`, undefined, LECTURE_FRAICHE),
+    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`, undefined, LECTURE_FRAICHE),
   ]);
 
   if (!jours.ok) return jours.raison === "reseau" || jours.raison === "configuration" ? { etat: "erreur" } : { etat: "vide" };
@@ -418,9 +464,15 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
   }
 
   const [episode, references, position] = await Promise.all([
-    appeler(`/rest/v1/${VUES.episodePublie}?id=eq.${encodeURIComponent(id)}&select=${COLONNES.episode}&limit=1`),
+    appeler(
+      `/rest/v1/${VUES.episodePublie}?id=eq.${encodeURIComponent(id)}&select=${COLONNES.episode}&limit=1`,
+      undefined,
+      LECTURE_FRAICHE,
+    ),
     appeler(
       `/rest/v1/${VUES.episodeReferences}?episode_id=eq.${encodeURIComponent(id)}&select=${COLONNES.references}&order=ordre`,
+      undefined,
+      LECTURE_FRAICHE,
     ),
     lirePositionEpisode(id),
   ]);
@@ -499,58 +551,114 @@ function corpsCouche(annee: number, saisonId: string | null, leger: boolean): st
   return JSON.stringify(corps);
 }
 
-async function posterCouche(corps: string) {
+async function posterCouche(corps: string, signal?: AbortSignal) {
   return appeler(`/rest/v1/rpc/${RPC.carteCouche}`, { method: "POST", body: corps }, {
-    delai: 20000,
+    delai: DELAI_MS,
     relancer: false,
     memoriser: false,
+    signal,
   });
 }
 
-function attendre(delai: number): Promise<void> {
-  return new Promise((resoudre) => {
-    setTimeout(resoudre, delai);
+function estAnnulation(erreur: unknown): boolean {
+  return erreur instanceof Error && erreur.name === "AbortError";
+}
+
+function attendre(delai: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new DOMException("annulé", "AbortError"));
+  return new Promise((resoudre, rejeter) => {
+    const minuterie = setTimeout(() => {
+      signal?.removeEventListener("abort", surAnnulation);
+      resoudre();
+    }, delai);
+    const surAnnulation = () => {
+      clearTimeout(minuterie);
+      rejeter(new DOMException("annulé", "AbortError"));
+    };
+    signal?.addEventListener("abort", surAnnulation, { once: true });
   });
 }
 
-/** Deux lectures au plus, séparées par un délai. L'échec n'est pas mis en cache. */
-export async function lireCouchePourAnnee(annee: number) {
-  try {
-    return await lireCoucheDistante(annee, null);
-  } catch {
-    await attendre(DELAI_REESSAI_COUCHE_MS);
-    return lireCoucheDistante(annee, null);
-  }
-}
-
-async function lireCoucheViaRoute(annee: number, essai = 0): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
-  let reponse: Response;
-  try {
-    reponse = await fetch(`/api/couche/${encodeURIComponent(String(annee))}`);
-  } catch {
-    reponse = new Response(null, { status: 503 });
-  }
-  if (!reponse.ok) {
-    if (essai < 1) {
-      await attendre(DELAI_REESSAI_COUCHE_MS);
-      return lireCoucheViaRoute(annee, essai + 1);
+/** Appel initial puis trois relances au plus. Une annulation interrompt la série. */
+async function avecEssais<T>(lire: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  let derniere: unknown;
+  for (let essai = 0; essai < ESSAIS_COUCHE_MAX; essai += 1) {
+    if (signal?.aborted) throw new DOMException("annulé", "AbortError");
+    const delai = delaiAvantEssai(essai);
+    if (delai > 0) await attendre(delai, signal);
+    try {
+      return await lire();
+    } catch (erreur) {
+      if (estAnnulation(erreur) || signal?.aborted) {
+        throw erreur instanceof Error ? erreur : new DOMException("annulé", "AbortError");
+      }
+      derniere = erreur;
     }
-    throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
   }
-  const json: unknown = await reponse.json();
-  if (!estCollection(json)) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
-  return preparerCouche(json) as FeatureCollection<GeometryLike, ProprietesEntite>;
+  throw derniere instanceof Error ? derniere : new Error(MESSAGE_COUCHE_INDISPONIBLE);
+}
+
+/**
+ * Une requête serveur en cours pour cette année est partagée.
+ * Quand plus personne ne l'attend, elle est annulée.
+ */
+export function retenirCouche(annee: number): () => void {
+  let suivi = suivisServeur.get(annee);
+  if (!suivi) {
+    suivi = { controleur: new AbortController(), attente: 0 };
+    suivisServeur.set(annee, suivi);
+  }
+  suivi.attente += 1;
+  let relache = false;
+  return () => {
+    if (relache) return;
+    relache = true;
+    const courant = suivisServeur.get(annee);
+    if (!courant) return;
+    courant.attente -= 1;
+    if (courant.attente <= 0) {
+      courant.controleur.abort();
+      suivisServeur.delete(annee);
+    }
+  };
+}
+
+/** Lecture Supabase dédupliquée. Le succès seul est conservé par le cache de la route. */
+export function lireCouchePourAnnee(annee: number): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
+  const enCours = volsServeur.get(annee);
+  if (enCours) return enCours;
+  const signal = suivisServeur.get(annee)?.controleur.signal;
+  const vol = avecEssais(() => lireCoucheDistante(annee, null, signal), signal).finally(() => {
+    if (volsServeur.get(annee) === vol) volsServeur.delete(annee);
+  });
+  volsServeur.set(annee, vol);
+  return vol;
+}
+
+async function lireCoucheViaRoute(
+  annee: number,
+  signal: AbortSignal,
+): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
+  return avecEssais(async () => {
+    const reponse = await fetch(`/api/couche/${encodeURIComponent(String(annee))}`, { signal });
+    if (!reponse.ok) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+    const json: unknown = await reponse.json();
+    const collection = extraireCollection(json);
+    if (!collection) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+    return preparerCouche(collection) as FeatureCollection<GeometryLike, ProprietesEntite>;
+  }, signal);
 }
 
 async function lireCoucheDistante(
   annee: number,
   saisonId: string | null,
+  signal?: AbortSignal,
 ): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
   let corps = corpsCouche(annee, saisonId, true);
-  let reponse = await posterCouche(corps);
+  let reponse = await posterCouche(corps, signal);
   if (!reponse.ok && refusSignatureLegere(reponse.statut, reponse.code)) {
     corps = corpsCouche(annee, saisonId, false);
-    reponse = await posterCouche(corps);
+    reponse = await posterCouche(corps, signal);
   }
   const collection = reponse.ok ? extraireCollection(reponse.json) : null;
   if (!collection) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
@@ -558,7 +666,7 @@ async function lireCoucheDistante(
 }
 
 export async function lireIdsJours(): Promise<string[]> {
-  const reponse = await appeler(`/rest/v1/${VUES.semaineJours}?select=id&order=rang`);
+  const reponse = await appeler(`/rest/v1/${VUES.semaineJours}?select=id&order=rang`, undefined, LECTURE_FRAICHE);
   if (!reponse.ok || !Array.isArray(reponse.json)) return [];
   return (reponse.json as Ligne[]).flatMap((ligne) => {
     const id = texte(ligne.id);
@@ -608,26 +716,57 @@ export function chargerDetailZone(id: string): Promise<DetailZone | null> {
   return vol;
 }
 
-/** Couche lue via la route mise en cache. Une erreur n'est jamais conservée. */
-export function chargerCouche(annee: number): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
+/**
+ * Une seule requête en vol par année. Le signal annule l'année abandonnée
+ * dès que plus aucun appelant ne l'attend. Une erreur n'est jamais conservée.
+ */
+export function chargerCouche(
+  annee: number,
+  signal?: AbortSignal,
+): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
   const cle = String(annee);
   const deja = cacheCouches.get(cle);
   if (deja) return Promise.resolve(deja);
+  if (signal?.aborted) return Promise.reject(new DOMException("annulé", "AbortError"));
+
   let vol = volsCouches.get(cle);
   if (!vol) {
-    vol = lireCoucheViaRoute(annee)
+    const controleur = new AbortController();
+    const promesse = lireCoucheViaRoute(annee, controleur.signal)
       .then((couche) => {
         cacheCouches.set(cle, couche);
-        volsCouches.delete(cle);
         return couche;
       })
-      .catch((erreur: unknown) => {
-        volsCouches.delete(cle);
-        throw erreur;
+      .finally(() => {
+        if (volsCouches.get(cle)?.promesse === promesse) volsCouches.delete(cle);
       });
+    vol = { promesse, controleur, attente: 0 };
     volsCouches.set(cle, vol);
   }
-  return vol;
+  vol.attente += 1;
+  let relache = false;
+  const relacher = () => {
+    if (relache) return;
+    relache = true;
+    const courant = volsCouches.get(cle);
+    if (!courant || courant.promesse !== vol?.promesse) return;
+    courant.attente -= 1;
+    if (courant.attente <= 0) courant.controleur.abort();
+  };
+  signal?.addEventListener("abort", relacher, { once: true });
+  return vol.promesse.then(
+    (couche) => {
+      signal?.removeEventListener("abort", relacher);
+      relacher();
+      if (signal?.aborted) throw new DOMException("annulé", "AbortError");
+      return couche;
+    },
+    (erreur: unknown) => {
+      signal?.removeEventListener("abort", relacher);
+      relacher();
+      throw erreur;
+    },
+  );
 }
 
 export const MESSAGE_CHARGEMENT =

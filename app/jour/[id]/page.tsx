@@ -9,6 +9,7 @@ import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
 import { filtrerCorps } from "@/lib/corps";
 import {
+  FRAICHEUR_PAGES_S,
   MESSAGE_CHARGEMENT,
   MESSAGE_NON_PUBLIE,
   lireIdsJours,
@@ -29,7 +30,7 @@ export async function generateStaticParams() {
 
 async function lireJourCache(id: string): Promise<Exclude<EpisodeLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const episode = await lireJour(id);
   if (episode.etat === "erreur") throw new Error("chargement");
   return episode;

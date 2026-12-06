@@ -285,32 +285,36 @@ export default function CarteInterieure({
 
   const generation = useRef(0);
   useEffect(() => {
+    const controleur = new AbortController();
     const ticket = ++generation.current;
     const cle = cleCouche;
-    void chargerCouche(anneeChoisie)
+    void chargerCouche(anneeChoisie, controleur.signal)
       .then((donnees) => {
-        if (ticket !== generation.current) return;
+        if (controleur.signal.aborted || ticket !== generation.current) return;
         setCouche(donnees);
         setCouchePrete(cle);
         setCoucheEchouee(null);
         setErreurCouche(null);
       })
       .catch(() => {
-        if (ticket !== generation.current) return;
+        if (controleur.signal.aborted || ticket !== generation.current) return;
         setCouche(null);
         setCouchePrete(null);
         setCoucheEchouee(cle);
         setErreurCouche(MESSAGE_COUCHE_INDISPONIBLE);
       });
+    return () => controleur.abort();
   }, [anneeChoisie, cleCouche]);
 
   useEffect(() => {
     if (!dates || !dateCourante || couchePrete !== cleCouche) return;
+    const controleur = new AbortController();
     const index = dates.findIndex((date) => date.annee === dateCourante.annee);
     for (const decalage of [-1, 1]) {
       const voisine = dates[index + decalage];
-      if (voisine) void chargerCouche(voisine.annee).catch(() => undefined);
+      if (voisine) void chargerCouche(voisine.annee, controleur.signal).catch(() => undefined);
     }
+    return () => controleur.abort();
   }, [dates, dateCourante, couchePrete, cleCouche]);
 
   useEffect(() => {
