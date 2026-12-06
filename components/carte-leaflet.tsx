@@ -95,6 +95,9 @@ function chargerHydrographie(): Promise<Couche[]> {
   return hydroPromise;
 }
 
+/** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
+const ZOOM_OUVERTURE_JOUR = 6;
+
 /** Le delta reste en haut du cadre. Assouan est le sud habituel ; la Nubie peut descendre jusqu'à 22°N. */
 const NORD_DELTA = 31.6;
 const SUD_ASSOUAN = 24.1;
@@ -164,26 +167,45 @@ function fondEncoreEnVol(carte: CarteLeaflet): boolean {
   return false;
 }
 
-/** Du delta à Assouan, vallée vers 31,5°E. Aucun empire n'entre dans ce cadre. */
-const CADRAGE_NIL: [[number, number], [number, number]] = [
-  [23.5, 29],
-  [32.6, 34],
-];
-
-function preparerTaille(carte: CarteLeaflet) {
+function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
   const conteneur = carte.getContainer();
-  conteneur.style.width = "100%";
-  conteneur.style.height = "100%";
+  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return;
   carte.invalidateSize();
+  const [ouest, sud, est, nord] = empriseNil(bbox);
+  const centreLng = (ouest + est) / 2;
+  carte.fitBounds(
+    [
+      [sud, ouest],
+      [nord, est],
+    ],
+    { padding: [28, 28], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
+  );
+  let zoom = carte.getZoom();
+  if (nordVisible(carte) > NORD_DELTA + 1.2 && zoom < ZOOM_OUVERTURE_JOUR) zoom += 1;
+  const demi = demiLatitude(carte, zoom);
+  const lat = NORD_DELTA + 0.4 - demi;
+  carte.setView([lat, centreLng], zoom, { animate: false });
+  publierZoom(carte, { lat, lng: centreLng });
 }
 
-function cadrerNil(carte: CarteLeaflet): boolean {
-  const conteneur = carte.getContainer();
-  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return false;
-  preparerTaille(carte);
-  carte.fitBounds(CADRAGE_NIL, { padding: [12, 12], animate: false });
-  publierZoom(carte, carte.getCenter());
-  return true;
+function demiLatitude(carte: CarteLeaflet, zoom: number): number {
+  const hauteur = carte.getContainer().clientHeight;
+  const echelle = 256 * 2 ** zoom;
+  const lat = 28;
+  const sinus = Math.sin((lat * Math.PI) / 180);
+  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
+  const nord = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
+  return nord - lat;
+}
+
+function nordVisible(carte: CarteLeaflet): number {
+  const zoom = carte.getZoom();
+  const lat = carte.getCenter().lat;
+  const hauteur = carte.getContainer().clientHeight;
+  const echelle = 256 * 2 ** zoom;
+  const sinus = Math.sin((lat * Math.PI) / 180);
+  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
+  return (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
 }
 
 function appliquerVue(
@@ -196,7 +218,7 @@ function appliquerVue(
 ) {
   if (bbox) {
     if (contexteJour) {
-      carte.setView([27.85, 31.5], 5, { animate: false });
+      ouvrirSurJour(carte, bbox);
       return;
     }
     carte.fitBounds(
@@ -241,24 +263,6 @@ export default function CarteInterieure({
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
   const carteRef = useRef<CarteLeaflet | null>(null);
-  const hydroRef = useRef<Promise<void>>(Promise.resolve());
-  const coucheDessineeRef = useRef(false);
-  const aBougeRef = useRef(false);
-
-  function demanderCadrage() {
-    if (curseur || aBougeRef.current || !coucheDessineeRef.current) return;
-    void hydroRef.current.then(() => {
-      const vue = carteRef.current;
-      if (!vue || aBougeRef.current) return;
-      vue.whenReady(() => {
-        requestAnimationFrame(() => {
-          const actuelle = carteRef.current;
-          if (!actuelle || aBougeRef.current) return;
-          cadrerNil(actuelle);
-        });
-      });
-    });
-  }
   const coucheRef = useRef<Layer | null>(null);
   const cadreRef = useRef<Layer | null>(null);
 
@@ -354,16 +358,11 @@ export default function CarteInterieure({
       carte = L.map(conteneur.current, {
         preferCanvas: true,
         attributionControl: false,
-        center: cadreJour ? [27.85, 31.5] : [(sud + nord) / 2, (ouest + est) / 2],
-        zoom: cadreJour ? 5 : 4,
+        center: [(sud + nord) / 2, (ouest + est) / 2],
+        zoom: 4,
         minZoom: cadreJour ? 4 : 2,
         maxZoom: 13,
-        zoomSnap: cadreJour ? 0.25 : 1,
         zoomControl: true,
-      });
-      (carte.getContainer() as HTMLElement & { carteKairos?: CarteLeaflet }).carteKairos = carte;
-      carte.on("movestart", (evenement) => {
-        if ((evenement as { originalEvent?: Event }).originalEvent) aBougeRef.current = true;
       });
       carteRef.current = carte;
       carte.createPane("eau");
@@ -397,7 +396,7 @@ export default function CarteInterieure({
       vueInitiale.current = true;
       carte.on("click", () => setSelection(null));
 
-      hydroRef.current = chargerHydrographie()
+      void chargerHydrographie()
         .then((couches) => {
           if (detruite || !carte) return;
           for (const donnees of couches) {
@@ -423,8 +422,9 @@ export default function CarteInterieure({
         requestAnimationFrame(() => carte?.invalidateSize());
       });
       setPrete(true);
+      let jourCadre = false;
+      let tailleVue = "";
       let essaisFond = 0;
-      let cadrePose = false;
       const revelerFond = () => {
         const vue = carteRef.current;
         if (!vue) return;
@@ -438,21 +438,24 @@ export default function CarteInterieure({
           fond.redraw();
         }, 600);
       };
-      const boite = element.parentElement ?? element;
       observateur = new ResizeObserver(() => {
         const vue = carteRef.current;
         if (!vue) return;
-        preparerTaille(vue);
-        const { width, height } = boite.getBoundingClientRect();
+        vue.invalidateSize();
+        const { width, height } = element.getBoundingClientRect();
         if (width < 40 || height < 40) return;
-        if (cadreJour && !cadrePose) {
-          cadrePose = true;
-          poserCadre(L, vue, empriseDuJour(bbox), true);
+        const taille = `${Math.round(width)}x${Math.round(height)}`;
+        if (cadreJour && bbox && taille !== tailleVue) {
+          tailleVue = taille;
+          ouvrirSurJour(vue, bbox);
+          if (!jourCadre) {
+            jourCadre = true;
+            poserCadre(L, vue, empriseDuJour(bbox), true);
+          }
         }
-        if (cadreJour && !aBougeRef.current) demanderCadrage();
         revelerFond();
       });
-      observateur.observe(boite);
+      observateur.observe(element);
       visibilite = new IntersectionObserver(
         (entrees) => {
           if (entrees.some((entree) => entree.isIntersecting)) revelerFond();
@@ -480,7 +483,6 @@ export default function CarteInterieure({
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
     const jour = !curseur && Boolean(bbox);
-    if (jour) return;
     appliquerVue(carte, bbox, centre, zoom, false, jour);
     let annule = false;
     void bibliotheque().then((L) => {
@@ -577,11 +579,7 @@ export default function CarteInterieure({
       carte.removeLayer(toponymesRef.current);
       toponymesRef.current = null;
     }
-    if (!couche) {
-      coucheDessineeRef.current = true;
-      demanderCadrage();
-      return;
-    }
+    if (!couche) return;
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
@@ -622,8 +620,12 @@ export default function CarteInterieure({
         },
       ).addTo(carteRef.current);
       coucheRef.current = groupe;
-      coucheDessineeRef.current = true;
-      demanderCadrage();
+      requestAnimationFrame(() => {
+        const vue = carteRef.current;
+        if (!vue) return;
+        vue.invalidateSize();
+        if (!curseur && bbox) ouvrirSurJour(vue, bbox);
+      });
 
       const toponymes = toponymesHistoriques(couche.features);
       if (toponymes.length > 0) {
@@ -754,7 +756,7 @@ export default function CarteInterieure({
   const note = detailCourant?.noteMethode?.trim() ?? "";
 
   return (
-    <div className={`flex min-h-0 max-w-full flex-col ${curseur ? "overflow-hidden bg-papier" : ""} ${className}`} data-carte>
+    <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`} data-carte>
       {banniere ? (
         <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
           {banniere}
@@ -765,9 +767,7 @@ export default function CarteInterieure({
           Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
         </p>
       ) : null}
-      <div
-        className={`relative box-border min-w-0 overflow-hidden ${curseur ? "min-h-[20rem] w-full max-w-full flex-1" : "h-[300px] w-full max-w-[14rem] shrink-0 rounded-2xl border border-ligne md:h-[380px] md:max-w-[20rem]"}`}
-      >
+      <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">

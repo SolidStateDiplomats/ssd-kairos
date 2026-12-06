@@ -142,7 +142,7 @@ function Ou({
       {cadrage ? (
         <div
           data-carte-jour
-          className="mt-4 flex w-full max-w-full flex-col"
+          className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full flex-col overflow-hidden rounded-2xl border border-ligne"
         >
           <CarteJour className="h-full min-h-0" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
         </div>

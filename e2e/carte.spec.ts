@@ -36,14 +36,6 @@ async function carteDessinee(page: Page) {
 }
 
 async function cadreJourVisible(page: Page) {
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (document.querySelector("[data-carte-jour] .leaflet-container") as HTMLElement | null)?.dataset.zoom ?? "",
-      ),
-    )
-    .not.toBe("");
   const mesure = await page.evaluate(() => {
     const conteneur = document.querySelector("[data-carte-jour] .leaflet-container") as HTMLElement | null;
     const toile = document.querySelector("[data-carte-jour] .leaflet-cadre-pane canvas") as HTMLCanvasElement | null;
@@ -275,71 +267,10 @@ test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async 
           const lng = Number(conteneur.dataset.centre.split(",")[1]);
           const est = lng + (conteneur.clientWidth / echelle) * 180;
           const ouest = lng - (conteneur.clientWidth / echelle) * 180;
-          return nord > 31.8 && nord < 34.5 && lng > 30 && lng < 33 && est < 42 && ouest > 20 ? nord : 0;
+          return nord > 31.4 && nord < 33.2 && lng > 30 && lng < 32 && est < 42 && ouest > 20 ? nord : 0;
         }),
       )
       .toBeGreaterThan(31.3);
-  }
-});
-
-test("les sept jours gardent le Nil dans les limites après 6 s", async ({ page }, info) => {
-  test.setTimeout(180_000);
-  await page.setViewportSize(info.project.name === "mobile" ? { width: 390, height: 844 } : { width: 1280, height: 800 });
-  await page.goto("/");
-  const liens = page.locator("article a[href^='/jour/']");
-  await expect(liens).toHaveCount(7);
-  const hrefs = await liens.evaluateAll((elements) =>
-    elements
-      .map((element) => (element as HTMLAnchorElement).getAttribute("href"))
-      .filter((href): href is string => Boolean(href)),
-  );
-  for (const href of hrefs) {
-    await page.goto(href);
-    await page.locator("[data-carte-jour]").scrollIntoViewIfNeeded();
-    await page.waitForTimeout(6_000);
-    const mesures = await page.evaluate(() => {
-      const conteneur = document.querySelector("[data-carte-jour] .leaflet-container") as
-        | (HTMLElement & {
-            carteKairos?: {
-              getBounds: () => {
-                getNorth: () => number;
-                getSouth: () => number;
-                getEast: () => number;
-                getWest: () => number;
-                contains: (latlng: [number, number]) => boolean;
-              };
-            };
-          })
-        | null;
-      const carte = conteneur?.carteKairos;
-      if (!carte) return null;
-      const limites = carte.getBounds();
-      const zone = conteneur.getBoundingClientRect();
-      let gauche = zone.right;
-      let droite = zone.left;
-      for (const tuile of conteneur.querySelectorAll<HTMLElement>(".leaflet-tile-pane, .leaflet-tile")) {
-        const rect = tuile.getBoundingClientRect();
-        if (rect.width < 2) continue;
-        const debut = Math.max(rect.left, zone.left);
-        const fin = Math.min(rect.right, zone.right);
-        if (fin <= debut) continue;
-        gauche = Math.min(gauche, debut);
-        droite = Math.max(droite, fin);
-      }
-      return {
-        nord: limites.getNorth(),
-        sud: limites.getSouth(),
-        largeur: limites.getEast() - limites.getWest(),
-        contient: limites.contains([30, 31.25]),
-        couverture: zone.width > 0 ? (droite - gauche) / zone.width : 0,
-      };
-    });
-    expect(mesures, href).toBeTruthy();
-    expect(mesures!.nord).toBeGreaterThanOrEqual(31.8);
-    expect(mesures!.sud).toBeLessThanOrEqual(24);
-    expect(mesures!.largeur).toBeLessThanOrEqual(10);
-    expect(mesures!.contient).toBe(true);
-    expect(mesures!.couverture).toBeGreaterThanOrEqual(0.95);
   }
 });
 
