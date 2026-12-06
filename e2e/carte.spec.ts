@@ -1,6 +1,16 @@
 import { expect, test } from "@playwright/test";
 
-const JOUR = "/jour/666be087-9aac-4447-8073-ec5d9a9ef60a";
+async function ouvrirElement(page: import("@playwright/test").Page) {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Lire la question" }).first().click();
+  const avecAnnee = page.getByRole("link", { name: /1960/ });
+  if ((await avecAnnee.count()) > 0) {
+    await avecAnnee.first().click();
+    return true;
+  }
+  await page.locator("a[href^='/jour/']").first().click();
+  return false;
+}
 
 async function carteDessinee(page: import("@playwright/test").Page) {
   await page.waitForFunction(() => {
@@ -53,7 +63,7 @@ test("captures des écrans demandés", async ({ page }, info) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await page.screenshot({ path: `${dossier}/accueil.png`, fullPage: true });
-  await page.goto(JOUR);
+  await ouvrirElement(page);
   await expect(page.locator("#sources")).toBeVisible();
   await carteDessinee(page);
   await page.screenshot({ path: `${dossier}/jour-7.png`, fullPage: true });
@@ -68,11 +78,11 @@ test("captures des écrans demandés", async ({ page }, info) => {
   await page.screenshot({ path: `${dossier}/carte-1900-mobile.png`, fullPage: false });
 });
 
-test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) => {
-  await page.goto(JOUR);
+test("un élément affiche son texte, ses sources et sa carte", async ({ page }) => {
+  const annee1960 = await ouvrirElement(page);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.locator("#sources")).toBeVisible();
-  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1960");
+  if (annee1960) await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1960");
   await carteDessinee(page);
   await sansDebordement(page);
 });

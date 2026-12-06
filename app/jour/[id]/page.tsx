@@ -2,44 +2,41 @@ import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Carte } from "@/components/carte";
+import { Comprendre } from "@/components/comprendre";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
-import { formaterDateParution } from "@/lib/annees";
-import {
-  MESSAGE_CHARGEMENT,
-  MESSAGE_NON_PUBLIE,
-  lireIdsJours,
-  lireJour,
-  type EpisodeLu,
-  type ReferenceEpisode,
-  type VoisinJour,
-} from "@/lib/donnees";
+import { formaterAnnee, formaterDateParution } from "@/lib/annees";
+import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { liensRenvois } from "@/lib/renvois";
 
 type Props = { params: Promise<{ id: string }> };
 
+const EXEMPLES = process.env.NEXT_PUBLIC_KAIROS_MOCK === "1";
+
 export async function generateStaticParams() {
-  const ids = await lireIdsJours();
-  return ids.map((id) => ({ id }));
+  try {
+    const ids = await lireIdsElements();
+    return ids.map((id) => ({ id }));
+  } catch {
+    return [];
+  }
 }
 
-async function lireJourCache(id: string): Promise<Exclude<EpisodeLu, { etat: "erreur" }>> {
+async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
-  const episode = await lireJour(id);
-  if (episode.etat === "erreur") throw new Error("chargement");
-  return episode;
+  cacheLife({ stale: 60, revalidate: 60, expire: 600 });
+  const element = await lireElement(id);
+  if (element.etat === "erreur") throw new Error("chargement");
+  return element;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { id } = await params;
-    const episode = await lireJourCache(id);
-    if (episode.etat === "ouvert") {
-      return { title: episode.titre, description: episode.resume || undefined };
-    }
-    if (episode.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
+    const element = await elementEnCache(id);
+    if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
+    if (element.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
     return { title: MESSAGE_NON_PUBLIE };
   } catch {
     return { title: "Chargement impossible" };
@@ -56,26 +53,25 @@ export default function PageJour({ params }: Props) {
 
 async function Jour({ params }: Props) {
   const { id } = await params;
-  let episode: Exclude<EpisodeLu, { etat: "erreur" }>;
+  let element: Exclude<ElementLu, { etat: "erreur" }>;
   try {
-    episode = await lireJourCache(id);
+    element = await elementEnCache(id);
   } catch {
     noStore();
     return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
   }
-
-  if (episode.etat === "vide") {
+  if (element.etat === "vide") {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
-  if (episode.etat === "verrouille") {
+  if (element.etat === "verrouille") {
     return (
       <article className="mx-auto max-w-[70ch] px-4 py-16">
-        <p className="text-sm text-brique">Jour {episode.rang}</p>
-        <h1 className="mt-2 font-serif text-4xl">Ce jour paraît le {formaterDateParution(episode.datePublication)}.</h1>
+        <p className="text-sm text-terre">Jour {element.rang}</p>
+        <h1 className="mt-2 font-serif text-4xl">Ce jour paraît le {formaterDateParution(element.datePublication)}.</h1>
         <p className="mt-4 text-mute">Le texte, les sources et la carte de ce jour restent fermés jusqu’à cette date.</p>
         <p className="mt-6">
-          <Link href="/" className="text-brique underline-offset-2 hover:underline">
-            Retour à l’accueil
+          <Link href={`/question/${element.questionId}`} className="text-mer underline-offset-2 hover:underline">
+            Retour à la question
           </Link>
         </p>
       </article>
@@ -84,48 +80,61 @@ async function Jour({ params }: Props) {
 
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-[70ch]">
-      <p className="text-sm text-brique">Jour {episode.rang}</p>
-      <h1 className="mt-2 font-serif text-4xl leading-tight">{episode.titre}</h1>
-      {episode.resume ? <p className="mt-4 text-lg text-mute">{episode.resume}</p> : null}
-      {episode.corps ? (
-        <div className="mt-6">
-          <TexteLong texte={episode.corps} liens={liensRenvois(episode.corps, episode.references)} />
-        </div>
-      ) : null}
-      </div>
-      <References references={episode.references} />
-      <section className="mt-10" aria-label="Carte du jour">
-        {episode.cadrage.repriseSaison ? (
-          <p className="mb-2 text-sm text-mute">
-            Cadrée sur l’Égypte de la saison.
-          </p>
-        ) : null}
-        <div className="h-[70vh] min-h-[28rem] overflow-hidden rounded-2xl border border-ligne">
-          <Carte annee={episode.cadrage.annee ?? undefined} bbox={episode.cadrage.bbox} />
-        </div>
-      </section>
-      <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
-        <LienVoisin sens="précédent" voisin={episode.precedent} />
-        <Link href="/" className="text-brique underline-offset-2 hover:underline">
-          Accueil
+      <p>
+        <Link href={`/question/${element.questionId}`} className="text-sm text-mer underline-offset-2 hover:underline">
+          {element.questionTitre}
         </Link>
-        <LienVoisin sens="suivant" voisin={episode.suivant} />
+      </p>
+      <div className="mx-auto mt-4 max-w-[70ch]">
+        <p className="text-sm text-terre">
+          Jour {element.rang}
+          {element.annee != null ? ` · ${formaterAnnee(element.annee)}` : ""}
+        </p>
+        <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
+        {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}
+        {element.corps ? (
+          <div className="mt-6">
+            <TexteLong
+              texte={element.corps}
+              liens={liensRenvois(
+                element.corps,
+                element.references.map((reference) => ({ ...reference, faitId: null })),
+              )}
+            />
+          </div>
+        ) : null}
+      </div>
+      <Comprendre
+        jalons={element.jalons}
+        cadrage={element.cadrage}
+        noeuds={element.noeuds}
+        civilisations={element.civilisations}
+        phrases={element.phrases}
+        liensCausaux={element.liensCausaux}
+        exemples={EXEMPLES}
+      />
+      <References references={element.references} />
+      <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
+        <LienVoisin sens="précédent" voisin={element.precedent} />
+        <Link href={`/question/${element.questionId}`} className="text-mer underline-offset-2 hover:underline">
+          La question
+        </Link>
+        <LienVoisin sens="suivant" voisin={element.suivant} />
       </nav>
     </article>
   );
 }
 
-function References({ references }: { references: readonly ReferenceEpisode[] }) {
+function References({ references }: { references: readonly ReferenceAffiche[] }) {
   if (references.length === 0) {
     return (
-      <section className="mt-10 max-w-[70ch]">
-        <h2 className="font-serif text-2xl">Sources et références</h2>
+      <section className="mx-auto mt-10 max-w-[70ch]" id="sources">
+        <h2 className="font-serif text-2xl">Sources</h2>
         <p className="mt-3 text-mute">Aucune source n’est publiée pour ce jour.</p>
       </section>
     );
   }
-  const sources = new Map<string, ReferenceEpisode>();
+  const sources = new Map<string, ReferenceAffiche>();
   for (const reference of references) {
     const cle = reference.sourceId ?? reference.sourceTitre ?? String(reference.ordre);
     if (!sources.has(cle)) sources.set(cle, reference);
@@ -145,7 +154,7 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
                 {reference.faitEnonce ? <p className="mt-2">{reference.faitEnonce}</p> : null}
                 {ancre ? (
                   <p className="mt-2">
-                    <a className="text-brique underline-offset-2 hover:underline" href={`#${ancre}`}>
+                    <a className="text-mer underline-offset-2 hover:underline" href={`#${ancre}`}>
                       {reference.sourceTitre || "Source"}
                     </a>
                   </p>
@@ -168,7 +177,7 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
             >
               <p>
                 {source.sourceUrl ? (
-                  <a className="text-brique underline-offset-2 hover:underline" href={source.sourceUrl} target="_blank" rel="noreferrer">
+                  <a className="text-mer underline-offset-2 hover:underline" href={source.sourceUrl} target="_blank" rel="noreferrer">
                     {source.sourceTitre || source.sourceUrl}
                   </a>
                 ) : (
@@ -188,11 +197,11 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
   );
 }
 
-function LienVoisin({ sens, voisin }: { sens: "précédent" | "suivant"; voisin: VoisinJour | null }) {
+function LienVoisin({ sens, voisin }: { sens: "précédent" | "suivant"; voisin: VoisinElement | null }) {
   if (!voisin) return <span />;
   const libelle = voisin.etat === "ouvert" ? `Jour ${sens} : ${voisin.titre}` : `Jour ${sens}`;
   return (
-    <Link href={`/jour/${voisin.id}`} className="max-w-[16rem] text-brique underline-offset-2 hover:underline">
+    <Link href={`/jour/${voisin.id}`} className="max-w-[16rem] text-mer underline-offset-2 hover:underline">
       {libelle}
     </Link>
   );

@@ -4,12 +4,25 @@
 @theme {
   --font-sans: var(--font-source-sans), "Segoe UI", sans-serif;
   --font-serif: var(--font-source-serif), Palatino, "Palatino Linotype", serif;
-  --color-encre: #1c1917;
-  --color-papier: #f3eee6;
-  --color-carte: #fffcf8;
-  --color-ligne: #e4d9cc;
-  --color-brique: #9a3412;
-  --color-mute: #44403c;
+  /* Texte : bleu-gris très foncé, lisible sur le chaulé et le ciel (AA). */
+  --color-encre: #1a2330;
+  --color-mute: #3d4f61;
+  /* Blanc chaulé, fond de page. */
+  --color-papier: #fbfaf6;
+  /* Ciel clair : cartes, bandeaux, surfaces. */
+  --color-ciel: #e6f1f8;
+  --color-carte: #e6f1f8;
+  --color-ligne: #b7d0e2;
+  /* Bleu de mer : liens, accents, boutons. */
+  --color-mer: #1f6fa8;
+  --color-mer-profond: #0e5a8a;
+  /* Vert olivier : marqueurs secondaires et nœuds. */
+  --color-olivier: #5a6e2e;
+  /* Terre cuite. #c4623a est la référence ; #b34e39 reste dans la même
+     famille et passe le contraste AA en pastille et en petit texte. */
+  --color-terre: #b34e39;
+  /* Alias des liens déjà utilisés par la carte. Pas les polygones. */
+  --color-brique: #1f6fa8;
 }
 
 html {
@@ -24,7 +37,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-brique);
+  outline: 2px solid var(--color-mer);
   outline-offset: 3px;
 }
 
@@ -50,7 +63,7 @@ body {
 }
 
 .texte-long a {
-  color: var(--color-brique);
+  color: var(--color-mer);
 }
 
 .texte-long blockquote {
@@ -60,14 +73,14 @@ body {
 }
 
 .curseur-annees {
-  accent-color: var(--color-brique);
+  accent-color: var(--color-mer);
   height: 2.75rem;
   margin: 0;
   width: 100%;
 }
 
 .renvoi {
-  color: var(--color-brique);
+  color: var(--color-mer);
   font-size: 0.8em;
   text-decoration: none;
   vertical-align: super;
@@ -108,5 +121,5 @@ body {
 }
 
 .lieu-semaine a {
-  color: var(--color-brique);
+  color: var(--color-mer);
 }
