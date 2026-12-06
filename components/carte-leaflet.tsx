@@ -98,12 +98,12 @@ function chargerHydrographie(): Promise<Couche[]> {
 /** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
 const ZOOM_OUVERTURE_JOUR = 6;
 
-/** Vallée du Nil, sans la Mésopotamie ni l'Iran. */
-const VALLEE_NIL: [number, number, number, number] = [29.5, 22, 34.5, 32];
-
-/** Au-delà, une entité (Élam, Indus) ne doit pas élargir le cadrage. */
-const LIMITE_EST_NIL = 43;
-const LIMITE_OUEST_NIL = 24;
+/** Le delta reste en haut du cadre. Assouan est le sud habituel ; la Nubie peut descendre jusqu'à 22°N. */
+const NORD_DELTA = 31.6;
+const SUD_ASSOUAN = 24.1;
+const SUD_NUBIE = 22;
+const OUEST_NIL = 28;
+const EST_NIL = 34;
 
 function publierZoom(carte: CarteLeaflet, centre?: { lat: number; lng: number }) {
   const conteneur = carte.getContainer();
@@ -111,67 +111,38 @@ function publierZoom(carte: CarteLeaflet, centre?: { lat: number; lng: number })
   if (centre) conteneur.dataset.centre = `${centre.lat.toFixed(2)},${centre.lng.toFixed(2)}`;
 }
 
-/** Le cadre d'un jour trop vaste, ou qui atteint l'Iran, laisse place à la vallée du Nil. */
+/**
+ * Vue de la vallée, pas de l'empire.
+ * Du delta (31,6°N) à Assouan, ou jusqu'à la zone nubienne de l'épisode sans descendre sous 22°N.
+ * Longitude 28°E–34°E. Le rectangle en pointillés reste, lui, le cadre d'épisode.
+ */
+function empriseNil(bbox: PropsCarte["bbox"]): [number, number, number, number] {
+  let sud = SUD_ASSOUAN;
+  if (bbox && bbox[1] < SUD_ASSOUAN) sud = Math.max(SUD_NUBIE, bbox[1]);
+  return [OUEST_NIL, sud, EST_NIL, NORD_DELTA];
+}
+
+/** Rectangle d'épisode s'il est déjà dans la vallée. Un empire entier n'est pas dessiné. */
 function empriseDuJour(bbox: PropsCarte["bbox"]): [number, number, number, number] {
-  if (!bbox) return VALLEE_NIL;
+  if (!bbox) return empriseNil(undefined);
   const [ouest, sud, est, nord] = bbox;
   const largeur = est - ouest;
   const hauteur = nord - sud;
   const centreLng = (ouest + est) / 2;
   const centreLat = (sud + nord) / 2;
-  const proche =
+  const dansLaVallee =
     largeur > 0 &&
     hauteur > 0 &&
-    largeur <= 12 &&
+    largeur <= 8 &&
     hauteur <= 12 &&
-    ouest >= LIMITE_OUEST_NIL &&
-    est <= LIMITE_EST_NIL &&
-    centreLng >= 28 &&
-    centreLng <= 36 &&
-    centreLat >= 20 &&
-    centreLat <= 33;
-  if (!proche || largeur > 30 || hauteur > 25) return VALLEE_NIL;
+    ouest >= OUEST_NIL &&
+    est <= EST_NIL &&
+    centreLng >= 29 &&
+    centreLng <= 34 &&
+    centreLat >= SUD_NUBIE &&
+    centreLat <= NORD_DELTA;
+  if (!dansLaVallee) return empriseNil(bbox);
   return [ouest, sud, est, nord];
-}
-
-/** Union des zones dont le centre est dans la vallée. L'Élam et l'Indus en sont exclus. */
-function empriseDesZonesProches(
-  bbox: PropsCarte["bbox"],
-  features: readonly Feature[] | undefined,
-): [number, number, number, number] {
-  const episode = empriseDuJour(bbox);
-  const [eo, es, ee, en] = episode;
-  if (ee - eo <= 12 && en - es <= 12 && episode !== VALLEE_NIL) return episode;
-  let ouest = Infinity;
-  let sud = Infinity;
-  let est = -Infinity;
-  let nord = -Infinity;
-  let compte = 0;
-  for (const feature of features ?? []) {
-    const boite = boiteGeometrie(feature.geometry);
-    if (!boite || !Number.isFinite(boite.minLon)) continue;
-    const lng = (boite.minLon + boite.maxLon) / 2;
-    const lat = (boite.minLat + boite.maxLat) / 2;
-    if (lng < LIMITE_OUEST_NIL || lng > 42 || lat < 18 || lat > 34) continue;
-    ouest = Math.min(ouest, boite.minLon);
-    sud = Math.min(sud, boite.minLat);
-    est = Math.max(est, boite.maxLon);
-    nord = Math.max(nord, boite.maxLat);
-    compte += 1;
-  }
-  if (compte === 0) return episode;
-  return [ouest, sud, est, nord];
-}
-
-/** Zoom assez proche pour que le bord est reste à l'ouest de l'Iran. */
-function zoomNil(carte: CarteLeaflet, lng: number): number {
-  const largeur = carte.getContainer().clientWidth;
-  if (largeur < 40) return 5;
-  for (let zoom = 4; zoom <= ZOOM_OUVERTURE_JOUR; zoom += 1) {
-    const demi = (largeur / (256 * 2 ** zoom)) * 180;
-    if (lng + demi <= LIMITE_EST_NIL && lng - demi >= LIMITE_OUEST_NIL) return zoom;
-  }
-  return ZOOM_OUVERTURE_JOUR;
 }
 
 /** Une tuile du relief est vraiment peinte dans le cadre, pas seulement demandée. */
@@ -196,19 +167,45 @@ function fondEncoreEnVol(carte: CarteLeaflet): boolean {
   return false;
 }
 
-function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"], features?: readonly Feature[]) {
-  const [ouest, sud, est, nord] = empriseDesZonesProches(bbox, features);
-  const centre = { lat: (sud + nord) / 2, lng: (ouest + est) / 2 };
+function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
+  const conteneur = carte.getContainer();
+  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return;
+  carte.invalidateSize();
+  const [ouest, sud, est, nord] = empriseNil(bbox);
+  const centreLng = (ouest + est) / 2;
   carte.fitBounds(
     [
       [sud, ouest],
       [nord, est],
     ],
-    { padding: [32, 32], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
+    { padding: [28, 28], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
   );
-  const zoom = Math.min(ZOOM_OUVERTURE_JOUR, Math.max(zoomNil(carte, centre.lng), Math.min(carte.getZoom(), ZOOM_OUVERTURE_JOUR)));
-  carte.setView([centre.lat, centre.lng], zoom, { animate: false });
-  publierZoom(carte, centre);
+  let zoom = carte.getZoom();
+  if (nordVisible(carte) > NORD_DELTA + 1.2 && zoom < ZOOM_OUVERTURE_JOUR) zoom += 1;
+  const demi = demiLatitude(carte, zoom);
+  const lat = NORD_DELTA + 0.4 - demi;
+  carte.setView([lat, centreLng], zoom, { animate: false });
+  publierZoom(carte, { lat, lng: centreLng });
+}
+
+function demiLatitude(carte: CarteLeaflet, zoom: number): number {
+  const hauteur = carte.getContainer().clientHeight;
+  const echelle = 256 * 2 ** zoom;
+  const lat = 28;
+  const sinus = Math.sin((lat * Math.PI) / 180);
+  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
+  const nord = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
+  return nord - lat;
+}
+
+function nordVisible(carte: CarteLeaflet): number {
+  const zoom = carte.getZoom();
+  const lat = carte.getCenter().lat;
+  const hauteur = carte.getContainer().clientHeight;
+  const echelle = 256 * 2 ** zoom;
+  const sinus = Math.sin((lat * Math.PI) / 180);
+  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
+  return (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
 }
 
 function appliquerVue(
@@ -426,6 +423,7 @@ export default function CarteInterieure({
       });
       setPrete(true);
       let jourCadre = false;
+      let tailleVue = "";
       let essaisFond = 0;
       const revelerFond = () => {
         const vue = carteRef.current;
@@ -446,10 +444,14 @@ export default function CarteInterieure({
         vue.invalidateSize();
         const { width, height } = element.getBoundingClientRect();
         if (width < 40 || height < 40) return;
-        if (!jourCadre && cadreJour && bbox) {
-          jourCadre = true;
-          if (vue.getZoom() < 4) ouvrirSurJour(vue, bbox);
-          poserCadre(L, vue, empriseDuJour(bbox), true);
+        const taille = `${Math.round(width)}x${Math.round(height)}`;
+        if (cadreJour && bbox && taille !== tailleVue) {
+          tailleVue = taille;
+          ouvrirSurJour(vue, bbox);
+          if (!jourCadre) {
+            jourCadre = true;
+            poserCadre(L, vue, empriseDuJour(bbox), true);
+          }
         }
         revelerFond();
       });
@@ -622,7 +624,7 @@ export default function CarteInterieure({
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
-        if (!curseur && bbox) ouvrirSurJour(vue, bbox, couche.features);
+        if (!curseur && bbox) ouvrirSurJour(vue, bbox);
       });
 
       const toponymes = toponymesHistoriques(couche.features);
