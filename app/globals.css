@@ -32,6 +32,10 @@ html {
   height: 100%;
 }
 
+.ancre-jour {
+  scroll-margin-top: 8.5rem;
+}
+
 body {
   margin: 0;
   min-height: 100%;
