@@ -1,4 +1,4 @@
-import { formaterAnnee } from "@/lib/annees";
+import { formaterAnneeEre } from "@/lib/annees";
 
 type Props = {
   url: string | null;
@@ -12,8 +12,8 @@ type Props = {
 
 function periode(debut: number | null, fin: number | null): string | null {
   if (debut == null && fin == null) return null;
-  if (debut != null && fin != null && debut !== fin) return `${formaterAnnee(debut)} – ${formaterAnnee(fin)}`;
-  return formaterAnnee(debut ?? fin ?? 0);
+  if (debut != null && fin != null && debut !== fin) return `${formaterAnneeEre(debut)} – ${formaterAnneeEre(fin)}`;
+  return formaterAnneeEre(debut ?? fin ?? 0);
 }
 
 export function BandeauQuestion({ url, generee, alt, saisonNom, debutAnnee, finAnnee, taille }: Props) {

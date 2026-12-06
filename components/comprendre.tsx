@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Carte } from "@/components/carte";
-import { formaterAnnee } from "@/lib/annees";
+import { formaterAnneeEre } from "@/lib/annees";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -89,7 +89,7 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
               />
               <p className="text-sm text-terre">
                 {jalon.type === "repere_long" ? "Repère" : `Jour ${jalon.ordre}`}
-                {jalon.annee != null ? ` · ${formaterAnnee(jalon.annee)}` : ""}
+                {jalon.annee != null ? ` · ${formaterAnneeEre(jalon.annee)}` : ""}
                 {jalon.fictif ? " · Exemple" : ""}
               </p>
               {jalon.verrouille ? (

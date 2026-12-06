@@ -1,6 +1,7 @@
 import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AttenteContenu } from "@/components/attente-contenu";
 import { BandeauQuestion } from "@/components/bandeau-question";
 import { EtatVide } from "@/components/etat-vide";
 import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
@@ -8,7 +9,7 @@ import { lireAccueilQuestions, type AccueilLu, type QuestionCarte } from "@/lib/
 
 export default function PageAccueil() {
   return (
-    <Suspense fallback={<p className="px-4 py-10 text-mute">Chargement…</p>}>
+    <Suspense fallback={<AttenteContenu />}>
       <Accueil />
     </Suspense>
   );

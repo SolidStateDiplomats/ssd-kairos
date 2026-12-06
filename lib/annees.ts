@@ -6,6 +6,15 @@ export function formaterAnnee(annee: number): string {
   return String(arrondi);
 }
 
+/** Ère explicite : « 3000 av. J.-C. », « 50 apr. J.-C. ». Le curseur de la carte garde `formaterAnnee`. */
+export function formaterAnneeEre(annee: number): string {
+  if (!Number.isFinite(annee)) return "—";
+  const arrondi = Math.trunc(annee);
+  if (arrondi < 0) return `${Math.abs(arrondi)} av. J.-C.`;
+  if (arrondi > 0) return `${arrondi} apr. J.-C.`;
+  return "0";
+}
+
 /** Année publiée la plus proche, en valeur absolue. */
 export function anneeChronologiqueLaPlusProche(cible: number, annees: readonly number[]): number | null {
   if (annees.length === 0) return null;
