@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { libelleRelation } from "./relations.ts";
+import { libelleRelation, verbeLiaison } from "./relations.ts";
 
 test("les relations connues deviennent une liaison en français", () => {
   assert.equal(libelleRelation("conditionne"), "ce qui permet que");
@@ -16,6 +16,16 @@ test("une relation inverse se lit à cause de", () => {
   assert.equal(libelleRelation("provoque_par"), "à cause de");
   assert.equal(libelleRelation("est cause par"), "à cause de");
   assert.equal(libelleRelation("inverse"), "à cause de");
+});
+
+test("la flèche porte le verbe, pas une phrase numérotée", () => {
+  assert.equal(verbeLiaison("permet"), "permet");
+  assert.equal(verbeLiaison("conditionne"), "permet");
+  assert.equal(verbeLiaison("provoque"), "entraîne");
+  assert.equal(verbeLiaison("cause"), "entraîne");
+  assert.equal(verbeLiaison("provoque_par"), "à cause de");
+  assert.equal(verbeLiaison("montre"), null);
+  assert.equal(verbeLiaison(null), null);
 });
 
 test("un type inconnu n'invente pas de mot technique", () => {
