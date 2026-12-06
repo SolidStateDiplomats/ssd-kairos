@@ -98,8 +98,12 @@ function chargerHydrographie(): Promise<Couche[]> {
 /** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
 const ZOOM_OUVERTURE_JOUR = 6;
 
-/** Égypte, mer Rouge et Méditerranée orientale : [ouest, sud, est, nord]. */
-const CADRE_EGYPTE_MERS: [number, number, number, number] = [24, 15, 44, 36];
+/** Vallée du Nil, sans la Mésopotamie ni l'Iran. */
+const VALLEE_NIL: [number, number, number, number] = [29.5, 22, 34.5, 32];
+
+/** Au-delà, une entité (Élam, Indus) ne doit pas élargir le cadrage. */
+const LIMITE_EST_NIL = 43;
+const LIMITE_OUEST_NIL = 24;
 
 function publierZoom(carte: CarteLeaflet, centre?: { lat: number; lng: number }) {
   const conteneur = carte.getContainer();
@@ -107,14 +111,67 @@ function publierZoom(carte: CarteLeaflet, centre?: { lat: number; lng: number })
   if (centre) conteneur.dataset.centre = `${centre.lat.toFixed(2)},${centre.lng.toFixed(2)}`;
 }
 
-/** Le cadre d'un jour trop vaste (monde entier) laisse place au Nil et aux mers voisines. */
+/** Le cadre d'un jour trop vaste, ou qui atteint l'Iran, laisse place à la vallée du Nil. */
 function empriseDuJour(bbox: PropsCarte["bbox"]): [number, number, number, number] {
-  if (!bbox) return CADRE_EGYPTE_MERS;
+  if (!bbox) return VALLEE_NIL;
   const [ouest, sud, est, nord] = bbox;
   const largeur = est - ouest;
   const hauteur = nord - sud;
-  if (largeur <= 0 || hauteur <= 0 || largeur > 30 || hauteur > 25) return CADRE_EGYPTE_MERS;
+  const centreLng = (ouest + est) / 2;
+  const centreLat = (sud + nord) / 2;
+  const proche =
+    largeur > 0 &&
+    hauteur > 0 &&
+    largeur <= 12 &&
+    hauteur <= 12 &&
+    ouest >= LIMITE_OUEST_NIL &&
+    est <= LIMITE_EST_NIL &&
+    centreLng >= 28 &&
+    centreLng <= 36 &&
+    centreLat >= 20 &&
+    centreLat <= 33;
+  if (!proche || largeur > 30 || hauteur > 25) return VALLEE_NIL;
   return [ouest, sud, est, nord];
+}
+
+/** Union des zones dont le centre est dans la vallée. L'Élam et l'Indus en sont exclus. */
+function empriseDesZonesProches(
+  bbox: PropsCarte["bbox"],
+  features: readonly Feature[] | undefined,
+): [number, number, number, number] {
+  const episode = empriseDuJour(bbox);
+  const [eo, es, ee, en] = episode;
+  if (ee - eo <= 12 && en - es <= 12 && episode !== VALLEE_NIL) return episode;
+  let ouest = Infinity;
+  let sud = Infinity;
+  let est = -Infinity;
+  let nord = -Infinity;
+  let compte = 0;
+  for (const feature of features ?? []) {
+    const boite = boiteGeometrie(feature.geometry);
+    if (!boite || !Number.isFinite(boite.minLon)) continue;
+    const lng = (boite.minLon + boite.maxLon) / 2;
+    const lat = (boite.minLat + boite.maxLat) / 2;
+    if (lng < LIMITE_OUEST_NIL || lng > 42 || lat < 18 || lat > 34) continue;
+    ouest = Math.min(ouest, boite.minLon);
+    sud = Math.min(sud, boite.minLat);
+    est = Math.max(est, boite.maxLon);
+    nord = Math.max(nord, boite.maxLat);
+    compte += 1;
+  }
+  if (compte === 0) return episode;
+  return [ouest, sud, est, nord];
+}
+
+/** Zoom assez proche pour que le bord est reste à l'ouest de l'Iran. */
+function zoomNil(carte: CarteLeaflet, lng: number): number {
+  const largeur = carte.getContainer().clientWidth;
+  if (largeur < 40) return 5;
+  for (let zoom = 4; zoom <= ZOOM_OUVERTURE_JOUR; zoom += 1) {
+    const demi = (largeur / (256 * 2 ** zoom)) * 180;
+    if (lng + demi <= LIMITE_EST_NIL && lng - demi >= LIMITE_OUEST_NIL) return zoom;
+  }
+  return ZOOM_OUVERTURE_JOUR;
 }
 
 /** Une tuile du relief est vraiment peinte dans le cadre, pas seulement demandée. */
@@ -139,8 +196,8 @@ function fondEncoreEnVol(carte: CarteLeaflet): boolean {
   return false;
 }
 
-function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
-  const [ouest, sud, est, nord] = empriseDuJour(bbox);
+function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"], features?: readonly Feature[]) {
+  const [ouest, sud, est, nord] = empriseDesZonesProches(bbox, features);
   const centre = { lat: (sud + nord) / 2, lng: (ouest + est) / 2 };
   carte.fitBounds(
     [
@@ -149,8 +206,8 @@ function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
     ],
     { padding: [32, 32], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
   );
-  const plafonne = Math.min(carte.getZoom(), ZOOM_OUVERTURE_JOUR);
-  carte.setView([centre.lat, centre.lng], Math.max(4, plafonne - 2), { animate: false });
+  const zoom = Math.min(ZOOM_OUVERTURE_JOUR, Math.max(zoomNil(carte, centre.lng), Math.min(carte.getZoom(), ZOOM_OUVERTURE_JOUR)));
+  carte.setView([centre.lat, centre.lng], zoom, { animate: false });
   publierZoom(carte, centre);
 }
 
@@ -274,6 +331,8 @@ export default function CarteInterieure({
   const [selection, setSelection] = useState<ProprietesEntite | null>(null);
   const [detail, setDetail] = useState<DetailZone | null>(null);
   const [detailPour, setDetailPour] = useState<string | null>(null);
+  const [erreurDetail, setErreurDetail] = useState(false);
+  const [tentativeDetail, setTentativeDetail] = useState(0);
   const [prete, setPrete] = useState(false);
 
   useEffect(() => {
@@ -281,6 +340,7 @@ export default function CarteInterieure({
       setSelection(props);
       setDetail(null);
       setDetailPour(null);
+      setErreurDetail(false);
     };
     anneeUrl.current = anneeChoisie;
   });
@@ -562,7 +622,7 @@ export default function CarteInterieure({
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
-        if (!curseur && bbox && vue.getZoom() < 4) ouvrirSurJour(vue, bbox);
+        if (!curseur && bbox) ouvrirSurJour(vue, bbox, couche.features);
       });
 
       const toponymes = toponymesHistoriques(couche.features);
@@ -615,15 +675,21 @@ export default function CarteInterieure({
     if (!selection?.id) return;
     let annule = false;
     const identifiant = selection.id;
+    const minuteur = window.setTimeout(() => {
+      if (!annule) setErreurDetail(true);
+    }, 8000);
     void chargerDetailZone(identifiant).then((valeur) => {
       if (annule) return;
+      window.clearTimeout(minuteur);
       setDetail(valeur);
       setDetailPour(identifiant);
+      setErreurDetail(valeur == null);
     });
     return () => {
       annule = true;
+      window.clearTimeout(minuteur);
     };
-  }, [selection]);
+  }, [selection, tentativeDetail]);
 
   useEffect(() => {
     if (!synchroniserUrl) return;
@@ -747,7 +813,24 @@ export default function CarteInterieure({
                   <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-mute">{note}</p>
                 </details>
               ) : null}
-              {detailEnCours ? <p className="sr-only">Chargement du détail</p> : null}
+              {detailEnCours && !erreurDetail ? <p data-detail-etat>Chargement du détail…</p> : null}
+              {erreurDetail ? (
+                <p className="mt-2 text-sm text-mute" data-detail-etat>
+                  {"Le détail n'a pas pu être chargé. "}
+                  <button
+                    type="button"
+                    className="text-brique underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setDetail(null);
+                      setDetailPour(null);
+                      setErreurDetail(false);
+                      setTentativeDetail((valeur) => valeur + 1);
+                    }}
+                  >
+                    Réessayer
+                  </button>
+                </p>
+              ) : null}
             </div>
           </aside>
         ) : null}

@@ -721,7 +721,7 @@ export function chargerDetailZone(id: string): Promise<DetailZone | null> {
     })
       .then((reponse) => {
         const detail = reponse.ok ? detailDepuisJson(reponse.json) : null;
-        cacheDetails.set(cle, detail);
+        if (detail) cacheDetails.set(cle, detail);
         volsDetails.delete(cle);
         return detail;
       })
