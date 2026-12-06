@@ -7,8 +7,11 @@ import { BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
-import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
+import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
 import { lireIdsQuestions, lireQuestion, type QuestionLue } from "@/lib/kairos-data";
+
+const REVALIDATE_S = 60;
+const EXPIRE_S = 300;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -23,7 +26,7 @@ export async function generateStaticParams() {
 
 async function questionEnCache(id: string): Promise<Exclude<QuestionLue, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
+  cacheLife({ stale: REVALIDATE_S, revalidate: REVALIDATE_S, expire: EXPIRE_S });
   cacheTag(`lecture-${VERSION_LECTURE}`);
   const question = await lireQuestion(id);
   if (question.etat === "erreur") throw new Error("chargement");
@@ -90,6 +93,11 @@ async function Question({ params }: Props) {
           Les sept jours
         </h2>
         <ElementsQuestion elements={question.elements} />
+        {question.mentionSuite ? (
+          <p className="mt-4 text-mute">{question.mentionSuite}</p>
+        ) : question.elements.every((element) => element.etat !== "ouvert") ? (
+          <p className="text-mute">Contenu bientôt disponible.</p>
+        ) : null}
       </section>
     </article>
   );

@@ -5,7 +5,7 @@ const DOSSIER = "/opt/cursor/artifacts";
 /** Dernier jour publié, suivi depuis l'accueil jusqu'à la question, sans identifiant figé. */
 async function ouvrirDernierJour(page: Page) {
   await page.goto("/");
-  await page.getByRole("link", { name: "Lire la question" }).first().click();
+  await page.getByRole("link", { name: /fleuve qui fit un État/i }).click();
   await expect(page).toHaveURL(/\/question\//);
   const article = page.locator("article").filter({ has: page.getByRole("link", { name: "Toutes les questions" }) });
   const liens = article.locator("a[href^='/jour/']");
@@ -202,7 +202,7 @@ async function fondEtFrontieres(page: Page) {
 test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
-  await page.getByRole("link", { name: "Lire la question" }).first().click();
+  await page.getByRole("link", { name: /fleuve qui fit un État/i }).click();
   const liens = page.locator("a[href^='/jour/']");
   await expect(liens.first()).toBeVisible();
   const hrefs = [

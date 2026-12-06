@@ -13,18 +13,15 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   const nom = info.project.name;
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Lire la question" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Les sept jours" })).toBeVisible();
-  await expect(page.locator("article a[href^='/jour/']")).toHaveCount(7);
-  await expect(page.getByRole("link", { name: "Voir la carte" })).toBeVisible();
-  await expect(page.getByText("Une palette de roi")).toBeVisible();
-  await expect(page.locator("article img").first()).toBeVisible();
-  await expect(page.getByText("Illustration générée")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Questions" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Carte du monde" })).toBeVisible();
+  const egypte = page.getByRole("link", { name: /fleuve qui fit un État/i });
+  await expect(egypte).toBeVisible();
   await sansDebordement(page);
   await page.screenshot({ path: `${dossier}/accueil-${nom}.png`, fullPage: true });
 
-  await page.getByRole("link", { name: "Lire la question" }).click();
+  await egypte.click();
+  await expect(page.getByText("Illustration générée")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Les sept jours" })).toBeVisible();
   await expect(page.getByRole("link", { name: /vers 3000 av\. J\.-C\./ })).toBeVisible();

@@ -10,14 +10,36 @@ export default defineConfig({
   },
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
-    : {
-        command: "npm run start",
-        url: "http://127.0.0.1:3000",
-        reuseExistingServer: true,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: "npm run start",
+          url: "http://127.0.0.1:3000",
+          reuseExistingServer: true,
+          timeout: 120_000,
+        },
+        {
+          command:
+            "NEXT_DIST_DIR=.next-mock NEXT_PUBLIC_KAIROS_MOCK=1 npm run build && NEXT_DIST_DIR=.next-mock NEXT_PUBLIC_KAIROS_MOCK=1 npx next start -p 3001",
+          url: "http://127.0.0.1:3001",
+          reuseExistingServer: !process.env.CI,
+          timeout: 240_000,
+        },
+      ],
   projects: [
-    { name: "bureau", use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1080 } } },
-    { name: "mobile", use: { ...devices["Pixel 5"], viewport: { width: 390, height: 844 } } },
+    {
+      name: "bureau",
+      testIgnore: /publication\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1920, height: 1080 } },
+    },
+    {
+      name: "mobile",
+      testIgnore: /publication\.spec\.ts/,
+      use: { ...devices["Pixel 5"], viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: "publication",
+      testMatch: /publication\.spec\.ts/,
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 }, baseURL: "http://127.0.0.1:3001" },
+    },
   ],
 });

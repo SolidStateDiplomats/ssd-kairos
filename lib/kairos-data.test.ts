@@ -7,6 +7,7 @@ import {
   lireAccueilQuestions,
   lireElement,
   lireQuestion,
+  lireQuestionsPubliees,
   preparerJalons,
   projeterElements,
   type ReponseTransport,
@@ -177,7 +178,7 @@ test("deux lectures simultanées de la même ressource n'ouvrent qu'une requête
   assert.equal(requetes, 1);
 });
 
-test("l'ouverture complète montre les jours à venir, sinon leur corps reste absent", () => {
+test("un jour à venir reste fermé, même si la semaine est marquée ouverte", () => {
   const sources = [1, 2].map((rang) => ({
     id: `element-${rang}`,
     questionId: "question-a",
@@ -188,13 +189,43 @@ test("l'ouverture complète montre les jours à venir, sinon leur corps reste ab
     libelleDate: null,
     repereUsuel: false,
     datePublication: rang === 1 ? "2026-12-06" : "2026-12-20",
+    publieLe: null,
   }));
-  const ouverts = projeterElements(sources, true, MAINTENANT);
-  assert.equal(ouverts[1].etat, "ouvert");
-  if (ouverts[1].etat === "ouvert") assert.equal(ouverts[1].titre, "Titre 2");
-  const fermes = projeterElements(sources, false, MAINTENANT);
+  const ouverts = projeterElements(sources, MAINTENANT);
+  assert.equal(ouverts[1].etat, "verrouille");
+  const fermes = projeterElements(sources, MAINTENANT);
   assert.equal(fermes[1].etat, "verrouille");
   assert.deepEqual(Object.keys(fermes[1]).sort(), ["datePublication", "etat", "rang"]);
+});
+
+test("une question sans jour visible n'entre pas dans l'accueil", async () => {
+  const { transport } = transportDe({
+    v_questions: {
+      statut: 200,
+      corps: [
+        question({
+          question_id: "question-vide",
+          intitule: "Sans jour",
+          visible_depuis: null,
+          prochaine_publication: "2026-12-07T05:00:00.000Z",
+        }),
+        question({
+          question_id: "question-a",
+          intitule: "Avec un jour",
+          visible_depuis: "2026-12-06T05:00:00.000Z",
+          prochaine_publication: null,
+        }),
+      ],
+    },
+    v_question_elements: (url: string) =>
+      url.includes("question-vide")
+        ? { statut: 200, corps: [] }
+        : { statut: 200, corps: [element(1, "2026-12-06")] },
+  });
+  const accueil = await lireQuestionsPubliees(transport, MAINTENANT);
+  assert.equal(accueil.etat, "ok");
+  if (accueil.etat !== "ok") return;
+  assert.deepEqual(accueil.questions.map((question) => question.intitule), ["Avec un jour"]);
 });
 
 test("un jour verrouillé ne déclenche pas la lecture du récit", async () => {
