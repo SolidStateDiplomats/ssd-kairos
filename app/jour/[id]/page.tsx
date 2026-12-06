@@ -13,7 +13,14 @@ import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { enonceAffiche } from "@/lib/enonces";
 import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
-import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
+import {
+  elementFictifSansCarte,
+  lireElement,
+  lireIdsElements,
+  type ElementLu,
+  type ReferenceAffiche,
+  type VoisinElement,
+} from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
 
@@ -33,19 +40,24 @@ export async function generateStaticParams() {
   }
 }
 
-async function elementEnCache(id: string, exemples: boolean): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
+async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
   cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: REVALIDATE_JOUR_S * 24 });
   cacheTag(`lecture-${VERSION_LECTURE}`);
-  const element = await lireElement(id, undefined, new Date(), exemples);
+  const element = await lireElement(id, undefined, undefined, false);
   if (element.etat === "erreur") throw new Error("chargement");
+  return element;
+}
+
+function avecExemple(id: string, element: Exclude<ElementLu, { etat: "erreur" }>): Exclude<ElementLu, { etat: "erreur" }> {
+  if (element.etat === "vide" && exemplesActifs()) return elementFictifSansCarte(id);
   return element;
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {
     const { id } = await params;
-    const element = await elementEnCache(id, exemplesActifs());
+    const element = avecExemple(id, await elementEnCache(id));
     if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
     if (element.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
     return { title: MESSAGE_NON_PUBLIE };
@@ -62,7 +74,7 @@ export default async function PageJour({ params }: Props) {
 async function Jour({ id }: { id: string }) {
   let element: Exclude<ElementLu, { etat: "erreur" }>;
   try {
-    element = await elementEnCache(id, exemplesActifs());
+    element = avecExemple(id, await elementEnCache(id));
   } catch {
     return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
   }
