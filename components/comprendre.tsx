@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Carte } from "@/components/carte";
 import { MentionDate } from "@/components/mention-date";
+import { libelleRelation } from "@/lib/relations";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -144,7 +145,7 @@ function Ou({
           <Carte className="h-full min-h-0" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
         </div>
       ) : null}
-      <Noeuds noeuds={noeuds} />
+      <Noeuds noeuds={noeuds} enLien />
     </section>
   );
 }
@@ -170,7 +171,7 @@ function Pourquoi({
             <li key={`${lien.ordre}-${index}`} className="min-w-0 rounded-xl border border-terre bg-papier p-4">
               <p className="font-serif text-lg leading-snug break-words">{lien.source}</p>
               <p className="my-2 text-sm text-terre">
-                {lien.relation ? `${lien.relation} ` : ""}→
+                {libelleRelation(lien.relation) ?? <span aria-hidden="true">↓</span>}
               </p>
               <p className="font-serif text-lg leading-snug break-words">{lien.cible}</p>
             </li>
@@ -298,6 +299,11 @@ function NoeudLien({ noeud }: { noeud: NoeudAffiche }) {
       <span className="block font-serif text-lg leading-snug break-words text-encre">{noeud.libelle}</span>
       {ligne ? <span className="mt-1 block text-sm leading-relaxed text-mute">{ligne}</span> : null}
       {noeud.fictif ? <span className="mt-1 block text-sm text-mute">Exemple</span> : null}
+      {noeud.liens.length === 1 ? (
+        <span className="mt-2 inline-flex items-center gap-1 text-sm text-mer">
+          Lire <span aria-hidden="true">›</span>
+        </span>
+      ) : null}
     </>
   );
   if (seul) {
@@ -317,7 +323,7 @@ function NoeudLien({ noeud }: { noeud: NoeudAffiche }) {
           {noeud.liens.map((lien, index) => (
             <li key={`${lien.href}-${index}`} className="min-w-0 break-words">
               <Link href={lien.href} className="text-sm text-mer underline-offset-2 hover:underline">
-                {lien.titre}
+                {lien.titre} <span aria-hidden="true">›</span>
               </Link>
             </li>
           ))}

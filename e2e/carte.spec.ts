@@ -154,6 +154,38 @@ test("une année absente se rabat sur la date publiée la plus proche", async ({
   await carteDessinee(page);
 });
 
+async function fondEtFrontieres(page: Page) {
+  const carte = page.locator("[data-carte-jour]");
+  await carte.scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () => {
+      const cadre = document.querySelector("[data-carte-jour]");
+      const conteneur = cadre?.querySelector(".leaflet-container");
+      if (!cadre || !conteneur) return false;
+      const zone = conteneur.getBoundingClientRect();
+      if (zone.width < 40 || zone.height < 40) return false;
+      const tuilePeinte = [...cadre.querySelectorAll<HTMLImageElement>("img.leaflet-tile")].some((tuile) => {
+        if (!tuile.complete || tuile.naturalWidth === 0) return false;
+        const rect = tuile.getBoundingClientRect();
+        return rect.width > 2 && rect.bottom > zone.top && rect.top < zone.bottom && rect.right > zone.left && rect.left < zone.right;
+      });
+      if (!tuilePeinte) return false;
+      const toiles = cadre.querySelectorAll<HTMLCanvasElement>(".leaflet-overlay-pane canvas");
+      for (const toile of toiles) {
+        const contexte = toile.getContext("2d");
+        if (!contexte || toile.width === 0 || toile.height === 0) continue;
+        const pixels = contexte.getImageData(0, 0, toile.width, toile.height).data;
+        for (let i = 3; i < pixels.length; i += 32) {
+          if (pixels[i] > 10) return true;
+        }
+      }
+      return cadre.querySelector(".leaflet-overlay-pane path, .leaflet-overlay-pane svg path") != null;
+    },
+    undefined,
+    { timeout: 20_000 },
+  );
+}
+
 test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
@@ -175,6 +207,7 @@ test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async 
     await page.getByRole("heading", { name: "Où", exact: true }).evaluate((element) => {
       element.scrollIntoView({ block: "start" });
     });
+    await fondEtFrontieres(page);
     await carteDessinee(page);
     await cadreJourVisible(page);
     const vue = await page.evaluate(() => {
