@@ -1,6 +1,6 @@
 import { cacheLife } from "next/cache";
 import { NextResponse } from "next/server";
-import { MESSAGE_COUCHE_INDISPONIBLE, lireCouchePourAnnee, retenirCouche } from "@/lib/donnees";
+import { MESSAGE_COUCHE_INDISPONIBLE, VERSION_NOMS, lireCouchePourAnnee, retenirCouche } from "@/lib/donnees";
 
 const ENTETES_OK = {
   "Cache-Control": "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
@@ -12,10 +12,11 @@ const ENTETES_ERREUR = {
   "Vercel-CDN-Cache-Control": "no-store",
 };
 
-/** Succès seulement : une erreur levée n'entre pas dans ce cache. */
-async function coucheEnCache(annee: number) {
+/** Succès seulement : une erreur levée n'entre pas dans ce cache. `version` entre dans la clé. */
+async function coucheEnCache(annee: number, version: string) {
   "use cache";
   cacheLife({ stale: 3600, revalidate: 86400, expire: 604800 });
+  if (!version) throw new Error("version");
   return lireCouchePourAnnee(annee);
 }
 
@@ -40,7 +41,7 @@ export async function GET(requete: Request, contexte: { params: Promise<{ annee:
   };
   requete.signal.addEventListener("abort", liberer, { once: true });
   try {
-    const couche = await coucheEnCache(annee);
+    const couche = await coucheEnCache(annee, VERSION_NOMS);
     if (requete.signal.aborted) return new NextResponse(null, { status: 499, headers: ENTETES_ERREUR });
     return NextResponse.json(couche, { headers: ENTETES_OK });
   } catch {

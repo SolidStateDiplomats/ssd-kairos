@@ -33,6 +33,33 @@ async function carteDessinee(page: Page) {
   });
 }
 
+async function cadreJourVisible(page: Page) {
+  const mesure = await page.evaluate(() => {
+    const conteneur = document.querySelector("[data-carte-jour] .leaflet-container") as HTMLElement | null;
+    const toile = document.querySelector("[data-carte-jour] .leaflet-cadre-pane canvas") as HTMLCanvasElement | null;
+    const trace = document.querySelector("[data-carte-jour] .leaflet-cadre-pane path, [data-carte-jour] .leaflet-cadre-pane rect");
+    let encre = 0;
+    if (toile) {
+      const contexte = toile.getContext("2d");
+      if (contexte && toile.width > 0 && toile.height > 0) {
+        const pixels = contexte.getImageData(0, 0, toile.width, toile.height).data;
+        for (let i = 3; i < pixels.length; i += 16) {
+          if (pixels[i] > 10) encre += 1;
+        }
+      }
+    }
+    const zone = trace?.getBoundingClientRect();
+    return {
+      zoom: Number(conteneur?.dataset.zoom ?? "NaN"),
+      encre,
+      trace: zone ? zone.width * zone.height : 0,
+    };
+  });
+  expect(mesure.zoom).toBeLessThanOrEqual(6);
+  expect(mesure.zoom).toBeGreaterThanOrEqual(3);
+  expect(mesure.encre + mesure.trace).toBeGreaterThan(8);
+}
+
 async function sansDebordement(page: Page) {
   const debord = await page.evaluate(() => {
     const racine = document.documentElement;
@@ -132,6 +159,7 @@ test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) =>
   await expect(page.getByRole("link", { name: "Fiche UNESCO" })).toBeVisible();
   await expect(page.locator("[data-carte-jour] [data-selecteur]")).toHaveCount(0);
   await carteDessinee(page);
+  await cadreJourVisible(page);
   const chargementHorsCarte = await page.evaluate(() =>
     [...document.querySelectorAll("p")].some(
       (paragraphe) =>
@@ -164,6 +192,24 @@ test("l'accueil n'affiche pas le titre en double ni la mention de publication", 
   await sansDebordement(page);
 });
 
+async function ouvrirZoneNommee(page: Page, url: string, titre: string) {
+  await page.goto(url);
+  await carteDessinee(page);
+  await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
+  const carte = page.locator(".leaflet-container");
+  const boite = await carte.boundingBox();
+  expect(boite).toBeTruthy();
+  const fiche = page.locator("[data-fiche]");
+  for (const y of [0.5, 0.42, 0.58, 0.35, 0.66]) {
+    for (const x of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+      await carte.click({ position: { x: boite!.width * x, y: boite!.height * y } });
+      const titreFiche = fiche.getByRole("heading");
+      if ((await titreFiche.isVisible()) && (await titreFiche.innerText()).trim() === titre) return;
+    }
+  }
+  await expect(fiche.getByRole("heading")).toHaveText(titre);
+}
+
 test("captures bureau et mobile", async ({ page }, info) => {
   test.setTimeout(180_000);
   test.skip(info.project.name !== "bureau", "une seule série de captures");
@@ -182,12 +228,16 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await carteDessinee(page);
     await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
     await sansDebordement(page);
+    await cadreJourVisible(page);
+    await page.locator("[data-carte-jour]").screenshot({ path: `${DOSSIER}/carte-jour-7${vue.suffixe}.png` });
     await page.screenshot({ path: `${DOSSIER}/jour-7${vue.suffixe}.png`, fullPage: true });
     await page.goto("/carte?annee=1900");
     await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1900");
     const bandeau = page.locator("[data-carte] > p[role='status']");
-    await expect(bandeau).toContainText("Ici, l'Égypte fait partie de");
-    await expect(bandeau).toContainText("« British Africa »");
+    await expect(bandeau).toContainText(
+      "Ici, l'Égypte fait partie de : Afrique britannique (dans la source : British Africa).",
+    );
+    await expect(bandeau).not.toContainText("«");
     await expect(bandeau).not.toContainText("intégrée à nom dans la source");
     await expect(bandeau).not.toContainText("non distinguée");
     await carteDessinee(page);
@@ -195,4 +245,11 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await sansDebordement(page);
     await page.screenshot({ path: `${DOSSIER}/carte-1900${vue.suffixe}.png`, fullPage: false });
   }
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await ouvrirZoneNommee(page, "/carte?annee=-2560", "Période thinite");
+  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Early Dynastic Period of Egypt");
+  await page.screenshot({ path: `${DOSSIER}/carte-2560.png`, fullPage: false });
+  await ouvrirZoneNommee(page, "/carte?annee=-2400", "Ancien Empire");
+  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Old Kingdom of Egypt");
+  await page.screenshot({ path: `${DOSSIER}/carte-2400-ancien-empire.png`, fullPage: false });
 });
