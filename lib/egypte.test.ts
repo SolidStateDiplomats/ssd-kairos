@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Feature } from "geojson";
-import { nomAffiche, noteEgypte, preparerCouche, toponymesHistoriques } from "./egypte.ts";
+import { libelleDansLaSource, nomAffiche, noteEgypte, preparerCouche, toponymesHistoriques } from "./egypte.ts";
 
 test("un nom identique à la source n'est pas présenté comme un nom français", () => {
-  assert.equal(
-    nomAffiche({ nom_normalise: "Kingdom of Kush", nom_source: "Kingdom of Kush" }),
-    "nom dans la source : Kingdom of Kush",
-  );
+  assert.equal(nomAffiche({ nom_normalise: "Kingdom of Kush", nom_source: "Kingdom of Kush" }), "« Kingdom of Kush »");
   assert.equal(nomAffiche({ nom_normalise: "Royaume de Koush", nom_source: "Kingdom of Kush" }), "Royaume de Koush");
+  assert.equal(
+    libelleDansLaSource({ nom_normalise: "Empire ottoman", nom_source: "Ottoman Empire" }),
+    "Empire ottoman (dans la source : Ottoman Empire)",
+  );
+  assert.equal(
+    libelleDansLaSource({ nom_normalise: "British Africa", nom_source: "British Africa" }),
+    "« British Africa »",
+  );
 });
 
 test("les sous-zones dérivées ne sont pas dessinées", () => {
@@ -27,7 +32,18 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
   const note = noteEgypte([
     feature("empire", "Achaemenid Empire", { nom_normalise: "Empire achéménide", non_distinguee_dans_source: true }),
   ]);
-  assert.equal(note, "Égypte non distinguée dans la source (intégrée à Empire achéménide).");
+  assert.equal(
+    note,
+    "Ici, l'Égypte fait partie de : Empire achéménide (dans la source : Achaemenid Empire).",
+  );
+  const sansTraduction = noteEgypte([
+    feature("empire", "British Africa", { nom_normalise: "British Africa", non_distinguee_dans_source: true }),
+  ]);
+  assert.equal(sansTraduction, "Ici, l'Égypte fait partie de : « British Africa ».");
+  const ottoman = noteEgypte([
+    feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
+  ]);
+  assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman (dans la source : Ottoman Empire).");
 });
 
 test("aucun toponyme historique n'est inventé", () => {

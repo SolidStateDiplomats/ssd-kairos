@@ -3,7 +3,7 @@ import { cache } from "react";
 import { empriseSaison } from "../config/saison.ts";
 import { anneeChronologiqueLaPlusProche } from "./annees.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
-import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
+import { estCollection, extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
 import {
   estParu,
   projeterJours,
@@ -181,19 +181,38 @@ type ReponseApi =
   | { ok: false; raison: RaisonVide; statut: number; code: string | null };
 
 const DELAI_MS = 8000;
+export const DELAI_REESSAI_COUCHE_MS = 1500;
 
-async function appeler(chemin: string, init?: RequestInit, essai = 0): Promise<ReponseApi> {
+type OptionsAppel = {
+  essai?: number;
+  delai?: number;
+  /** Un 500 (souvent 57014) n'est pas relancé ici : la couche attend avant de réessayer. */
+  relancer?: boolean;
+  /** Une erreur de couche ne doit pas entrer dans le cache de fetch. */
+  memoriser?: boolean;
+};
+
+async function appeler(chemin: string, init?: RequestInit, options: OptionsAppel = {}): Promise<ReponseApi> {
+  const essai = options.essai ?? 0;
+  const delai = options.delai ?? DELAI_MS;
+  const relancer = options.relancer ?? true;
+  const memoriser = options.memoriser ?? true;
   const config = configurationSupabase();
   if (!config) return { ok: false, raison: "configuration", statut: 0, code: null };
+  const suivant: OptionsAppel = { ...options, essai: essai + 1 };
   try {
     const reponse = await fetch(`${config.url}${chemin}`, {
       ...init,
       headers: { ...entetes(config.cle, Boolean(init?.body)), ...init?.headers },
-      signal: AbortSignal.timeout(DELAI_MS),
-      ...(typeof window === "undefined" ? { next: { revalidate: 300 } } : {}),
+      signal: AbortSignal.timeout(delai),
+      ...(typeof window === "undefined"
+        ? memoriser
+          ? { next: { revalidate: 300 } }
+          : { cache: "no-store" as const }
+        : {}),
     });
     if (!reponse.ok) {
-      if (essai < 1 && reponse.status >= 500) return appeler(chemin, init, essai + 1);
+      if (relancer && essai < 1 && reponse.status >= 500) return appeler(chemin, init, suivant);
       let code: string | null = null;
       try {
         const corps = (await reponse.json()) as { code?: string };
@@ -211,7 +230,7 @@ async function appeler(chemin: string, init?: RequestInit, essai = 0): Promise<R
     }
     return { ok: true, json: await reponse.json() };
   } catch {
-    if (essai < 1) return appeler(chemin, init, essai + 1);
+    if (relancer && essai < 1) return appeler(chemin, init, suivant);
     return { ok: false, raison: "reseau", statut: 0, code: null };
   }
 }
@@ -481,7 +500,46 @@ function corpsCouche(annee: number, saisonId: string | null, leger: boolean): st
 }
 
 async function posterCouche(corps: string) {
-  return appeler(`/rest/v1/rpc/${RPC.carteCouche}`, { method: "POST", body: corps });
+  return appeler(`/rest/v1/rpc/${RPC.carteCouche}`, { method: "POST", body: corps }, {
+    delai: 20000,
+    relancer: false,
+    memoriser: false,
+  });
+}
+
+function attendre(delai: number): Promise<void> {
+  return new Promise((resoudre) => {
+    setTimeout(resoudre, delai);
+  });
+}
+
+/** Deux lectures au plus, séparées par un délai. L'échec n'est pas mis en cache. */
+export async function lireCouchePourAnnee(annee: number) {
+  try {
+    return await lireCoucheDistante(annee, null);
+  } catch {
+    await attendre(DELAI_REESSAI_COUCHE_MS);
+    return lireCoucheDistante(annee, null);
+  }
+}
+
+async function lireCoucheViaRoute(annee: number, essai = 0): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
+  let reponse: Response;
+  try {
+    reponse = await fetch(`/api/couche/${encodeURIComponent(String(annee))}`);
+  } catch {
+    reponse = new Response(null, { status: 503 });
+  }
+  if (!reponse.ok) {
+    if (essai < 1) {
+      await attendre(DELAI_REESSAI_COUCHE_MS);
+      return lireCoucheViaRoute(annee, essai + 1);
+    }
+    throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+  }
+  const json: unknown = await reponse.json();
+  if (!estCollection(json)) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+  return preparerCouche(json) as FeatureCollection<GeometryLike, ProprietesEntite>;
 }
 
 async function lireCoucheDistante(
@@ -550,17 +608,14 @@ export function chargerDetailZone(id: string): Promise<DetailZone | null> {
   return vol;
 }
 
-/** Couche mise en cache côté client. Les voisines peuvent être préchargées. */
-export function chargerCouche(
-  annee: number,
-  saisonId: string | null,
-): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
-  const cle = `${annee}:${saisonId ?? ""}`;
+/** Couche lue via la route mise en cache. Une erreur n'est jamais conservée. */
+export function chargerCouche(annee: number): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
+  const cle = String(annee);
   const deja = cacheCouches.get(cle);
   if (deja) return Promise.resolve(deja);
   let vol = volsCouches.get(cle);
   if (!vol) {
-    vol = lireCoucheDistante(annee, saisonId)
+    vol = lireCoucheViaRoute(annee)
       .then((couche) => {
         cacheCouches.set(cle, couche);
         volsCouches.delete(cle);

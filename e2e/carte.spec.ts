@@ -1,8 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const JOUR = "/jour/666be087-9aac-4447-8073-ec5d9a9ef60a";
+const DOSSIER = "/opt/cursor/artifacts";
 
-async function carteDessinee(page: import("@playwright/test").Page) {
+async function ouvrirJourSept(page: Page) {
+  await page.goto("/");
+  await page.getByRole("link", { name: /Ebsambal/ }).click();
+  await expect(page).toHaveURL(/\/jour\/[0-9a-f-]{36}/);
+}
+
+async function carteDessinee(page: Page) {
   await page.waitForFunction(() => {
     const conteneur = document.querySelector(".leaflet-container");
     if (!conteneur) return false;
@@ -23,7 +29,7 @@ async function carteDessinee(page: import("@playwright/test").Page) {
   });
 }
 
-async function sansDebordement(page: import("@playwright/test").Page) {
+async function sansDebordement(page: Page) {
   const debord = await page.evaluate(() => {
     const racine = document.documentElement;
     const conteneur = document.querySelector(".leaflet-container");
@@ -41,38 +47,98 @@ async function sansDebordement(page: import("@playwright/test").Page) {
 test("la carte de −196 dessine des frontières sans déborder", async ({ page }) => {
   await page.goto("/carte?annee=-196");
   await expect(page.locator(".leaflet-container")).toBeVisible();
-  await expect(page.getByText("196 av. J.-C.")).toBeVisible();
+  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("196 av. J.-C.");
   await carteDessinee(page);
   await sansDebordement(page);
 });
 
-test("captures des écrans demandés", async ({ page }, info) => {
-  test.skip(info.project.name !== "bureau", "une seule série de captures");
-  const dossier = "/opt/cursor/artifacts";
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.screenshot({ path: `${dossier}/accueil.png`, fullPage: true });
-  await page.goto(JOUR);
-  await expect(page.locator("#sources")).toBeVisible();
-  await carteDessinee(page);
-  await page.screenshot({ path: `${dossier}/jour-7.png`, fullPage: true });
+test("le curseur reste utilisable pendant le chargement des frontières", async ({ page }) => {
   await page.goto("/carte?annee=1900");
-  await expect(page.getByText("1900")).toBeVisible();
-  await carteDessinee(page);
-  await page.screenshot({ path: `${dossier}/carte-1900.png`, fullPage: false });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/carte?annee=1900");
-  await carteDessinee(page);
-  await sansDebordement(page);
-  await page.screenshot({ path: `${dossier}/carte-1900-mobile.png`, fullPage: false });
+  const annee = page.locator("[data-selecteur] [aria-live='polite']");
+  await expect(annee).toHaveText("1900");
+  const precedente = page.getByRole("button", { name: "Précédente" });
+  await expect(precedente).toBeEnabled();
+  await precedente.click();
+  await expect(annee).not.toHaveText("1900");
+  await expect(page.locator("[data-selecteur]")).not.toContainText("apr. J.-C.");
+});
+
+test("les années positives s'affichent sans apr. J.-C.", async ({ page }) => {
+  await page.goto("/carte?annee=50");
+  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("50");
+  await page.goto("/carte?annee=121");
+  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("121");
+  await expect(page.locator("body")).not.toContainText("apr. J.-C.");
 });
 
 test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) => {
-  await page.goto(JOUR);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await ouvrirJourSept(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.locator("body")).not.toContainText("Élément du jour");
+  await expect(page.locator("body")).not.toContainText("Sommet · publié");
   await expect(page.locator("#sources")).toBeVisible();
-  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1960");
+  const sources = await page.locator("#sources").innerText();
+  expect(sources).toContain("Domaine public");
+  expect(sources).not.toContain("domaine_public");
+  expect(sources).not.toContain("Licence :");
+  await expect(page.getByRole("link", { name: "Fiche UNESCO" })).toBeVisible();
+  await expect(page.locator("[data-carte-jour] [data-selecteur]")).toHaveCount(0);
   await carteDessinee(page);
+  const chargementHorsCarte = await page.evaluate(() =>
+    [...document.querySelectorAll("p")].some(
+      (paragraphe) =>
+        paragraphe.textContent?.includes("Chargement de la carte") &&
+        !paragraphe.closest("[data-carte], [data-carte-jour]"),
+    ),
+  );
+  expect(chargementHorsCarte).toBe(false);
   await sansDebordement(page);
+  const espaceSousLaCarte = await page.evaluate(() => {
+    const cadre = document.querySelector("[data-carte-jour]");
+    const tuile = cadre?.querySelector(".leaflet-container");
+    const attribution = cadre?.querySelector("[data-attribution]");
+    if (!cadre || !tuile) return 9999;
+    const suite = attribution ? attribution.getBoundingClientRect().top : cadre.getBoundingClientRect().bottom;
+    return Math.round(suite - tuile.getBoundingClientRect().bottom);
+  });
+  expect(espaceSousLaCarte).toBeLessThan(24);
+});
+
+test("l'accueil n'affiche pas le titre en double ni la mention de publication", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Le fleuve qui fit un État" })).toHaveCount(1);
+  await expect(page.locator("body")).not.toContainText("Sommet · publié");
+  await expect(page.locator("body")).not.toContainText("Élément du jour");
+  await sansDebordement(page);
+});
+
+test("captures bureau et mobile", async ({ page }, info) => {
+  test.setTimeout(180_000);
+  test.skip(info.project.name !== "bureau", "une seule série de captures");
+  const vues = [
+    { nom: "bureau", largeur: 1920, hauteur: 1080, suffixe: "" },
+    { nom: "mobile", largeur: 390, hauteur: 844, suffixe: "-mobile" },
+  ] as const;
+  for (const vue of vues) {
+    await page.setViewportSize({ width: vue.largeur, height: vue.hauteur });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await sansDebordement(page);
+    await page.screenshot({ path: `${DOSSIER}/accueil${vue.suffixe}.png`, fullPage: true });
+    await ouvrirJourSept(page);
+    await expect(page.locator("#sources")).toBeVisible();
+    await carteDessinee(page);
+    await sansDebordement(page);
+    await page.screenshot({ path: `${DOSSIER}/jour-7${vue.suffixe}.png`, fullPage: true });
+    await page.goto("/carte?annee=1900");
+    await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1900");
+    const bandeau = page.locator("[data-carte] > p[role='status']");
+    await expect(bandeau).toContainText("Ici, l'Égypte fait partie de");
+    await expect(bandeau).toContainText("« British Africa »");
+    await expect(bandeau).not.toContainText("intégrée à nom dans la source");
+    await expect(bandeau).not.toContainText("non distinguée");
+    await carteDessinee(page);
+    await sansDebordement(page);
+    await page.screenshot({ path: `${DOSSIER}/carte-1900${vue.suffixe}.png`, fullPage: false });
+  }
 });

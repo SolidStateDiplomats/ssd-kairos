@@ -5,6 +5,7 @@ import type { Layer, Map as CarteLeaflet, PathOptions } from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
+import { libelleLicence } from "@/lib/licences";
 import { AttributionCarte } from "@/components/attribution-carte";
 import { SelecteurAnnees } from "@/components/selecteur-annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
@@ -130,6 +131,8 @@ export default function CarteInterieure({
   entitesEnAvant = [],
   miseEnAvantUrl = null,
   synchroniserUrl = false,
+  datesInitiales,
+  curseur = true,
   className = "",
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
@@ -149,7 +152,17 @@ export default function CarteInterieure({
     if (annee != null) setAnneeChoisie(annee);
   }
 
-  const [dates, setDates] = useState<DateCarte[] | null>(null);
+  const [dates, setDates] = useState<DateCarte[] | null>(
+    datesInitiales && datesInitiales.length > 0 ? [...datesInitiales] : null,
+  );
+  if (dates && dates.length > 0 && !dates.some((date) => date.annee === anneeChoisie)) {
+    setAnneeChoisie(
+      anneeChronologiqueLaPlusProche(
+        anneeChoisie,
+        dates.map((date) => date.annee),
+      ) ?? dates[0].annee,
+    );
+  }
   const [raisonDates, setRaisonDates] = useState<string | null>(null);
   const [couche, setCouche] = useState<Couche | null>(null);
   const [erreurCouche, setErreurCouche] = useState<string | null>(null);
@@ -239,6 +252,7 @@ export default function CarteInterieure({
   }, [cleAppliquee, bbox, centre, zoom]);
 
   useEffect(() => {
+    if (dates) return;
     let annule = false;
     void lireDatesCarte().then((resultat) => {
       if (annule) return;
@@ -261,20 +275,19 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, []);
+  }, [dates]);
 
   const dateCourante = dates?.find((date) => date.annee === anneeChoisie) ?? null;
-  const cleCouche = dateCourante ? `${dateCourante.annee}:${dateCourante.saisonId ?? ""}` : null;
+  const cleCouche = String(anneeChoisie);
   const [couchePrete, setCouchePrete] = useState<string | null>(null);
   const [coucheEchouee, setCoucheEchouee] = useState<string | null>(null);
-  const chargement = cleCouche != null && couchePrete !== cleCouche && coucheEchouee !== cleCouche;
+  const chargement = couchePrete !== cleCouche && coucheEchouee !== cleCouche;
 
   const generation = useRef(0);
   useEffect(() => {
-    if (!dateCourante || !cleCouche) return;
     const ticket = ++generation.current;
     const cle = cleCouche;
-    void chargerCouche(dateCourante.annee, dateCourante.saisonId)
+    void chargerCouche(anneeChoisie)
       .then((donnees) => {
         if (ticket !== generation.current) return;
         setCouche(donnees);
@@ -289,16 +302,16 @@ export default function CarteInterieure({
         setCoucheEchouee(cle);
         setErreurCouche(MESSAGE_COUCHE_INDISPONIBLE);
       });
-  }, [dateCourante, cleCouche]);
+  }, [anneeChoisie, cleCouche]);
 
   useEffect(() => {
-    if (!dates || !dateCourante) return;
+    if (!dates || !dateCourante || couchePrete !== cleCouche) return;
     const index = dates.findIndex((date) => date.annee === dateCourante.annee);
-    for (const decalage of [-1, 1, -2, 2]) {
+    for (const decalage of [-1, 1]) {
       const voisine = dates[index + decalage];
-      if (voisine) void chargerCouche(voisine.annee, voisine.saisonId).catch(() => undefined);
+      if (voisine) void chargerCouche(voisine.annee).catch(() => undefined);
     }
-  }, [dates, dateCourante]);
+  }, [dates, dateCourante, couchePrete, cleCouche]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -464,13 +477,13 @@ export default function CarteInterieure({
   const nomSelection = selection ? nomAffiche(selection) : "";
   const nomSourceDifferent =
     selection?.nom_source &&
-    !nomSelection.startsWith("nom dans la source") &&
-    selection.nom_source.trim() !== nomSelection
+    selection.nom_normalise &&
+    selection.nom_source.trim().localeCompare(selection.nom_normalise.trim(), "fr", { sensitivity: "accent" }) !== 0
       ? selection.nom_source
       : null;
 
   return (
-    <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`}>
+    <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`} data-carte>
       {banniere ? (
         <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
           {banniere}
@@ -535,7 +548,7 @@ export default function CarteInterieure({
                 ) : (
                   (detailCourant?.sourceLibelle ?? "—")
                 )}
-                {detailCourant?.sourceLicence ? ` · ${detailCourant.sourceLicence}` : ""}
+                {detailCourant?.sourceLicence ? ` · ${libelleLicence(detailCourant.sourceLicence)}` : ""}
               </dd>
               <dt className="text-mute">Méthode</dt>
               <dd>
@@ -549,15 +562,17 @@ export default function CarteInterieure({
           </aside>
         ) : null}
       </div>
-      <SelecteurAnnees
-        annees={(dates ?? []).map((date) => date.annee)}
-        annee={anneeChoisie}
-        desactive={!dates || dates.length === 0}
-        onChoisir={(valeur) => {
-          setAnneeChoisie(valeur);
-          setSelection(null);
-        }}
-      />
+      {curseur ? (
+        <SelecteurAnnees
+          annees={(dates ?? []).map((date) => date.annee)}
+          annee={anneeChoisie}
+          desactive={!dates || dates.length === 0}
+          onChoisir={(valeur) => {
+            setAnneeChoisie(valeur);
+            setSelection(null);
+          }}
+        />
+      ) : null}
       <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
     </div>
   );

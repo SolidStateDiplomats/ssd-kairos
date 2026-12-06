@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { EtatVide } from "@/components/etat-vide";
 import { JoursSemaine } from "@/components/jours-semaine";
 import { TexteLong } from "@/components/texte-long";
+import { filtrerCorps } from "@/lib/corps";
 import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, lireAccueil } from "@/lib/donnees";
 
 export default function PageAccueil() {
@@ -34,16 +35,18 @@ async function AccueilCache() {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
   const { intitule, description, sommet, jours } = resultat.donnees;
-  const intro = sommet.corps && sommet.corps !== description ? sommet.corps : null;
+  const accroche = description && description.trim() !== intitule.trim() ? description : null;
+  const intro = sommet.corps ? filtrerCorps(sommet.corps, intitule) : "";
+  const recit = intro && intro !== accroche ? intro : "";
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-[70ch]">
       <p className="text-sm tracking-wide text-brique uppercase">La question de la semaine</p>
       <h1 className="mt-2 font-serif text-4xl leading-tight text-encre sm:text-5xl">{intitule}</h1>
-      {description ? <p className="mt-4 text-lg leading-relaxed text-mute">{description}</p> : null}
-      {intro ? (
+      {accroche ? <p className="mt-4 text-lg leading-relaxed text-mute">{accroche}</p> : null}
+      {recit ? (
         <div className="mt-6">
-          <TexteLong texte={intro} />
+          <TexteLong texte={recit} />
         </div>
       ) : null}
       </div>
