@@ -31,6 +31,9 @@ export const RPC = {
   carteZoneDetail: "carte_zone_detail",
 } as const;
 
+/** Nouvelle clé quand les noms français changent. Les anciens caches CDN ne sont plus lus. */
+export const VERSION_NOMS = "2";
+
 /** La signature allégée n'est pas encore là : on réessaie sans `p_leger`. */
 export function refusSignatureLegere(statut: number, code: string | null): boolean {
   return code === "PGRST202" || statut === 400;
@@ -640,7 +643,7 @@ async function lireCoucheViaRoute(
   signal: AbortSignal,
 ): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
   return avecEssais(async () => {
-    const reponse = await fetch(`/api/couche/${encodeURIComponent(String(annee))}`, { signal });
+    const reponse = await fetch(`/api/couche/${encodeURIComponent(String(annee))}?v=${VERSION_NOMS}`, { signal });
     if (!reponse.ok) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
     const json: unknown = await reponse.json();
     const collection = extraireCollection(json);
@@ -694,24 +697,26 @@ function detailDepuisJson(valeur: unknown): DetailZone | null {
 
 /** Détail d'une zone au clic, mis en cache par identifiant. */
 export function chargerDetailZone(id: string): Promise<DetailZone | null> {
-  if (cacheDetails.has(id)) return Promise.resolve(cacheDetails.get(id) ?? null);
-  let vol = volsDetails.get(id);
+  const cle = `${id}:v${VERSION_NOMS}`;
+  if (cacheDetails.has(cle)) return Promise.resolve(cacheDetails.get(cle) ?? null);
+  let vol = volsDetails.get(cle);
   if (!vol) {
     vol = appeler(`/rest/v1/rpc/${RPC.carteZoneDetail}`, {
       method: "POST",
+      cache: "no-store",
       body: JSON.stringify({ p_id: id }),
     })
       .then((reponse) => {
         const detail = reponse.ok ? detailDepuisJson(reponse.json) : null;
-        cacheDetails.set(id, detail);
-        volsDetails.delete(id);
+        cacheDetails.set(cle, detail);
+        volsDetails.delete(cle);
         return detail;
       })
       .catch(() => {
-        volsDetails.delete(id);
+        volsDetails.delete(cle);
         return null;
       });
-    volsDetails.set(id, vol);
+    volsDetails.set(cle, vol);
   }
   return vol;
 }
@@ -724,7 +729,7 @@ export function chargerCouche(
   annee: number,
   signal?: AbortSignal,
 ): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
-  const cle = String(annee);
+  const cle = `${annee}:v${VERSION_NOMS}`;
   const deja = cacheCouches.get(cle);
   if (deja) return Promise.resolve(deja);
   if (signal?.aborted) return Promise.reject(new DOMException("annulé", "AbortError"));
