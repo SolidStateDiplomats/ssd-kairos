@@ -33,6 +33,11 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
 
   await page.locator("a[href^='/jour/']").first().click();
   await expect(page.getByRole("heading", { name: "Comprendre" })).toBeVisible();
+  const quand = page.getByRole("region", { name: "Quand" });
+  await expect(quand.locator("[aria-current='step']")).toContainText("Jour 1");
+  await expect(quand.locator("[aria-current='step']")).toContainText("3000 av. J.-C.");
+  const numeros = await quand.innerText().then((texte) => [...texte.matchAll(/Jour\s+(\d+)/g)].map((correspondance) => Number(correspondance[1])));
+  expect([...new Set(numeros)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   await expect(page.getByRole("heading", { name: "Quand" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Où" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pourquoi" })).toBeVisible();
@@ -41,6 +46,25 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await page.locator("details summary").first().click();
   await expect(page.locator("details[open]").first()).toBeVisible();
   await expect(page.locator("#sources")).toBeVisible();
+  const recit = page.locator(".texte-long", { hasText: "Six mille prisonniers" });
+  const sources = page.locator("#sources");
+  await expect(recit).not.toContainText("Attribution :");
+  const recitTexte = await recit.innerText();
+  expect(recitTexte).not.toMatch(/^Sources$/m);
+  await expect(page.getByRole("heading", { name: "Sources" })).toHaveCount(1);
+  await expect(sources).toContainText("Attribution :");
+  await expect(sources.getByText("Attribution :")).toHaveCSS("font-style", "normal");
+  const passages = sources.locator("details", { has: page.locator("summary", { hasText: "Passages" }) });
+  await expect(passages).toBeVisible();
+  await expect(passages).not.toHaveAttribute("open", "");
+  const ordre = await page.evaluate(() => {
+    const haut = (selecteur: string) => {
+      const element = document.querySelector(selecteur);
+      return element ? element.getBoundingClientRect().top : Number.POSITIVE_INFINITY;
+    };
+    return haut(".texte-long") < haut("#comprendre-titre") && haut("#comprendre-titre") < haut("#sources");
+  });
+  expect(ordre).toBe(true);
   await sansDebordement(page);
   await page.screenshot({ path: `${dossier}/element-${nom}.png`, fullPage: true });
 });

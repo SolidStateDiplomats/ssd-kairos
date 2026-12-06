@@ -8,7 +8,7 @@ import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
 import { formaterAnneeEre, formaterDateParution } from "@/lib/annees";
-import { filtrerCorps } from "@/lib/corps";
+import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
@@ -82,7 +82,8 @@ async function Jour({ params }: Props) {
     );
   }
 
-  const corps = filtrerCorps(element.corps, element.titre);
+  const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
+  const corps = retirerBlocSources(separe.recit);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <p>
@@ -118,7 +119,7 @@ async function Jour({ params }: Props) {
         liensCausaux={element.liensCausaux}
         exemples={EXEMPLES}
       />
-      <References references={element.references} />
+      <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent} />
         <Link href={`/question/${element.questionId}`} className="text-mer underline-offset-2 hover:underline">
@@ -130,12 +131,18 @@ async function Jour({ params }: Props) {
   );
 }
 
-function References({ references }: { references: readonly ReferenceAffiche[] }) {
+function Attribution({ texte }: { texte: string | null }) {
+  if (!texte) return null;
+  return <p className="mt-6 text-sm leading-relaxed text-mute not-italic">{texte}</p>;
+}
+
+function References({ references, attribution }: { references: readonly ReferenceAffiche[]; attribution: string | null }) {
   if (references.length === 0) {
     return (
       <section className="mx-auto mt-10 max-w-[70ch]" id="sources">
         <h2 className="font-serif text-2xl">Sources</h2>
         <p className="mt-3 text-mute">Aucune source n’est publiée pour ce jour.</p>
+        <Attribution texte={attribution} />
       </section>
     );
   }
@@ -145,31 +152,7 @@ function References({ references }: { references: readonly ReferenceAffiche[] })
     if (!sources.has(cle)) sources.set(cle, reference);
   }
   return (
-    <>
-      <section className="mx-auto mt-10 max-w-[70ch]" aria-labelledby="passages-titre">
-        <h2 id="passages-titre" className="font-serif text-2xl">
-          Passages
-        </h2>
-        <ol className="mt-4 space-y-4">
-          {references.map((reference) => {
-            const ancre = reference.sourceId ? `source-${reference.sourceId}` : undefined;
-            return (
-              <li key={reference.ordre} className="rounded-xl border border-ligne bg-ciel p-4 text-sm leading-relaxed">
-                {reference.passage ? <blockquote className="font-serif text-base">« {reference.passage} »</blockquote> : null}
-                {reference.faitEnonce ? <p className="mt-2">{reference.faitEnonce}</p> : null}
-                {ancre ? (
-                  <p className="mt-2">
-                    <a className="text-mer underline-offset-2 hover:underline" href={`#${ancre}`}>
-                      {reference.sourceTitre || "Source"}
-                    </a>
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-      <section className="mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
+    <section className="mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
         <h2 id="sources-titre" className="font-serif text-2xl">
           Sources
         </h2>
@@ -206,8 +189,29 @@ function References({ references }: { references: readonly ReferenceAffiche[] })
             );
           })}
         </ul>
+        <Attribution texte={attribution} />
+        <details className="mt-6">
+          <summary className="cursor-pointer font-serif text-xl">Passages</summary>
+          <ol className="mt-4 space-y-4">
+            {references.map((reference) => {
+              const ancre = reference.sourceId ? `source-${reference.sourceId}` : undefined;
+              return (
+                <li key={reference.ordre} className="rounded-xl border border-ligne bg-ciel p-4 text-sm leading-relaxed">
+                  {reference.passage ? <blockquote className="font-serif text-base">« {reference.passage} »</blockquote> : null}
+                  {reference.faitEnonce ? <p className="mt-2">{reference.faitEnonce}</p> : null}
+                  {ancre ? (
+                    <p className="mt-2">
+                      <a className="text-mer underline-offset-2 hover:underline" href={`#${ancre}`}>
+                        {reference.sourceTitre || "Source"}
+                      </a>
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ol>
+        </details>
       </section>
-    </>
   );
 }
 

@@ -7,6 +7,7 @@ import {
   lireAccueilQuestions,
   lireElement,
   lireQuestion,
+  preparerJalons,
   projeterElements,
   type ReponseTransport,
   type Transport,
@@ -341,4 +342,69 @@ test("sans l'interrupteur, une vue absente reste masquée", async () => {
   assert.deepEqual(elementLu.jalons, []);
   assert.deepEqual(elementLu.noeuds, []);
   assert.deepEqual(elementLu.civilisations, []);
+});
+
+test("la frise prend le numéro de jour dans la question, pas l'ordre de la ligne", async () => {
+  const { transport } = transportDe({
+    v_question_elements: {
+      statut: 200,
+      corps: [element(1, "2026-12-06", { annee: -3000 }), element(2, "2026-12-06", { annee: -2560 })],
+    },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ corps: "Récit." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: {
+      statut: 200,
+      corps: [
+        {
+          jalon_type: "repere_long",
+          libelle: "Repère ancien",
+          annee: -3400,
+          cible_episode_id: null,
+          ordre: 1,
+        },
+        {
+          jalon_type: "element_question",
+          libelle: "Premier jour",
+          annee: -3000,
+          cible_episode_id: "element-1",
+          ordre: 3,
+        },
+        {
+          jalon_type: "element_question",
+          libelle: "Deuxième jour",
+          annee: -2560,
+          cible_episode_id: "element-2",
+          ordre: 16,
+        },
+        {
+          jalon_type: "element_question",
+          libelle: "Sans jour connu",
+          annee: -100,
+          cible_episode_id: "element-inconnu",
+          ordre: 9,
+        },
+      ],
+    },
+    v_element_noeuds: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  const parLibelle = new Map(elementLu.jalons.map((jalon) => [jalon.libelle, jalon.jour]));
+  assert.equal(parLibelle.get("Repère ancien"), null);
+  assert.equal(parLibelle.get("Premier jour"), 1);
+  assert.equal(parLibelle.get("Deuxième jour"), 2);
+  assert.equal(parLibelle.get("Sans jour connu"), null);
+  const prepares = preparerJalons(
+    [{ jalon_type: "element_question", libelle: "Seul", annee: -3000, cible_episode_id: "element-1", ordre: 8 }],
+    "element-1",
+    new Set(),
+    false,
+    new Map([["element-1", 1]]),
+  );
+  assert.equal(prepares[0]?.jour, 1);
+  assert.notEqual(prepares[0]?.jour, prepares[0]?.ordre);
 });
