@@ -104,6 +104,11 @@ test("J2, J5 et J7 écrivent chaque fait une fois par nœud", { skip: !reseau },
       const titres = element.references.map((reference) => reference.sourceTitre ?? "");
       assert.equal(titres.some((titre) => titre.includes("Egypt: A Country Study")), true);
       assert.equal(titres.some((titre) => titre.includes("Bibliothèque du Congrès")), false);
+      const enonces = element.references.flatMap((reference) =>
+        [reference.faitEnonce, reference.passage].flatMap((morceau) => (morceau ? [enonceAffiche(morceau, reference.sourceLibelle)] : [])),
+      );
+      assert.equal(enonces.some((enonce) => enonce.includes("Le Country Study écrit qu")), false);
+      assert.equal(enonces.some((enonce) => enonce.includes("Bibliothèque du Congrès")), true);
     }
   }
 });

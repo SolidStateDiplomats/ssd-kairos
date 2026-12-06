@@ -8,6 +8,7 @@ import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
+import { enonceAffiche } from "@/lib/enonces";
 import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
@@ -208,8 +209,12 @@ function References({ references, attribution }: { references: readonly Referenc
               const ancre = reference.sourceId ? `source-${reference.sourceId}` : undefined;
               return (
                 <li key={reference.ordre} className="rounded-xl border border-ligne bg-ciel p-4 text-sm leading-relaxed">
-                  {reference.passage ? <blockquote className="font-serif text-base">« {reference.passage} »</blockquote> : null}
-                  {reference.faitEnonce ? <p className="mt-2">{reference.faitEnonce}</p> : null}
+                  {reference.passage ? (
+                    <blockquote className="font-serif text-base">« {enonceAffiche(reference.passage, reference.sourceLibelle)} »</blockquote>
+                  ) : null}
+                  {reference.faitEnonce ? (
+                    <p className="mt-2">{enonceAffiche(reference.faitEnonce, reference.sourceLibelle)}</p>
+                  ) : null}
                   {ancre ? (
                     <p className="mt-2">
                       <a className="text-mer underline-offset-2 hover:underline" href={`#${ancre}`}>

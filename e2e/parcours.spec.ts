@@ -31,6 +31,7 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(page.getByRole("link", { name: /Ier siècle apr\. J\.-C\./ })).toBeVisible();
   await expect(page.getByText("repère usuel").first()).toBeVisible();
   await expect(page.getByText("Dimanche")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("Le Country Study écrit que");
   await expect(page.locator("a[href^='/jour/']").first()).toBeVisible();
   await sansDebordement(page);
   await page.screenshot({ path: `${dossier}/question-${nom}.png`, fullPage: true });

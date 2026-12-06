@@ -1,6 +1,6 @@
 import type { LienCausal } from "./kairos-data.ts";
 
-export type FaitGroupe = { cle: string; enonce: string };
+export type FaitGroupe = { cle: string; enonce: string; libelleSource: string | null };
 
 export type PaireGroupe = {
   sourceCle: string;
@@ -31,17 +31,21 @@ export function grouperLiensCausaux(liens: readonly LienCausal[]): GroupeCausal[
   return [...parNoeud.entries()]
     .map(([cle, liste]) => {
       const tries = [...liste].sort((a, b) => a.ordre - b.ordre || a.source.localeCompare(b.source));
-      const sources = new Map<string, string>();
-      const cibles = new Map<string, string>();
+      const sources = new Map<string, { enonce: string; libelle: string | null }>();
+      const cibles = new Map<string, { enonce: string; libelle: string | null }>();
       for (const lien of tries) {
         const sourceCle = cleFait(lien.sourceFaitId, "s", lien.source);
         const cibleCle = cleFait(lien.cibleFaitId, "c", lien.cible);
-        if (!sources.has(sourceCle)) sources.set(sourceCle, lien.source);
-        if (!cibles.has(cibleCle)) cibles.set(cibleCle, lien.cible);
+        if (!sources.has(sourceCle)) sources.set(sourceCle, { enonce: lien.source, libelle: lien.sourceLibelle });
+        if (!cibles.has(cibleCle)) cibles.set(cibleCle, { enonce: lien.cible, libelle: lien.cibleLibelle });
       }
-      const faits: FaitGroupe[] = [...sources.entries()].map(([faitCle, enonce]) => ({ cle: faitCle, enonce }));
-      for (const [faitCle, enonce] of cibles) {
-        if (!sources.has(faitCle)) faits.push({ cle: faitCle, enonce });
+      const faits: FaitGroupe[] = [...sources.entries()].map(([faitCle, fait]) => ({
+        cle: faitCle,
+        enonce: fait.enonce,
+        libelleSource: fait.libelle,
+      }));
+      for (const [faitCle, fait] of cibles) {
+        if (!sources.has(faitCle)) faits.push({ cle: faitCle, enonce: fait.enonce, libelleSource: fait.libelle });
       }
       return {
         noeudId: cle === "" ? null : cle,

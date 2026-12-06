@@ -39,14 +39,15 @@ const COLONNES = {
   frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre,libelle_date",
   noeuds: "episode_id,noeud_id,libelle,role,description_courte,ordre,couche,role_brut",
   liens: "noeud_id,cible_type,cible_id,cible_titre,cible_question_id,cible_rang",
-  liensCausaux: "episode_id,noeud_id,relation,ordre,source_fait_id,source_enonce,cible_fait_id,cible_enonce",
+  liensCausaux:
+    "episode_id,noeud_id,relation,ordre,source_fait_id,source_enonce,cible_fait_id,cible_enonce,source_libelle",
   couches: "episode_id,couche,phrase,ordre",
   civilisation: "episode_id,civilisation_id,nom,description_courte,entite_ids",
   accueil: "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee",
   jours: "id,rang,titre,resume,date_publication,question_id",
   episode: "id,titre,resume,corps,date_publication",
   references:
-    "episode_id,ordre,passage,fait_enonce,source_id,source_titre,source_auteur,source_url,source_licence,source_attribution",
+    "episode_id,ordre,passage,fait_enonce,source_id,source_titre,source_auteur,source_url,source_licence,source_attribution,source_libelle",
   position: "episode_id,annee,ouest,sud,est,nord",
   positionCadre: "episode_id,annee,ouest,sud,est,nord,cadre_explicite",
 } as const;
@@ -173,6 +174,10 @@ export type LienCausal = {
   relation: string | null;
   source: string;
   cible: string;
+  /** Libellé d'affichage de la source du fait cause, s'il est publié. */
+  sourceLibelle: string | null;
+  /** Libellé d'affichage de la source du fait conséquence, s'il est publié. */
+  cibleLibelle: string | null;
   ordre: number;
   fictif: boolean;
 };
@@ -195,6 +200,8 @@ export type ReferenceAffiche = {
   sourceUrl: string | null;
   sourceLicence: string | null;
   sourceAttribution: string | null;
+  /** Libellé d'affichage de la source du fait. Le titre bibliographique reste `sourceTitre`. */
+  sourceLibelle: string | null;
 };
 
 export type CadrageElement = {
@@ -275,6 +282,12 @@ function texte(valeur: unknown): string | null {
   if (typeof valeur !== "string") return null;
   const propre = valeur.trim();
   return propre || null;
+}
+
+/** `source_libelle` des liens causaux : [source du fait cause, source du fait conséquence]. */
+function paireLibelles(valeur: unknown): [string | null, string | null] {
+  if (!Array.isArray(valeur)) return [null, null];
+  return [texte(valeur[0]), texte(valeur[1])];
 }
 
 function nombre(valeur: unknown): number | null {
@@ -714,6 +727,7 @@ function mapperReference(ligne: Ligne): ReferenceAffiche | null {
     sourceUrl: texte(ligne.source_url),
     sourceLicence: texte(ligne.source_licence),
     sourceAttribution: texte(ligne.source_attribution),
+    sourceLibelle: texte(ligne.source_libelle),
   };
 }
 
@@ -945,6 +959,7 @@ async function lireLiensCausaux(
     const source = texte(ligne.source_enonce);
     const cible = texte(ligne.cible_enonce);
     if (!source || !cible) return [];
+    const [sourceLibelle, cibleLibelle] = paireLibelles(ligne.source_libelle);
     const lien: LienCausal = {
       noeudId: texte(ligne.noeud_id),
       sourceFaitId: texte(ligne.source_fait_id),
@@ -952,6 +967,8 @@ async function lireLiensCausaux(
       relation: texte(ligne.relation)?.replaceAll("_", " ") ?? null,
       source,
       cible,
+      sourceLibelle,
+      cibleLibelle,
       ordre: nombre(ligne.ordre) ?? 0,
       fictif: false,
     };

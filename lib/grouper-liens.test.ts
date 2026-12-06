@@ -9,6 +9,8 @@ function lien(partiel: Partial<LienCausal> & Pick<LienCausal, "source" | "cible"
     sourceFaitId: "s1",
     cibleFaitId: "c1",
     relation: "provoque",
+    sourceLibelle: null,
+    cibleLibelle: null,
     ordre: 1,
     fictif: false,
     ...partiel,
@@ -17,7 +19,14 @@ function lien(partiel: Partial<LienCausal> & Pick<LienCausal, "source" | "cible"
 
 test("une source reliée à trois cibles n'est écrite qu'une fois, les trois liens restent", () => {
   const groupes = grouperLiensCausaux([
-    lien({ source: "Les pierres", sourceFaitId: "s", cible: "La chaussée", cibleFaitId: "a", ordre: 1 }),
+    lien({
+      source: "Les pierres",
+      sourceFaitId: "s",
+      sourceLibelle: "Hérodote",
+      cible: "La chaussée",
+      cibleFaitId: "a",
+      ordre: 1,
+    }),
     lien({ source: "Les pierres", sourceFaitId: "s", cible: "La pyramide", cibleFaitId: "b", ordre: 2 }),
     lien({ source: "Les pierres", sourceFaitId: "s", cible: "Le canal", cibleFaitId: "c", ordre: 3 }),
   ]);
@@ -27,6 +36,7 @@ test("une source reliée à trois cibles n'est écrite qu'une fois, les trois li
     ["Les pierres", "La chaussée", "La pyramide", "Le canal"],
   );
   assert.equal(groupes[0]?.paires.length, 3);
+  assert.equal(groupes[0]?.faits[0]?.libelleSource, "Hérodote");
 });
 
 test("le même fait source reste dans chaque nœud, une seule fois dans chacun", () => {

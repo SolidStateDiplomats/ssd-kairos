@@ -297,6 +297,10 @@ test("le jour 7 affiche son texte, ses sources et sa carte", async ({ page }) =>
   expect(sources).not.toContain("domaine_public");
   expect(sources).not.toContain("Licence :");
   await expect(page.getByRole("link", { name: "Fiche UNESCO" })).toBeVisible();
+  await page.locator("#sources summary", { hasText: "Passages" }).click();
+  await expect(page.locator("#sources")).toContainText("Egypt: A Country Study");
+  await expect(page.locator("#sources")).not.toContainText("Le Country Study écrit que");
+  await expect(page.locator("#sources")).toContainText("Bibliothèque du Congrès");
   await expect(page.locator("[data-carte-jour] [data-selecteur]")).toHaveCount(0);
   await carteDessinee(page);
   await cadreJourVisible(page);
