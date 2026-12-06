@@ -1,0 +1,575 @@
+"use client";
+
+import type { Feature, FeatureCollection } from "geojson";
+import type { Layer, Map as CarteLeaflet, PathOptions } from "leaflet";
+import { useEffect, useRef, useState } from "react";
+import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
+import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
+import { AttributionCarte } from "@/components/attribution-carte";
+import { SelecteurAnnees } from "@/components/selecteur-annees";
+import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
+import {
+  aMettreEnAvant,
+  cleCouleur,
+  estEntiteEgyptienne,
+  libellePrecision,
+  libelleType,
+  nomAffiche,
+  noteEgypte,
+  proprietes,
+  toponymesHistoriques,
+  type ProprietesEntite,
+} from "@/lib/egypte";
+import { boiteGeometrie } from "@/lib/geometrie";
+import {
+  MESSAGE_COUCHE_INDISPONIBLE,
+  chargerCouche,
+  chargerDetailZone,
+  lireDatesCarte,
+  messageRaison,
+  type DateCarte,
+  type DetailZone,
+} from "@/lib/donnees";
+import { lieuValide, type LieuMisEnAvant } from "@/lib/mises-en-avant";
+import { ecrireParametresCarte } from "@/lib/parametres-carte";
+import type { PropsCarte } from "@/lib/types-carte";
+
+type Couche = FeatureCollection;
+
+function echapper(texte: string): string {
+  return texte
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function htmlInfobulle(props: ProprietesEntite): string {
+  const lignes = [
+    `<strong>${echapper(nomAffiche(props))}</strong>`,
+    `Type : ${echapper(libelleType(props.type_entite))}`,
+    `Précision de la frontière : ${echapper(libellePrecision(props.precision_frontiere))}`,
+  ];
+  if (props.from_year != null && props.to_year != null) {
+    lignes.push(`Intervalle : ${echapper(formaterAnnee(props.from_year))} – ${echapper(formaterAnnee(props.to_year))}`);
+  }
+  const wiki = lienWikipedia(props.wikipedia);
+  if (wiki) {
+    lignes.push(`<a href="${echapper(wiki)}" target="_blank" rel="noreferrer">Wikipédia</a>`);
+  }
+  return lignes.join("<br />");
+}
+
+function styleHydro(feature?: Feature): PathOptions {
+  const role = (feature?.properties as { role?: string } | null)?.role;
+  if (role === "nil") return { color: "#1a4f72", weight: 2.8, opacity: 0.95, lineCap: "round", lineJoin: "round" };
+  if (role === "fleuve") return { color: "#6d93ab", weight: 0.7, opacity: 0.75 };
+  if (role === "lac") return { color: "#7eabc2", weight: 0.4, fillColor: "#c5dcea", fillOpacity: 0.55 };
+  return { color: "#6d675e", weight: 0.9, opacity: 0.75 };
+}
+
+async function bibliotheque(): Promise<typeof import("leaflet")> {
+  const moduleLeaflet = await import("leaflet");
+  return moduleLeaflet.default ?? moduleLeaflet;
+}
+
+let hydroPromise: Promise<Couche[]> | null = null;
+
+function chargerHydrographie(): Promise<Couche[]> {
+  if (!hydroPromise) {
+    hydroPromise = Promise.all(
+      ["fleuves", "lacs", "cotes"].map(async (nom) => {
+        const reponse = await fetch(`/hydrographie/${nom}.geojson`);
+        if (!reponse.ok) throw new Error(nom);
+        return (await reponse.json()) as Couche;
+      }),
+    );
+  }
+  return hydroPromise;
+}
+
+function appliquerVue(
+  carte: CarteLeaflet,
+  bbox: PropsCarte["bbox"],
+  centre: PropsCarte["centre"],
+  zoom: number | undefined,
+  initiale: boolean,
+) {
+  if (bbox) {
+    carte.fitBounds(
+      [
+        [bbox[1], bbox[0]],
+        [bbox[3], bbox[2]],
+      ],
+      { padding: [24, 24], animate: false },
+    );
+    return;
+  }
+  if (centre) {
+    carte.setView([centre.lat, centre.lng], zoom ?? 5, { animate: false });
+    return;
+  }
+  if (initiale) {
+    const [ouest, sud, est, nord] = empriseSaison();
+    carte.fitBounds(
+      [
+        [sud, ouest],
+        [nord, est],
+      ],
+      { padding: [24, 24], animate: false },
+    );
+  }
+}
+
+export default function CarteInterieure({
+  annee,
+  bbox,
+  centre,
+  zoom,
+  misesEnAvant = [],
+  entitesEnAvant = [],
+  miseEnAvantUrl = null,
+  synchroniserUrl = false,
+  className = "",
+}: PropsCarte) {
+  const conteneur = useRef<HTMLDivElement>(null);
+  const carteRef = useRef<CarteLeaflet | null>(null);
+  const coucheRef = useRef<Layer | null>(null);
+  const lieuxRef = useRef<Layer | null>(null);
+  const toponymesRef = useRef<Layer | null>(null);
+  const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
+  const anneeUrl = useRef(annee ?? SAISON_EN_COURS.anneeParDefaut);
+  const vueInitiale = useRef(false);
+
+  const cleVue = `${annee ?? ""}|${bbox?.join(",") ?? ""}|${centre?.lat ?? ""}|${centre?.lng ?? ""}|${zoom ?? ""}`;
+  const [cleAppliquee, setCleAppliquee] = useState(cleVue);
+  const [anneeChoisie, setAnneeChoisie] = useState(annee ?? SAISON_EN_COURS.anneeParDefaut);
+  if (cleVue !== cleAppliquee) {
+    setCleAppliquee(cleVue);
+    if (annee != null) setAnneeChoisie(annee);
+  }
+
+  const [dates, setDates] = useState<DateCarte[] | null>(null);
+  const [raisonDates, setRaisonDates] = useState<string | null>(null);
+  const [couche, setCouche] = useState<Couche | null>(null);
+  const [erreurCouche, setErreurCouche] = useState<string | null>(null);
+  const [selection, setSelection] = useState<ProprietesEntite | null>(null);
+  const [detail, setDetail] = useState<DetailZone | null>(null);
+  const [detailPour, setDetailPour] = useState<string | null>(null);
+  const [prete, setPrete] = useState(false);
+
+  useEffect(() => {
+    choisirRef.current = (props) => {
+      setSelection(props);
+      setDetail(null);
+      setDetailPour(null);
+    };
+    anneeUrl.current = anneeChoisie;
+  });
+
+  useEffect(() => {
+    const element = conteneur.current;
+    if (!element || carteRef.current) return;
+    let detruite = false;
+    let carte: CarteLeaflet | null = null;
+
+    void bibliotheque().then((L) => {
+      if (detruite || !conteneur.current) return;
+      carte = L.map(conteneur.current, {
+        preferCanvas: true,
+        attributionControl: false,
+        minZoom: 2,
+        maxZoom: 13,
+        zoomControl: true,
+      });
+      carteRef.current = carte;
+      carte.createPane("hydro");
+      const hydro = carte.getPane("hydro");
+      if (hydro) {
+        hydro.style.zIndex = "450";
+        hydro.style.pointerEvents = "none";
+      }
+      carte.createPane("lieux");
+      const lieux = carte.getPane("lieux");
+      if (lieux) lieux.style.zIndex = "640";
+
+      L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 13 },
+      ).addTo(carte);
+
+      appliquerVue(carte, bbox, centre, zoom, true);
+      vueInitiale.current = true;
+      carte.on("click", () => setSelection(null));
+
+      void chargerHydrographie()
+        .then((couches) => {
+          if (detruite || !carte) return;
+          for (const donnees of couches) {
+            L.geoJSON(donnees, { pane: "hydro", interactive: false, style: styleHydro }).addTo(carte);
+          }
+        })
+        .catch(() => {
+          /* Le relief reste lisible si l'hydrographie locale manque. */
+        });
+      carte.invalidateSize();
+      setPrete(true);
+    });
+
+    const observateur = new ResizeObserver(() => carteRef.current?.invalidateSize());
+    observateur.observe(element);
+    return () => {
+      detruite = true;
+      observateur.disconnect();
+      carte?.remove();
+      carteRef.current = null;
+      coucheRef.current = null;
+    };
+    // Le fond de carte n'est créé qu'une fois.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !vueInitiale.current) return;
+    appliquerVue(carte, bbox, centre, zoom, false);
+  }, [cleAppliquee, bbox, centre, zoom]);
+
+  useEffect(() => {
+    let annule = false;
+    void lireDatesCarte().then((resultat) => {
+      if (annule) return;
+      if (!resultat.ok) {
+        setRaisonDates(messageRaison(resultat.raison));
+        setDates([]);
+        return;
+      }
+      setDates(resultat.donnees);
+      setAnneeChoisie((courante) => {
+        if (resultat.donnees.some((date) => date.annee === courante)) return courante;
+        return (
+          anneeChronologiqueLaPlusProche(
+            courante,
+            resultat.donnees.map((date) => date.annee),
+          ) ?? resultat.donnees[0].annee
+        );
+      });
+    });
+    return () => {
+      annule = true;
+    };
+  }, []);
+
+  const dateCourante = dates?.find((date) => date.annee === anneeChoisie) ?? null;
+  const cleCouche = dateCourante ? `${dateCourante.annee}:${dateCourante.saisonId ?? ""}` : null;
+  const [couchePrete, setCouchePrete] = useState<string | null>(null);
+  const [coucheEchouee, setCoucheEchouee] = useState<string | null>(null);
+  const chargement = cleCouche != null && couchePrete !== cleCouche && coucheEchouee !== cleCouche;
+
+  useEffect(() => {
+    if (!dateCourante || !cleCouche) return;
+    let annule = false;
+    void chargerCouche(dateCourante.annee, dateCourante.saisonId)
+      .then((donnees) => {
+        if (annule) return;
+        setCouche(donnees);
+        setCouchePrete(cleCouche);
+        setCoucheEchouee(null);
+        setErreurCouche(null);
+      })
+      .catch(() => {
+        if (annule) return;
+        setCouche(null);
+        setCoucheEchouee(cleCouche);
+        setErreurCouche(MESSAGE_COUCHE_INDISPONIBLE);
+      });
+    return () => {
+      annule = true;
+    };
+  }, [dateCourante, cleCouche]);
+
+  useEffect(() => {
+    if (!dates || !dateCourante) return;
+    const index = dates.findIndex((date) => date.annee === dateCourante.annee);
+    for (const decalage of [-1, 1, -2, 2]) {
+      const voisine = dates[index + decalage];
+      if (voisine) void chargerCouche(voisine.annee, voisine.saisonId).catch(() => undefined);
+    }
+  }, [dates, dateCourante]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !couche) return;
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      if (coucheRef.current) {
+        carteRef.current.removeLayer(coucheRef.current);
+        coucheRef.current = null;
+      }
+      if (toponymesRef.current) {
+        carteRef.current.removeLayer(toponymesRef.current);
+        toponymesRef.current = null;
+      }
+      const entrees = couche.features.map((feature) => ({
+        cle: cleCouleur(proprietes(feature)),
+        boite: boiteGeometrie(feature.geometry) as Boite | null,
+      }));
+      const couleurs = attribuerCouleurs(entrees);
+      const features = [...couche.features].sort((a, b) => {
+        const avantA = aMettreEnAvant(proprietes(a), entitesEnAvant) ? 1 : 0;
+        const avantB = aMettreEnAvant(proprietes(b), entitesEnAvant) ? 1 : 0;
+        return avantA - avantB;
+      });
+      const groupe = L.geoJSON(
+        { type: "FeatureCollection", features } as Couche,
+        {
+          style: (feature) => {
+            const props = proprietes(feature as Feature);
+            const couleur = couleurs.get(cleCouleur(props));
+            const avant = aMettreEnAvant(props, entitesEnAvant);
+            const egypte = Boolean(props.non_distinguee_dans_source) || estEntiteEgyptienne(props);
+            return {
+              color: egypte ? "#7c2d12" : avant ? "#1e3a8a" : (couleur?.contour ?? "#44403c"),
+              weight: avant || egypte ? 2.4 : 0.8,
+              fillColor: couleur?.remplissage ?? "#d6d3d1",
+              fillOpacity: avant || egypte ? 0.5 : 0.38,
+            };
+          },
+          onEachFeature: (feature, layer) => {
+            const props = proprietes(feature);
+            layer.bindTooltip(htmlInfobulle(props), { sticky: true, className: "infobulle-empire", opacity: 1 });
+            layer.on("click", (evenement) => {
+              L.DomEvent.stopPropagation(evenement);
+              choisirRef.current(props);
+            });
+          },
+        },
+      ).addTo(carteRef.current);
+      coucheRef.current = groupe;
+
+      const toponymes = toponymesHistoriques(couche.features);
+      if (toponymes.length > 0) {
+        const calque = L.layerGroup();
+        for (const toponyme of toponymes) {
+          L.circleMarker([toponyme.latitude, toponyme.longitude], {
+            pane: "lieux",
+            radius: 4,
+            color: "#44403c",
+            weight: 1,
+            fillColor: "#fffcf8",
+            fillOpacity: 0.9,
+          })
+            .bindTooltip(echapper(toponyme.nom), { permanent: true, direction: "top", className: "toponyme-historique" })
+            .addTo(calque);
+        }
+        calque.addTo(carteRef.current);
+        toponymesRef.current = calque;
+      }
+    });
+    return () => {
+      annule = true;
+    };
+  }, [couche, entitesEnAvant]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte) return;
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      if (lieuxRef.current) {
+        carteRef.current.removeLayer(lieuxRef.current);
+        lieuxRef.current = null;
+      }
+      const lieux = misesEnAvant.filter(lieuValide);
+      if (lieux.length === 0) return;
+      const calque = L.layerGroup();
+      for (const lieu of lieux) dessinerLieu(L, lieu).addTo(calque);
+      calque.addTo(carteRef.current);
+      lieuxRef.current = calque;
+    });
+    return () => {
+      annule = true;
+    };
+  }, [misesEnAvant]);
+
+  useEffect(() => {
+    if (!selection?.id) return;
+    let annule = false;
+    const identifiant = selection.id;
+    void chargerDetailZone(identifiant).then((valeur) => {
+      if (annule) return;
+      setDetail(valeur);
+      setDetailPour(identifiant);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [selection]);
+
+  useEffect(() => {
+    if (!synchroniserUrl) return;
+    const carte = carteRef.current;
+    if (!carte) return;
+    const publier = () => {
+      const centreCarte = carte.getCenter();
+      const requete = ecrireParametresCarte({
+        annee: anneeUrl.current,
+        lat: centreCarte.lat,
+        lng: centreCarte.lng,
+        zoom: carte.getZoom(),
+        miseEnAvant: miseEnAvantUrl,
+      });
+      window.history.replaceState(null, "", `/carte?${requete}`);
+    };
+    carte.on("moveend", publier);
+    publier();
+    return () => {
+      carte.off("moveend", publier);
+    };
+  }, [synchroniserUrl, miseEnAvantUrl, anneeChoisie, prete]);
+
+  useEffect(() => {
+    function surClavier(evenement: KeyboardEvent) {
+      const cible = evenement.target;
+      if (!(cible instanceof HTMLElement)) return;
+      if (cible.closest("input, textarea, select, .leaflet-container, [data-selecteur]")) return;
+      if (evenement.key !== "ArrowLeft" && evenement.key !== "ArrowRight") return;
+      if (!dates || dates.length === 0) return;
+      const index = dates.findIndex((date) => date.annee === anneeChoisie);
+      const suivante = dates[index + (evenement.key === "ArrowLeft" ? -1 : 1)];
+      if (!suivante) return;
+      evenement.preventDefault();
+      setAnneeChoisie(suivante.annee);
+      setSelection(null);
+    }
+    window.addEventListener("keydown", surClavier);
+    return () => window.removeEventListener("keydown", surClavier);
+  }, [dates, anneeChoisie]);
+
+  const banniere = erreurCouche || raisonDates || (couche ? noteEgypte(couche.features, anneeChoisie) : null);
+  const detailEnCours = Boolean(selection?.id && detailPour !== selection.id);
+  const detailCourant = detailPour === selection?.id ? detail : null;
+  const wiki = lienWikipedia(detailCourant?.wikipedia ?? selection?.wikipedia);
+  const nomSelection = selection ? nomAffiche(selection) : "";
+  const nomSourceDifferent =
+    selection?.nom_source && selection.nom_source.trim() !== nomSelection ? selection.nom_source : null;
+
+  return (
+    <div className={`flex min-h-0 flex-col bg-papier ${className}`}>
+      {banniere ? (
+        <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
+          {banniere}
+        </p>
+      ) : null}
+      <div className="relative min-h-[20rem] flex-1">
+        <div ref={conteneur} className="absolute inset-0" role="application" aria-label="Carte des empires" />
+        {chargement ? (
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
+            <div className="h-0.5 overflow-hidden bg-[#f3d7c4]">
+              <div className="h-full w-1/3 animate-pulse bg-brique" />
+            </div>
+            <p className="ml-auto mt-2 mr-3 w-fit rounded-full bg-carte/90 px-2 py-0.5 text-xs text-mute shadow-sm">
+              Chargement des frontières…
+            </p>
+          </div>
+        ) : null}
+        {selection ? (
+          <aside className="absolute top-3 right-3 z-[700] max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-auto rounded-xl border border-ligne bg-carte p-4 shadow-lg">
+            <button
+              type="button"
+              className="absolute top-2 right-3 text-mute"
+              aria-label="Fermer"
+              onClick={() => setSelection(null)}
+            >
+              ×
+            </button>
+            <h2 className="pr-6 font-serif text-lg">{nomSelection}</h2>
+            <dl className="mt-2 grid grid-cols-[7rem_1fr] gap-x-2 gap-y-1 text-sm">
+              {nomSourceDifferent ? (
+                <>
+                  <dt className="text-mute">Nom source</dt>
+                  <dd>{nomSourceDifferent}</dd>
+                </>
+              ) : null}
+              <dt className="text-mute">Type</dt>
+              <dd>{libelleType(selection.type_entite)}</dd>
+              <dt className="text-mute">Précision</dt>
+              <dd>{libellePrecision(selection.precision_frontiere)}</dd>
+              <dt className="text-mute">Intervalle</dt>
+              <dd>
+                {detailCourant?.fromYear != null && detailCourant.toYear != null
+                  ? `${formaterAnnee(detailCourant.fromYear)} – ${formaterAnnee(detailCourant.toYear)}`
+                  : "—"}
+              </dd>
+              <dt className="text-mute">Wikipédia</dt>
+              <dd>
+                {wiki ? (
+                  <a className="text-brique underline-offset-2 hover:underline" href={wiki} target="_blank" rel="noreferrer">
+                    {detailCourant?.wikipedia || "Wikipédia"}
+                  </a>
+                ) : (
+                  "—"
+                )}
+              </dd>
+              <dt className="text-mute">Source</dt>
+              <dd>
+                {detailCourant?.sourceUrl ? (
+                  <a className="text-brique underline-offset-2 hover:underline" href={detailCourant.sourceUrl} target="_blank" rel="noreferrer">
+                    {detailCourant.sourceLibelle || "Source"}
+                  </a>
+                ) : (
+                  (detailCourant?.sourceLibelle ?? "—")
+                )}
+                {detailCourant?.sourceLicence ? ` · ${detailCourant.sourceLicence}` : ""}
+              </dd>
+              <dt className="text-mute">Méthode</dt>
+              <dd>
+                {detailEnCours ? (
+                  <span className="text-mute">Chargement de la note…</span>
+                ) : (
+                  (detailCourant?.noteMethode ?? "non renseignée")
+                )}
+              </dd>
+            </dl>
+          </aside>
+        ) : null}
+      </div>
+      <SelecteurAnnees
+        annees={(dates ?? []).map((date) => date.annee)}
+        annee={dates && dates.length > 0 ? anneeChoisie : null}
+        desactive={!dates || dates.length === 0}
+        onChoisir={(valeur) => {
+          setAnneeChoisie(valeur);
+          setSelection(null);
+        }}
+      />
+      <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
+    </div>
+  );
+}
+
+function dessinerLieu(L: Awaited<ReturnType<typeof bibliotheque>>, lieu: LieuMisEnAvant): Layer {
+  const options = {
+    pane: "lieux",
+    color: "#9a3412",
+    weight: 2.5,
+    fillColor: "#fff7ed",
+    fillOpacity: 0.35,
+  };
+  const etiquette = `<strong>${echapper(lieu.nom)}</strong>${
+    lieu.lien ? `<br /><a href="${echapper(lieu.lien)}" target="_blank" rel="noreferrer">Ouvrir</a>` : ""
+  }`;
+  if (lieu.anneau && lieu.anneau.length >= 3) {
+    return L.polygon(
+      lieu.anneau.map(([longitude, latitude]) => [latitude, longitude]),
+      { ...options, dashArray: "5 4" },
+    ).bindTooltip(etiquette, { sticky: true, className: "lieu-semaine" });
+  }
+  return L.circleMarker([lieu.latitude ?? 0, lieu.longitude ?? 0], { ...options, radius: 8 }).bindTooltip(etiquette, {
+    permanent: true,
+    direction: "top",
+    className: "lieu-semaine",
+  });
+}
