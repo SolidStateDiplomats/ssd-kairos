@@ -5,8 +5,11 @@ import { Suspense } from "react";
 import { Carte } from "@/components/carte";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
+import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
+import { filtrerCorps } from "@/lib/corps";
 import {
+  FRAICHEUR_PAGES_S,
   MESSAGE_CHARGEMENT,
   MESSAGE_NON_PUBLIE,
   lireIdsJours,
@@ -15,6 +18,7 @@ import {
   type ReferenceEpisode,
   type VoisinJour,
 } from "@/lib/donnees";
+import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
 
 type Props = { params: Promise<{ id: string }> };
@@ -26,7 +30,7 @@ export async function generateStaticParams() {
 
 async function lireJourCache(id: string): Promise<Exclude<EpisodeLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const episode = await lireJour(id);
   if (episode.etat === "erreur") throw new Error("chargement");
   return episode;
@@ -82,15 +86,16 @@ async function Jour({ params }: Props) {
     );
   }
 
+  const corps = filtrerCorps(episode.corps, episode.titre);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-[70ch]">
       <p className="text-sm text-brique">Jour {episode.rang}</p>
       <h1 className="mt-2 font-serif text-4xl leading-tight">{episode.titre}</h1>
       {episode.resume ? <p className="mt-4 text-lg text-mute">{episode.resume}</p> : null}
-      {episode.corps ? (
+      {corps ? (
         <div className="mt-6">
-          <TexteLong texte={episode.corps} liens={liensRenvois(episode.corps, episode.references)} />
+          <TexteLong texte={corps} liens={liensRenvois(corps, episode.references)} />
         </div>
       ) : null}
       </div>
@@ -101,8 +106,8 @@ async function Jour({ params }: Props) {
             Cadrée sur l’Égypte de la saison.
           </p>
         ) : null}
-        <div className="h-[70vh] min-h-[28rem] overflow-hidden rounded-2xl border border-ligne">
-          <Carte annee={episode.cadrage.annee ?? undefined} bbox={episode.cadrage.bbox} />
+        <div data-carte-jour className="h-[70vh] min-h-[28rem] overflow-hidden rounded-2xl border border-ligne">
+          <Carte className="h-full" annee={episode.cadrage.annee ?? undefined} bbox={episode.cadrage.bbox} curseur={false} />
         </div>
       </section>
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
@@ -168,17 +173,23 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
             >
               <p>
                 {source.sourceUrl ? (
-                  <a className="text-brique underline-offset-2 hover:underline" href={source.sourceUrl} target="_blank" rel="noreferrer">
-                    {source.sourceTitre || source.sourceUrl}
+                  <a className="text-brique underline-offset-2 hover:underline" href={libelleLienCourt(source.sourceUrl).href} target="_blank" rel="noreferrer">
+                    {source.sourceTitre && !/^https?:\/\//i.test(source.sourceTitre)
+                      ? source.sourceTitre
+                      : libelleLienCourt(source.sourceUrl).libelle}
                   </a>
                 ) : (
                   source.sourceTitre
                 )}
                 {source.sourceAuteur ? ` — ${source.sourceAuteur}` : ""}
               </p>
-              {source.sourceAttribution ? <p className="mt-1 text-mute">{source.sourceAttribution}</p> : null}
-              {source.sourceLicence ? (
-                <p className="mt-1 text-mute">Licence : {source.sourceLicence.replaceAll("_", " ")}</p>
+              {source.sourceAttribution ? (
+                <p className="mt-1 text-mute">
+                  <TexteSource texte={source.sourceAttribution} />
+                </p>
+              ) : null}
+              {source.sourceLicence && !licenceDejaEcrite(source.sourceAttribution, source.sourceLicence) ? (
+                <p className="mt-1 text-mute">Licence : {libelleLicence(source.sourceLicence)}</p>
               ) : null}
             </li>
           ))}

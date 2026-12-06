@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { AttributionCarte } from "@/components/attribution-carte";
+import { AttenteCarte } from "@/components/attente-carte";
 import { Explorateur } from "@/components/explorateur";
+import { lireDatesCarte } from "@/lib/donnees";
 
 export const metadata = {
   title: "Carte du monde",
@@ -10,17 +11,14 @@ export const metadata = {
 export default function PageCarte() {
   return (
     <div className="h-[calc(100dvh-4.25rem)] min-h-[32rem] overflow-hidden">
-      <Suspense
-        fallback={
-          <div className="flex h-full flex-col bg-[#e7e2da]">
-            <p className="px-4 py-6 text-sm text-mute">Chargement de la carte…</p>
-            <div className="flex-1" />
-            <AttributionCarte />
-          </div>
-        }
-      >
-        <Explorateur />
+      <Suspense fallback={<AttenteCarte className="h-full" />}>
+        <CarteServeur />
       </Suspense>
     </div>
   );
+}
+
+async function CarteServeur() {
+  const dates = await lireDatesCarte();
+  return <Explorateur datesInitiales={dates.ok ? dates.donnees : []} />;
 }

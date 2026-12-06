@@ -36,18 +36,42 @@ export function estSousZoneDerivee(props: ProprietesEntite): boolean {
   return props.type_entite === "sous_zone_derivee";
 }
 
-/**
- * Nom français seulement s'il diffère du nom de la source.
- * Sinon on indique explicitement qu'il s'agit du nom de la source.
- */
-export function nomAffiche(props: ProprietesEntite): string {
+function nomsEntite(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): {
+  francais: string | null;
+  source: string;
+} {
   const normalise = (props.nom_normalise ?? "").trim();
   const source = (props.nom_source ?? "").trim();
-  if (normalise && source && normalise.localeCompare(source, "fr", { sensitivity: "accent" }) !== 0) {
-    return normalise;
-  }
-  const nomSource = source || normalise;
-  return nomSource ? `nom dans la source : ${nomSource}` : "Entité sans nom";
+  const distinct =
+    normalise !== "" &&
+    source !== "" &&
+    normalise.localeCompare(source, "fr", { sensitivity: "accent" }) !== 0;
+  return { francais: distinct ? normalise : null, source: source || normalise };
+}
+
+/** Nom français, ou le nom de la source entre guillemets s'il n'y a pas de traduction. */
+export function nomAffiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
+  const { francais, source } = nomsEntite(props);
+  if (francais) return francais;
+  return source ? `« ${source} »` : "Entité sans nom";
+}
+
+/** Titre de la fiche, et le nom de source seulement s'il diffère. */
+export function titreFiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): {
+  titre: string;
+  nomSource: string | null;
+} {
+  const { francais, source } = nomsEntite(props);
+  if (francais) return { titre: francais, nomSource: source || null };
+  return { titre: source || "Entité sans nom", nomSource: null };
+}
+
+/** Bandeau : nom français et nom de source, ou seulement le nom de source entre guillemets. */
+export function libelleDansLaSource(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
+  const { francais, source } = nomsEntite(props);
+  if (francais && source) return `${francais} (dans la source : ${source})`;
+  if (source) return `« ${source} »`;
+  return francais ?? "entité sans nom";
 }
 
 export function cleCouleur(props: ProprietesEntite): string {
@@ -92,10 +116,10 @@ export function noteEgypte(features: readonly Feature[]): string | null {
   for (const feature of features) {
     const props = proprietes(feature);
     if (!props.non_distinguee_dans_source) continue;
-    englobants.add(nomAffiche(props));
+    englobants.add(libelleDansLaSource(props));
   }
   if (englobants.size === 0) return null;
-  return `Égypte non distinguée dans la source (intégrée à ${listerNoms([...englobants])}).`;
+  return `Ici, l'Égypte fait partie de : ${listerNoms([...englobants])}.`;
 }
 
 export function preparerCouche(collection: FeatureCollection): FeatureCollection {

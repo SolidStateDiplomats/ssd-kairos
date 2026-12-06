@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import { EtatVide } from "@/components/etat-vide";
 import { JoursSemaine } from "@/components/jours-semaine";
 import { TexteLong } from "@/components/texte-long";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, lireAccueil } from "@/lib/donnees";
+import { filtrerCorps } from "@/lib/corps";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, lireAccueil } from "@/lib/donnees";
 
 export default function PageAccueil() {
   return (
@@ -24,7 +25,7 @@ async function Accueil() {
 
 async function AccueilCache() {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const resultat = await lireAccueil();
   if (!resultat.ok) {
     if (resultat.raison === "indisponible") return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
@@ -34,16 +35,18 @@ async function AccueilCache() {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
   const { intitule, description, sommet, jours } = resultat.donnees;
-  const intro = sommet.corps && sommet.corps !== description ? sommet.corps : null;
+  const accroche = description && description.trim() !== intitule.trim() ? description : null;
+  const intro = sommet.corps ? filtrerCorps(sommet.corps, intitule) : "";
+  const recit = intro && intro !== accroche ? intro : "";
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-[70ch]">
       <p className="text-sm tracking-wide text-brique uppercase">La question de la semaine</p>
       <h1 className="mt-2 font-serif text-4xl leading-tight text-encre sm:text-5xl">{intitule}</h1>
-      {description ? <p className="mt-4 text-lg leading-relaxed text-mute">{description}</p> : null}
-      {intro ? (
+      {accroche ? <p className="mt-4 text-lg leading-relaxed text-mute">{accroche}</p> : null}
+      {recit ? (
         <div className="mt-6">
-          <TexteLong texte={intro} />
+          <TexteLong texte={recit} />
         </div>
       ) : null}
       </div>

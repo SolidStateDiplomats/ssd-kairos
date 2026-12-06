@@ -1,9 +1,8 @@
-/** Affiche une année historique. Les années négatives deviennent « 3000 av. J.-C. ». */
+/** Année affichée : « 196 av. J.-C. » si elle est négative, nombre nu sinon (« 50 », « 121 »). */
 export function formaterAnnee(annee: number): string {
   if (!Number.isFinite(annee)) return "—";
   const arrondi = Math.trunc(annee);
   if (arrondi < 0) return `${Math.abs(arrondi)} av. J.-C.`;
-  if (arrondi > 0 && arrondi < 100) return `${arrondi} apr. J.-C.`;
   return String(arrondi);
 }
 
