@@ -43,3 +43,30 @@ export function filtrerCorps(corps: string, titre: string): string {
   }
   return lignes.slice(index).join("\n").trim();
 }
+
+/**
+ * Retire le paragraphe d'attribution en italique pour le placer dans les sources.
+ * Un paragraphe qui n'est pas une attribution reste dans le récit.
+ */
+export function separerAttribution(corps: string): { recit: string; attribution: string | null } {
+  const blocs = corps.replaceAll("\r\n", "\n").split(/\n{2,}/);
+  const recit: string[] = [];
+  const attributions: string[] = [];
+  for (const bloc of blocs) {
+    const propre = bloc.trim();
+    const italique = propre.startsWith("*") && propre.endsWith("*") && propre.length > 2;
+    const interieur = italique ? propre.slice(1, -1).trim() : "";
+    if (italique && /^Attribution\b/i.test(interieur)) attributions.push(interieur);
+    else recit.push(bloc);
+  }
+  const texte = attributions.join("\n\n").trim();
+  return { recit: recit.join("\n\n").trim(), attribution: texte || null };
+}
+
+/** Le récit republie parfois sa propre liste de sources. Elle ne reste pas dans le texte. */
+export function retirerBlocSources(corps: string): string {
+  const blocs = corps.replaceAll("\r\n", "\n").split(/\n{2,}/);
+  const index = blocs.findIndex((bloc) => /^(?:#{1,3}\s+|\*\*)?Sources\**\s*$/i.test(bloc.trim()));
+  if (index < 0) return corps.trim();
+  return blocs.slice(0, index).join("\n\n").trim();
+}
