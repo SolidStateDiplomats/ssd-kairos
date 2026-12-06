@@ -39,7 +39,7 @@ const COLONNES = {
   frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre,libelle_date",
   noeuds: "episode_id,noeud_id,libelle,role,description_courte,ordre,couche,role_brut",
   liens: "noeud_id,cible_type,cible_id,cible_titre,cible_question_id,cible_rang",
-  liensCausaux: "episode_id,noeud_id,relation,ordre,source_enonce,cible_enonce",
+  liensCausaux: "episode_id,noeud_id,relation,ordre,source_fait_id,source_enonce,cible_fait_id,cible_enonce",
   couches: "episode_id,couche,phrase,ordre",
   civilisation: "episode_id,civilisation_id,nom,description_courte,entite_ids",
   accueil: "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee",
@@ -167,6 +167,9 @@ export type PhraseCouche = {
 };
 
 export type LienCausal = {
+  noeudId: string | null;
+  sourceFaitId: string | null;
+  cibleFaitId: string | null;
   relation: string | null;
   source: string;
   cible: string;
@@ -943,6 +946,9 @@ async function lireLiensCausaux(
     const cible = texte(ligne.cible_enonce);
     if (!source || !cible) return [];
     const lien: LienCausal = {
+      noeudId: texte(ligne.noeud_id),
+      sourceFaitId: texte(ligne.source_fait_id),
+      cibleFaitId: texte(ligne.cible_fait_id),
       relation: texte(ligne.relation)?.replaceAll("_", " ") ?? null,
       source,
       cible,

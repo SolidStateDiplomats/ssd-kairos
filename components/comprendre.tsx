@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CarteJour } from "@/components/carte-jour";
 import { MentionDate } from "@/components/mention-date";
+import { enonceAffiche } from "@/lib/enonces";
+import { grouperLiensCausaux } from "@/lib/grouper-liens";
 import { libelleRelation } from "@/lib/relations";
 import type {
   CadrageElement,
@@ -165,21 +167,43 @@ function Pourquoi({
         Pourquoi
       </h3>
       <Phrase texte={phrase} />
-      {liens.length > 0 ? (
-        <ol className="mt-4 max-w-[70ch] space-y-4">
-          {liens.map((lien, index) => (
-            <li key={`${lien.ordre}-${index}`} className="min-w-0 rounded-xl border border-terre bg-papier p-4">
-              <p className="font-serif text-lg leading-snug break-words">{lien.source}</p>
-              <p className="my-2 text-sm text-terre">
-                {libelleRelation(lien.relation) ?? <span aria-hidden="true">↓</span>}
-              </p>
-              <p className="font-serif text-lg leading-snug break-words">{lien.cible}</p>
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      <LiensCausaux liens={liens} noeuds={noeuds} />
       <Noeuds noeuds={noeuds} enLien titrePourRoleNul={noeuds.some((noeud) => noeud.couche == null)} />
     </section>
+  );
+}
+
+function LiensCausaux({ liens, noeuds }: { liens: readonly LienCausal[]; noeuds: readonly NoeudAffiche[] }) {
+  const groupes = grouperLiensCausaux(liens);
+  if (groupes.length === 0) return null;
+  const titres = new Map(noeuds.map((noeud) => [noeud.id, noeud.libelle]));
+  return (
+    <div className="mt-4 max-w-[70ch] space-y-6">
+      {groupes.map((groupe) => {
+        const numeros = new Map(groupe.faits.map((fait, index) => [fait.cle, index + 1]));
+        const titre = groupe.noeudId ? titres.get(groupe.noeudId) : null;
+        return (
+          <section key={groupe.noeudId ?? "episode"} className="min-w-0 rounded-xl border border-terre bg-papier p-4">
+            {titre ? <h4 className="font-serif text-xl leading-snug">{titre}</h4> : null}
+            <ol className={`list-decimal space-y-2 pl-5 ${titre ? "mt-3" : ""}`}>
+              {groupe.faits.map((fait) => (
+                <li key={fait.cle} className="font-serif text-lg leading-snug break-words">
+                  {enonceAffiche(fait.enonce)}
+                </li>
+              ))}
+            </ol>
+            <ul className="mt-3 space-y-1 text-sm text-terre">
+              {groupe.paires.map((paire, index) => (
+                <li key={`${paire.sourceCle}-${paire.cibleCle}-${paire.ordre}-${index}`}>
+                  {numeros.get(paire.sourceCle)} {libelleRelation(paire.relation) ?? <span aria-hidden="true">↓</span>}{" "}
+                  {numeros.get(paire.cibleCle)}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
