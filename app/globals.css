@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 @theme {
   --font-sans: var(--font-source-sans), "Segoe UI", sans-serif;
@@ -60,6 +61,16 @@ body {
 
 .curseur-annees {
   accent-color: var(--color-brique);
+  height: 2.75rem;
+  margin: 0;
+  width: 100%;
+}
+
+.renvoi {
+  color: var(--color-brique);
+  font-size: 0.8em;
+  text-decoration: none;
+  vertical-align: super;
 }
 
 .leaflet-container {
@@ -67,6 +78,13 @@ body {
   font-family: inherit;
   height: 100%;
   width: 100%;
+  overflow: hidden;
+}
+
+.leaflet-container img,
+.leaflet-container canvas {
+  max-width: none !important;
+  max-height: none !important;
 }
 
 .infobulle-empire,

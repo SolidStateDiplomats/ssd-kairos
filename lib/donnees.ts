@@ -3,7 +3,7 @@ import { cache } from "react";
 import { empriseSaison } from "../config/saison.ts";
 import { anneeChronologiqueLaPlusProche } from "./annees.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
-import { estCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
+import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
 import {
   estParu,
   projeterJours,
@@ -135,7 +135,11 @@ export type EpisodeVerrouille = {
   datePublication: string;
 };
 
-export type EpisodeLu = EpisodeOuvert | EpisodeVerrouille | { etat: "vide"; raison: RaisonVide | "inconnu" };
+export type EpisodeLu =
+  | EpisodeOuvert
+  | EpisodeVerrouille
+  | { etat: "vide" }
+  | { etat: "erreur" };
 
 export type DateCarte = {
   annee: number;
@@ -176,17 +180,20 @@ type ReponseApi =
   | { ok: true; json: unknown }
   | { ok: false; raison: RaisonVide; statut: number; code: string | null };
 
-async function appeler(chemin: string, init?: RequestInit): Promise<ReponseApi> {
+const DELAI_MS = 8000;
+
+async function appeler(chemin: string, init?: RequestInit, essai = 0): Promise<ReponseApi> {
   const config = configurationSupabase();
   if (!config) return { ok: false, raison: "configuration", statut: 0, code: null };
   try {
-    // fetch décompresse le gzip de Supabase tout seul : ne pas fixer Accept-Encoding.
     const reponse = await fetch(`${config.url}${chemin}`, {
       ...init,
       headers: { ...entetes(config.cle, Boolean(init?.body)), ...init?.headers },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(DELAI_MS),
+      ...(typeof window === "undefined" ? { next: { revalidate: 300 } } : {}),
     });
     if (!reponse.ok) {
+      if (essai < 1 && reponse.status >= 500) return appeler(chemin, init, essai + 1);
       let code: string | null = null;
       try {
         const corps = (await reponse.json()) as { code?: string };
@@ -204,6 +211,7 @@ async function appeler(chemin: string, init?: RequestInit): Promise<ReponseApi> 
     }
     return { ok: true, json: await reponse.json() };
   } catch {
+    if (essai < 1) return appeler(chemin, init, essai + 1);
     return { ok: false, raison: "reseau", statut: 0, code: null };
   }
 }
@@ -365,15 +373,15 @@ function voisinDepuis(jour: JourAffiche, idSiVerrouille: string | null): VoisinJ
 }
 
 async function lireJourInterne(id: string, maintenant = new Date()): Promise<EpisodeLu> {
-  if (!identifiantSur(id)) return { etat: "vide", raison: "inconnu" };
+  if (!identifiantSur(id)) return { etat: "vide" };
 
   const [accueil, jours] = await Promise.all([
     appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`),
     appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`),
   ]);
 
-  if (!jours.ok) return { etat: "vide", raison: jours.raison };
-  if (!Array.isArray(jours.json)) return { etat: "vide", raison: "indisponible" };
+  if (!jours.ok) return jours.raison === "reseau" || jours.raison === "configuration" ? { etat: "erreur" } : { etat: "vide" };
+  if (!Array.isArray(jours.json)) return { etat: "erreur" };
 
   const ligneAccueil = accueil.ok && Array.isArray(accueil.json) ? (accueil.json[0] as Ligne | undefined) : undefined;
   const sources = lignesDeLaQuestion(jours.json as Ligne[], texte(ligneAccueil?.question_id)).flatMap((ligne) => {
@@ -383,7 +391,7 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
   const intitule = texte(ligneAccueil?.intitule);
   const affiches = projeterJours(sources, cleSemaine(ligneAccueil ?? null, intitule), maintenant);
   const index = sources.findIndex((jour) => jour.id === id);
-  if (index < 0) return { etat: "vide", raison: "inconnu" };
+  if (index < 0) return accueil.ok ? { etat: "vide" } : { etat: "erreur" };
 
   const affiche = affiches[index];
   if (affiche.etat === "verrouille") {
@@ -398,19 +406,18 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
     lirePositionEpisode(id),
   ]);
 
-  if (!episode.ok) return { etat: "vide", raison: episode.raison };
-  const ligneEpisode = Array.isArray(episode.json) ? (episode.json[0] as Ligne | undefined) : undefined;
-  if (!ligneEpisode) return { etat: "vide", raison: "indisponible" };
+  if (!episode.ok) return episode.raison === "indisponible" ? { etat: "vide" } : { etat: "erreur" };
+  if (!Array.isArray(episode.json)) return { etat: "erreur" };
+  const ligneEpisode = episode.json[0] as Ligne | undefined;
+  if (!ligneEpisode) return { etat: "vide" };
+  if (!references.ok || !Array.isArray(references.json)) return { etat: "erreur" };
 
   const titre = texte(ligneEpisode.titre) ?? affiche.titre;
   const corps = texte(ligneEpisode.corps) ?? "";
-  const refs =
-    references.ok && Array.isArray(references.json)
-      ? (references.json as Ligne[]).flatMap((ligne) => {
-          const ref = mapperReference(ligne);
-          return ref ? [ref] : [];
-        })
-      : [];
+  const refs = (references.json as Ligne[]).flatMap((ligne) => {
+    const ref = mapperReference(ligne);
+    return ref ? [ref] : [];
+  });
   const positionLigne =
     position.ok && Array.isArray(position.json) ? (position.json[0] as Ligne | undefined) : undefined;
   const placee = mapperPosition(positionLigne);
@@ -487,13 +494,18 @@ async function lireCoucheDistante(
     corps = corpsCouche(annee, saisonId, false);
     reponse = await posterCouche(corps);
   }
-  if (!reponse.ok && doitRelancerCouche(reponse.statut, false)) {
-    reponse = await posterCouche(corps);
-  }
-  if (!reponse.ok || !estCollection(reponse.json)) {
-    throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
-  }
-  return preparerCouche(reponse.json) as FeatureCollection<GeometryLike, ProprietesEntite>;
+  const collection = reponse.ok ? extraireCollection(reponse.json) : null;
+  if (!collection) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+  return preparerCouche(collection) as FeatureCollection<GeometryLike, ProprietesEntite>;
+}
+
+export async function lireIdsJours(): Promise<string[]> {
+  const reponse = await appeler(`/rest/v1/${VUES.semaineJours}?select=id&order=rang`);
+  if (!reponse.ok || !Array.isArray(reponse.json)) return [];
+  return (reponse.json as Ligne[]).flatMap((ligne) => {
+    const id = texte(ligne.id);
+    return id ? [id] : [];
+  });
 }
 
 const cacheDetails = new Map<string, DetailZone | null>();
@@ -563,12 +575,13 @@ export function chargerCouche(
   return vol;
 }
 
+export const MESSAGE_CHARGEMENT =
+  "Impossible de charger le contenu pour le moment, réessayez dans un instant.";
+export const MESSAGE_NON_PUBLIE = "Ce contenu n'est pas encore publié.";
+
 export function messageRaison(raison: RaisonVide): string {
-  if (raison === "configuration") {
-    return "Les variables NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY sont absentes. Le fond de carte reste affiché, sans les frontières.";
+  if (raison === "configuration" || raison === "reseau") {
+    return "Impossible de charger les frontières pour le moment. Le fond de carte reste affiché.";
   }
-  if (raison === "indisponible") {
-    return "Contenu bientôt disponible.";
-  }
-  return "Supabase est injoignable. Les frontières ne sont pas disponibles pour le moment. Le fond de carte reste affiché.";
+  return "Aucune frontière n'est publiée pour le moment. Le fond de carte reste affiché.";
 }

@@ -1,9 +1,7 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
-import { REPERES_FACULTATIFS } from "@/config/reperes";
 import { formaterAnnee } from "@/lib/annees";
-import { anneeLaPlusProche, plagesPeriodes, positionAnnee, segmentsVisuels } from "@/lib/echelle";
 
 type Props = {
   annees: readonly number[];
@@ -12,19 +10,38 @@ type Props = {
   desactive?: boolean;
 };
 
+const REPERES: { libelle: string; annee: number }[] = [
+  { libelle: "Antiquité", annee: -3000 },
+  { libelle: "476", annee: 476 },
+  { libelle: "Moyen Âge", annee: 800 },
+  { libelle: "1492", annee: 1492 },
+  { libelle: "Époque moderne", annee: 1600 },
+  { libelle: "1789", annee: 1789 },
+  { libelle: "Époque contemporaine", annee: 1900 },
+];
+
+function indexLePlusProche(annees: readonly number[], cible: number): number {
+  let meilleur = 0;
+  let distance = Infinity;
+  annees.forEach((annee, index) => {
+    const ecart = Math.abs(annee - cible);
+    if (ecart < distance) {
+      distance = ecart;
+      meilleur = index;
+    }
+  });
+  return meilleur;
+}
+
 export function SelecteurAnnees({ annees, annee, onChoisir, desactive = false }: Props) {
   const triees = [...annees].sort((a, b) => a - b);
-  const bornes = triees.length > 0 ? triees : [annee ?? 0];
-  const min = bornes[0];
-  const max = bornes[bornes.length - 1];
-  const segments = segmentsVisuels(min, max);
-  const periodes = plagesPeriodes(min, max);
-  const position = annee == null ? 0 : Math.round(positionAnnee(annee, segments) * 1000);
   const index = annee == null ? -1 : triees.indexOf(annee);
+  const indexAffiche = index >= 0 ? index : 0;
+  const pret = !desactive && triees.length > 0;
 
-  function choisirPosition(valeur: number) {
-    if (triees.length === 0) return;
-    onChoisir(anneeLaPlusProche(valeur / 1000, triees, segments));
+  function choisirIndex(valeur: number) {
+    const suivante = triees[valeur];
+    if (suivante != null) onChoisir(suivante);
   }
 
   function decaler(sens: -1 | 1) {
@@ -40,57 +57,55 @@ export function SelecteurAnnees({ annees, annee, onChoisir, desactive = false }:
   }
 
   return (
-    <div className="px-3 pt-2" data-selecteur onKeyDown={surClavier}>
+    <div className="relative z-10 bg-papier px-3 pt-2" data-selecteur onKeyDown={surClavier}>
       <div className="mb-2 flex items-center justify-between gap-3">
         <button
           type="button"
-          className="rounded-full border border-ligne px-3 py-1 text-sm disabled:opacity-40"
+          className="min-h-11 rounded-full border border-ligne px-3 py-2 text-sm disabled:opacity-40"
           onClick={() => decaler(-1)}
-          disabled={desactive || index <= 0}
+          disabled={!pret || index <= 0}
         >
           Précédente
         </button>
         <p className="font-serif text-lg text-encre" aria-live="polite">
-          {annee == null ? "—" : formaterAnnee(annee)}
+          {annee == null ? "—" : formaterAnnee(index >= 0 ? triees[index] : annee)}
         </p>
         <button
           type="button"
-          className="rounded-full border border-ligne px-3 py-1 text-sm disabled:opacity-40"
+          className="min-h-11 rounded-full border border-ligne px-3 py-2 text-sm disabled:opacity-40"
           onClick={() => decaler(1)}
-          disabled={desactive || index < 0 || index >= triees.length - 1}
+          disabled={!pret || index < 0 || index >= triees.length - 1}
         >
           Suivante
         </button>
       </div>
       <label className="block">
-        <span className="sr-only">Année de la carte</span>
+        <span className="sr-only">Date de la carte</span>
         <input
           type="range"
           min={0}
-          max={1000}
+          max={Math.max(triees.length - 1, 0)}
           step={1}
-          value={position}
-          disabled={desactive || triees.length === 0}
+          value={pret ? indexAffiche : 0}
+          disabled={!pret}
           aria-valuetext={annee == null ? "aucune date" : formaterAnnee(annee)}
-          onChange={(evenement) => choisirPosition(Number(evenement.target.value))}
+          onChange={(evenement) => choisirIndex(Number(evenement.target.value))}
+          onInput={(evenement) => choisirIndex(Number(evenement.currentTarget.value))}
           className="curseur-annees w-full"
         />
       </label>
-      <div className="relative mt-1 h-8">
-        {periodes.map((periode) => (
-          <span
-            key={periode.id}
-            className="absolute top-0 overflow-hidden text-center text-[0.65rem] leading-tight text-mute"
-            style={{ left: `${periode.gauche * 100}%`, width: `${periode.largeur * 100}%` }}
-            title={`${periode.libelle}, jusqu'en ${periode.id === "contemporaine" ? formaterAnnee(periode.fin) : periode.fin}`}
+      <div className="mt-1 flex gap-1 overflow-x-auto pb-1">
+        {REPERES.map((repere) => (
+          <button
+            key={repere.libelle}
+            type="button"
+            className="shrink-0 rounded-full border border-ligne px-2 py-1 text-[0.7rem] text-mute hover:border-brique hover:text-encre disabled:opacity-40"
+            disabled={!pret}
+            onClick={() => choisirIndex(indexLePlusProche(triees, repere.annee))}
           >
-            {periode.libelle}
-          </span>
+            {repere.libelle}
+          </button>
         ))}
-        <span className="sr-only">
-          Repères facultatifs, non sélectionnables :{" "}
-          {REPERES_FACULTATIFS.map((repere) => formaterAnnee(repere)).join(", ")}
-        </span>
       </div>
     </div>
   );
