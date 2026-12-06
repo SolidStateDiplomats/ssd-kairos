@@ -18,7 +18,7 @@ export function AttributionCarte({
         doi:10.1038/s41597-025-04516-9
       </a>
       . Les frontières anciennes sont approximatives. Relief : © Esri, USGS, NOAA (World Shaded
-      Relief). Fleuves, lacs et côtes : Natural Earth (domaine public).
+      Relief). Océans, fleuves, lacs et côtes : Natural Earth (domaine public).
       {sourceUrl ? (
         <>
           {" "}

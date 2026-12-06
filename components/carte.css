@@ -1,0 +1,9 @@
+/* Uniquement la carte : le thème du site n'est pas modifié ici. */
+
+.carte-monde.leaflet-container {
+  background: #1f7eb8;
+}
+
+.carte-monde .leaflet-tile-pane {
+  filter: contrast(1.16) brightness(1.04) saturate(1.28);
+}

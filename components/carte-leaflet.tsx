@@ -7,6 +7,7 @@ import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
 import { libelleLicence } from "@/lib/licences";
 import { AttributionCarte } from "@/components/attribution-carte";
+import "./carte.css";
 import { SelecteurAnnees } from "@/components/selecteur-annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
 import {
@@ -63,10 +64,11 @@ function htmlInfobulle(props: ProprietesEntite): string {
 
 function styleHydro(feature?: Feature): PathOptions {
   const role = (feature?.properties as { role?: string } | null)?.role;
-  if (role === "nil") return { color: "#1a4f72", weight: 2.8, opacity: 0.95, lineCap: "round", lineJoin: "round" };
-  if (role === "fleuve") return { color: "#6d93ab", weight: 0.7, opacity: 0.75 };
-  if (role === "lac") return { color: "#7eabc2", weight: 0.4, fillColor: "#c5dcea", fillOpacity: 0.55 };
-  return { color: "#6d675e", weight: 0.9, opacity: 0.75 };
+  if (role === "ocean") return { stroke: false, fillColor: "#1f7eb8", fillOpacity: 0.92 };
+  if (role === "nil") return { color: "#0c4f86", weight: 3.2, opacity: 1, lineCap: "round", lineJoin: "round" };
+  if (role === "fleuve") return { color: "#2f78ad", weight: 1.05, opacity: 0.9, lineCap: "round", lineJoin: "round" };
+  if (role === "lac") return { color: "#1a679c", weight: 0.6, fillColor: "#2a86c4", fillOpacity: 0.9 };
+  return { color: "#1a5c8a", weight: 0.9, opacity: 0.8 };
 }
 
 async function bibliotheque(): Promise<typeof import("leaflet")> {
@@ -79,7 +81,7 @@ let hydroPromise: Promise<Couche[]> | null = null;
 function chargerHydrographie(): Promise<Couche[]> {
   if (!hydroPromise) {
     hydroPromise = Promise.all(
-      ["fleuves", "lacs", "cotes"].map(async (nom) => {
+      ["oceans", "fleuves", "lacs", "cotes"].map(async (nom) => {
         const reponse = await fetch(`/hydrographie/${nom}.geojson`);
         if (!reponse.ok) throw new Error(nom);
         return (await reponse.json()) as Couche;
@@ -196,6 +198,12 @@ export default function CarteInterieure({
         zoomControl: true,
       });
       carteRef.current = carte;
+      carte.createPane("eau");
+      const eau = carte.getPane("eau");
+      if (eau) {
+        eau.style.zIndex = "250";
+        eau.style.pointerEvents = "none";
+      }
       carte.createPane("hydro");
       const hydro = carte.getPane("hydro");
       if (hydro) {
@@ -219,6 +227,17 @@ export default function CarteInterieure({
         .then((couches) => {
           if (detruite || !carte) return;
           for (const donnees of couches) {
+            const ocean = donnees.features.some((feature) => feature.properties?.role === "ocean");
+            if (ocean) {
+              L.geoJSON(donnees, { pane: "eau", interactive: false, style: styleHydro }).addTo(carte);
+              continue;
+            }
+            L.geoJSON(donnees, {
+              pane: "hydro",
+              interactive: false,
+              filter: (feature) => feature.properties?.role === "nil",
+              style: { color: "#f4efe4", weight: 6.2, opacity: 0.95, lineCap: "round", lineJoin: "round" },
+            }).addTo(carte);
             L.geoJSON(donnees, { pane: "hydro", interactive: false, style: styleHydro }).addTo(carte);
           }
         })
@@ -351,10 +370,10 @@ export default function CarteInterieure({
             const avant = aMettreEnAvant(props, entitesEnAvant);
             const egypte = Boolean(props.non_distinguee_dans_source) || estEntiteEgyptienne(props);
             return {
-              color: egypte ? "#7c2d12" : avant ? "#1e3a8a" : (couleur?.contour ?? "#44403c"),
-              weight: avant || egypte ? 2.4 : 0.8,
-              fillColor: couleur?.remplissage ?? "#d6d3d1",
-              fillOpacity: avant || egypte ? 0.5 : 0.38,
+              color: egypte ? "#8a3418" : avant ? "#1a4f86" : (couleur?.contour ?? "#5c4a3a"),
+              weight: avant || egypte ? 2.2 : 1.25,
+              fillColor: couleur?.remplissage ?? "#e7c9a4",
+              fillOpacity: 0.55,
             };
           },
           onEachFeature: (feature, layer) => {
@@ -494,7 +513,7 @@ export default function CarteInterieure({
         </p>
       ) : null}
       <div className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden">
-        <div ref={conteneur} className="absolute inset-0" role="application" aria-label="Carte des empires" />
+        <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
             <div className="h-0.5 overflow-hidden bg-[#f3d7c4]">

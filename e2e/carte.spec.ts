@@ -136,6 +136,7 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await ouvrirDernierJour(page);
     await expect(page.locator("#sources")).toBeVisible();
     await carteDessinee(page);
+    await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
     await sansDebordement(page);
     await page.screenshot({ path: `${DOSSIER}/jour-7${vue.suffixe}.png`, fullPage: true });
     await page.goto("/carte?annee=1900");
@@ -146,6 +147,7 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await expect(bandeau).not.toContainText("intégrée à nom dans la source");
     await expect(bandeau).not.toContainText("non distinguée");
     await carteDessinee(page);
+    await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
     await sansDebordement(page);
     await page.screenshot({ path: `${DOSSIER}/carte-1900${vue.suffixe}.png`, fullPage: false });
   }
