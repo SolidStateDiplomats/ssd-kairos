@@ -990,7 +990,7 @@ function voisinDepuis(source: ElementSource | undefined, ouverte: boolean, maint
 }
 
 /** FICTIF. Un identifiant inconnu, seulement quand les exemples de test sont demandés. */
-export function elementFictifSansCarte(id: string): ElementLu {
+export function elementFictifSansCarte(id: string): Extract<ElementLu, { etat: "ouvert" }> {
   return {
     etat: "ouvert",
     id,
