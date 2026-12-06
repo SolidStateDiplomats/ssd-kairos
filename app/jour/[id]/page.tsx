@@ -1,8 +1,6 @@
-import { cacheLife, cacheTag, unstable_noStore as noStore } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
-import { AttenteContenu } from "@/components/attente-contenu";
 import { Comprendre } from "@/components/comprendre";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
@@ -10,10 +8,13 @@ import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
-import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
+import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
+
+/** Le récit d'un jour change rarement. Une heure, puis le cache se reconstruit. */
+const REVALIDATE_JOUR_S = 3600;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -30,7 +31,7 @@ export async function generateStaticParams() {
 
 async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: REVALIDATE_JOUR_S * 24 });
   cacheTag(`lecture-${VERSION_LECTURE}`);
   const element = await lireElement(id);
   if (element.etat === "erreur") throw new Error("chargement");
@@ -49,21 +50,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default function PageJour({ params }: Props) {
-  return (
-    <Suspense fallback={<AttenteContenu />}>
-      <Jour params={params} />
-    </Suspense>
-  );
+export default async function PageJour({ params }: Props) {
+  const { id } = await params;
+  return <Jour id={id} />;
 }
 
-async function Jour({ params }: Props) {
-  const { id } = await params;
+async function Jour({ id }: { id: string }) {
   let element: Exclude<ElementLu, { etat: "erreur" }>;
   try {
     element = await elementEnCache(id);
   } catch {
-    noStore();
     return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
   }
   if (element.etat === "vide") {
@@ -86,8 +82,16 @@ async function Jour({ params }: Props) {
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
+  const anneeCarte = element.cadrage?.annee;
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
+      {anneeCarte != null ? (
+        <link
+          rel="preload"
+          as="fetch"
+          href={`/api/couche/${encodeURIComponent(String(anneeCarte))}?v=${VERSION_NOMS}`}
+        />
+      ) : null}
       <p>
         <Link href={`/question/${element.questionId}`} className="text-sm text-mer underline-offset-2 hover:underline">
           {element.questionTitre}
