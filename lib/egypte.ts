@@ -111,13 +111,53 @@ function listerNoms(noms: string[]): string {
   return `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
 }
 
+/** Le Caire, dans la vallée : un État ou un empire qui le contient couvre l'Égypte. */
+const POINT_EGYPTE = { lng: 31.23, lat: 30.04 };
+
+function anneauContient(anneau: readonly (readonly number[])[], lng: number, lat: number): boolean {
+  let dedans = false;
+  for (let i = 0, j = anneau.length - 1; i < anneau.length; j = i++) {
+    const xi = anneau[i][0];
+    const yi = anneau[i][1];
+    const xj = anneau[j][0];
+    const yj = anneau[j][1];
+    const coupe = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+    if (coupe) dedans = !dedans;
+  }
+  return dedans;
+}
+
+function polygoneContient(anneaux: readonly (readonly (readonly number[])[])[], lng: number, lat: number): boolean {
+  if (!anneaux[0] || !anneauContient(anneaux[0], lng, lat)) return false;
+  for (let trou = 1; trou < anneaux.length; trou++) {
+    if (anneauContient(anneaux[trou], lng, lat)) return false;
+  }
+  return true;
+}
+
+function geometrieContientEgypte(geometrie: Feature["geometry"]): boolean {
+  if (!geometrie) return false;
+  if (geometrie.type === "Polygon") return polygoneContient(geometrie.coordinates, POINT_EGYPTE.lng, POINT_EGYPTE.lat);
+  if (geometrie.type === "MultiPolygon") {
+    return geometrie.coordinates.some((polygone) => polygoneContient(polygone, POINT_EGYPTE.lng, POINT_EGYPTE.lat));
+  }
+  return false;
+}
+
+function couvreEgypte(feature: Feature): boolean {
+  const props = proprietes(feature);
+  if (props.non_distinguee_dans_source) return true;
+  const type = props.type_entite;
+  return (type === "etat" || type === "empire") && geometrieContientEgypte(feature.geometry);
+}
+
 /** Bandeau calculé uniquement sur la couche de l'année affichée. */
 export function noteEgypte(features: readonly Feature[]): string | null {
   const traduits = new Set<string>();
   const sources = new Set<string>();
   for (const feature of features) {
     const props = proprietes(feature);
-    if (!props.non_distinguee_dans_source) continue;
+    if (!couvreEgypte(feature)) continue;
     const { francais, source } = nomsEntite(props);
     if (nomsDistincts(francais, source)) traduits.add(`${francais} (dans la source : ${source})`);
     else if (francais) traduits.add(francais);

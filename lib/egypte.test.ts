@@ -67,6 +67,50 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
   assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman (dans la source : Ottoman Empire).");
 });
 
+test("un État qui contient le Caire couvre l'Égypte, même distingué", () => {
+  const egypte: Feature = {
+    type: "Feature",
+    properties: {
+      type_entite: "etat",
+      nom_normalise: "Royaume lagide",
+      nom_source: "Ptolemaic Kingdom",
+      non_distinguee_dans_source: false,
+    },
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [30, 29],
+          [33, 29],
+          [33, 31.5],
+          [30, 31.5],
+          [30, 29],
+        ],
+      ],
+    },
+  };
+  const iran: Feature = {
+    type: "Feature",
+    properties: { type_entite: "etat", nom_normalise: "Élam", nom_source: "Elam", non_distinguee_dans_source: false },
+    geometry: {
+      type: "Polygon",
+      coordinates: [
+        [
+          [47, 31],
+          [50, 31],
+          [50, 33],
+          [47, 33],
+          [47, 31],
+        ],
+      ],
+    },
+  };
+  assert.equal(
+    noteEgypte([iran, egypte]),
+    "Ici, l'Égypte fait partie de : Royaume lagide (dans la source : Ptolemaic Kingdom).",
+  );
+});
+
 test("l'ordre des clés du JSON n'est pas requis", () => {
   const brut = JSON.parse(
     '{"features":[{"geometry":{"coordinates":[[[0,0],[1,0],[1,1],[0,0]]],"type":"Polygon"},"properties":{"nom_source":"Ottoman Empire","nom_normalise":"Empire ottoman"},"type":"Feature"}],"type":"FeatureCollection"}',
