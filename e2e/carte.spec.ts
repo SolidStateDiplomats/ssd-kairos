@@ -8,7 +8,9 @@ async function carteDessinee(page: import("@playwright/test").Page) {
     if (!conteneur) return false;
     const chemin = conteneur.querySelector(".leaflet-overlay-pane path, .leaflet-overlay-pane svg path");
     if (chemin) return true;
-    const toiles = conteneur.querySelectorAll(".leaflet-overlay-pane canvas, .leaflet-hydro-pane canvas");
+    const toiles = conteneur.querySelectorAll<HTMLCanvasElement>(
+      ".leaflet-overlay-pane canvas, .leaflet-hydro-pane canvas",
+    );
     for (const toile of toiles) {
       const contexte = toile.getContext("2d");
       if (!contexte || toile.width === 0 || toile.height === 0) continue;
