@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { CarteJour } from "@/components/carte-jour";
-import { MentionDate } from "@/components/mention-date";
 import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { verbeLiaison } from "@/lib/relations";
@@ -113,26 +112,24 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
       <Phrase texte={phrase} />
       {jalons.length > 0 ? (
         <ol className="mt-5 ml-3 max-w-full border-l border-ligne">
-          {jalons.map((jalon) => (
+          {jalons.map((jalon) => {
+            const sourcil = [
+              jalon.type === "repere_long" ? "Repère" : jalon.jour != null ? `Jour ${jalon.jour}` : null,
+              jalon.fictif ? "Exemple" : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
             <li key={jalon.cle} className="relative min-w-0 py-3 pl-6" aria-current={jalon.courant ? "step" : undefined}>
               <span
                 aria-hidden="true"
                 className={`absolute top-4 -left-[7px] h-3.5 w-3.5 rounded-full border-2 border-papier ${jalon.courant ? "bg-terre" : "bg-olivier"}`}
               />
-              <p className="text-sm text-terre">
-                {[
-                  jalon.type === "repere_long" ? "Repère" : jalon.jour != null ? `Jour ${jalon.jour}` : null,
-                  jalon.fictif ? "Exemple" : null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                {jalon.libelleDate ? (
-                  <>
-                    {jalon.type === "repere_long" || jalon.jour != null || jalon.fictif ? " · " : null}
-                    <MentionDate libelle={jalon.libelleDate} repereUsuel={jalon.repereUsuel} />
-                  </>
-                ) : null}
-              </p>
+              {sourcil ? <p className="text-sm text-terre">{sourcil}</p> : null}
+              {jalon.libelleDate ? (
+                <p className="mt-1 font-serif text-2xl leading-tight font-bold text-encre">{jalon.libelleDate}</p>
+              ) : null}
+              {jalon.libelleDate && jalon.repereUsuel ? <p className="text-xs text-mute">repère usuel</p> : null}
               {jalon.verrouille ? (
                 <p className="mt-1 text-mute">À venir</p>
               ) : jalon.href && jalon.libelle ? (
@@ -144,7 +141,8 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
               )}
               {jalon.courant ? <p className="mt-1 text-sm text-mute">Vous êtes ici</p> : null}
             </li>
-          ))}
+            );
+          })}
         </ol>
       ) : null}
       <Noeuds noeuds={noeuds} />
