@@ -167,13 +167,20 @@ function fondEncoreEnVol(carte: CarteLeaflet): boolean {
 /** Du delta à Assouan, vallée vers 31,5°E. Aucun empire n'entre dans ce cadre. */
 const CADRAGE_NIL: [[number, number], [number, number]] = [
   [23.5, 29],
-  [32.2, 34],
+  [32.6, 34],
 ];
+
+function preparerTaille(carte: CarteLeaflet) {
+  const conteneur = carte.getContainer();
+  conteneur.style.width = "100%";
+  conteneur.style.height = "100%";
+  carte.invalidateSize();
+}
 
 function cadrerNil(carte: CarteLeaflet): boolean {
   const conteneur = carte.getContainer();
   if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return false;
-  carte.invalidateSize();
+  preparerTaille(carte);
   carte.fitBounds(CADRAGE_NIL, { padding: [12, 12], animate: false });
   publierZoom(carte, carte.getCenter());
   return true;
@@ -236,19 +243,18 @@ export default function CarteInterieure({
   const carteRef = useRef<CarteLeaflet | null>(null);
   const hydroRef = useRef<Promise<void>>(Promise.resolve());
   const coucheDessineeRef = useRef(false);
-  const cadrageFaitRef = useRef(false);
+  const aBougeRef = useRef(false);
 
   function demanderCadrage() {
-    if (curseur || cadrageFaitRef.current || !coucheDessineeRef.current) return;
+    if (curseur || aBougeRef.current || !coucheDessineeRef.current) return;
     void hydroRef.current.then(() => {
       const vue = carteRef.current;
-      if (!vue || cadrageFaitRef.current) return;
+      if (!vue || aBougeRef.current) return;
       vue.whenReady(() => {
         requestAnimationFrame(() => {
           const actuelle = carteRef.current;
-          if (!actuelle || cadrageFaitRef.current) return;
-          if (!cadrerNil(actuelle)) return;
-          cadrageFaitRef.current = true;
+          if (!actuelle || aBougeRef.current) return;
+          cadrerNil(actuelle);
         });
       });
     });
@@ -356,6 +362,9 @@ export default function CarteInterieure({
         zoomControl: true,
       });
       (carte.getContainer() as HTMLElement & { carteKairos?: CarteLeaflet }).carteKairos = carte;
+      carte.on("movestart", (evenement) => {
+        if ((evenement as { originalEvent?: Event }).originalEvent) aBougeRef.current = true;
+      });
       carteRef.current = carte;
       carte.createPane("eau");
       const eau = carte.getPane("eau");
@@ -415,6 +424,7 @@ export default function CarteInterieure({
       });
       setPrete(true);
       let essaisFond = 0;
+      let cadrePose = false;
       const revelerFond = () => {
         const vue = carteRef.current;
         if (!vue) return;
@@ -428,19 +438,21 @@ export default function CarteInterieure({
           fond.redraw();
         }, 600);
       };
+      const boite = element.parentElement ?? element;
       observateur = new ResizeObserver(() => {
         const vue = carteRef.current;
         if (!vue) return;
-        vue.invalidateSize();
-        const { width, height } = element.getBoundingClientRect();
+        preparerTaille(vue);
+        const { width, height } = boite.getBoundingClientRect();
         if (width < 40 || height < 40) return;
-        if (cadreJour && !cadrageFaitRef.current) {
+        if (cadreJour && !cadrePose) {
+          cadrePose = true;
           poserCadre(L, vue, empriseDuJour(bbox), true);
-          demanderCadrage();
         }
+        if (cadreJour && !aBougeRef.current) demanderCadrage();
         revelerFond();
       });
-      observateur.observe(element);
+      observateur.observe(boite);
       visibilite = new IntersectionObserver(
         (entrees) => {
           if (entrees.some((entree) => entree.isIntersecting)) revelerFond();
@@ -742,7 +754,7 @@ export default function CarteInterieure({
   const note = detailCourant?.noteMethode?.trim() ?? "";
 
   return (
-    <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`} data-carte>
+    <div className={`flex min-h-0 max-w-full flex-col ${curseur ? "overflow-hidden bg-papier" : ""} ${className}`} data-carte>
       {banniere ? (
         <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
           {banniere}
@@ -754,7 +766,7 @@ export default function CarteInterieure({
         </p>
       ) : null}
       <div
-        className={`relative min-w-0 overflow-hidden ${curseur ? "min-h-[20rem] flex-1" : "h-[300px] w-full max-w-[270px] shrink-0 md:h-[380px] md:max-w-[320px]"}`}
+        className={`relative box-border min-w-0 overflow-hidden ${curseur ? "min-h-[20rem] w-full max-w-full flex-1" : "h-[300px] w-full max-w-[14rem] shrink-0 rounded-2xl border border-ligne md:h-[380px] md:max-w-[20rem]"}`}
       >
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
