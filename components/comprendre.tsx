@@ -128,8 +128,8 @@ function Ou({
       <Phrase texte={phrase} />
       {cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
       {cadrage ? (
-        <div className="mt-4 h-[70vh] min-h-[28rem] max-w-full overflow-hidden rounded-2xl border border-ligne">
-          <Carte annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} />
+        <div data-carte-jour className="mt-4 h-[70vh] min-h-[28rem] max-w-full overflow-hidden rounded-2xl border border-ligne">
+          <Carte className="h-full" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
         </div>
       ) : null}
       <Noeuds noeuds={noeuds} />

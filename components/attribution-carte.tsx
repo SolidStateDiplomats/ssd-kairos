@@ -6,7 +6,7 @@ export function AttributionCarte({
   sourceUrl?: string | null;
 }) {
   return (
-    <p className="m-0 px-3 py-2 text-[0.72rem] leading-snug text-mute">
+    <p className="m-0 px-3 py-2 text-[0.72rem] leading-snug text-mute" data-attribution>
       Frontières : Cliopatria v0.2.2, Seshat Global History Databank (CC BY 4.0) — Bennett et al.
       (2025), Scientific Data,{" "}
       <a
@@ -18,7 +18,7 @@ export function AttributionCarte({
         doi:10.1038/s41597-025-04516-9
       </a>
       . Les frontières anciennes sont approximatives. Relief : © Esri, USGS, NOAA (World Shaded
-      Relief). Fleuves, lacs et côtes : Natural Earth (domaine public).
+      Relief). Océans, fleuves, lacs et côtes : Natural Earth (domaine public).
       {sourceUrl ? (
         <>
           {" "}

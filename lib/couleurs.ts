@@ -19,18 +19,22 @@ const TAILLE = 21;
 const PAR_ANNEAU = 7;
 const MARGE_VOISINAGE = 0.45;
 
+/** Terres cuites, ocres, olives, bleus et lavandes. Saturés, mais pas criards. */
+const TEINTES = [
+  12, 24, 36, 48, 82, 98, 198, 212, 228, 262, 278, 16, 40, 92, 188, 206, 220, 248, 8, 70, 236,
+] as const;
+
 const ANNEAUX = [
-  { l: 34, s: 74, decalage: 0 },
-  { l: 54, s: 62, decalage: 360 / TAILLE },
-  { l: 70, s: 78, decalage: (2 * 360) / TAILLE },
+  { l: 50, s: 66 },
+  { l: 58, s: 60 },
+  { l: 42, s: 72 },
 ] as const;
 
 export function teintePalette(index: number): { h: number; s: number; l: number } {
   const i = ((index % TAILLE) + TAILLE) % TAILLE;
   const anneau = Math.floor(i / PAR_ANNEAU);
-  const cran = i % PAR_ANNEAU;
-  const { l, s, decalage } = ANNEAUX[anneau];
-  return { h: (decalage + cran * (360 / PAR_ANNEAU)) % 360, s, l };
+  const { l, s } = ANNEAUX[anneau];
+  return { h: TEINTES[i], s, l };
 }
 
 export function distancePerceptuelle(a: number, b: number): number {
@@ -55,7 +59,7 @@ export function couleurDepuisIndex(index: number): Couleur {
   const teinte = Math.round(h);
   return {
     remplissage: `hsl(${teinte} ${s}% ${l}%)`,
-    contour: `hsl(${teinte} ${Math.min(s + 6, 88)}% ${Math.max(l - 18, 22)}%)`,
+    contour: `hsl(${teinte} ${Math.min(s + 10, 82)}% ${Math.max(l - 24, 24)}%)`,
   };
 }
 

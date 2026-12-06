@@ -6,7 +6,7 @@ import { BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
 import { lireIdsQuestions, lireQuestion, type QuestionLue } from "@/lib/kairos-data";
 
 type Props = { params: Promise<{ id: string }> };
@@ -22,7 +22,7 @@ export async function generateStaticParams() {
 
 async function questionEnCache(id: string): Promise<Exclude<QuestionLue, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const question = await lireQuestion(id);
   if (question.etat === "erreur") throw new Error("chargement");
   return question;

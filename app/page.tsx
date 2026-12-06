@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BandeauQuestion } from "@/components/bandeau-question";
 import { EtatVide } from "@/components/etat-vide";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
 import { lireAccueilQuestions, type AccueilLu, type QuestionCarte } from "@/lib/kairos-data";
 
 export default function PageAccueil() {
@@ -25,7 +25,7 @@ async function Accueil() {
 
 async function AccueilCache() {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const resultat = await lireAccueilQuestions();
   if (resultat.etat === "erreur") throw new Error("chargement");
   return <AccueilAffiche resultat={resultat} />;

@@ -1,3 +1,4 @@
+import type { DateCarte } from "./donnees.ts";
 import type { LieuMisEnAvant } from "./mises-en-avant.ts";
 
 /** [ouest, sud, est, nord], même ordre que `?bbox=`. */
@@ -15,5 +16,9 @@ export type PropsCarte = {
   miseEnAvantUrl?: string | null;
   /** Écrit l'année et le cadrage dans l'URL sans recharger la page. */
   synchroniserUrl?: boolean;
+  /** Dates déjà lues : le curseur n'attend pas la couche. */
+  datesInitiales?: readonly DateCarte[];
+  /** Le curseur des dates. Fermé sur la carte d'un jour. */
+  curseur?: boolean;
   className?: string;
 };

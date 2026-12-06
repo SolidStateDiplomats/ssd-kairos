@@ -1,4 +1,4 @@
-/** Année affichée : « 196 av. J.-C. » si elle est négative, nombre nu sinon. */
+/** Année affichée : « 196 av. J.-C. » si elle est négative, nombre nu sinon (« 50 », « 121 »). */
 export function formaterAnnee(annee: number): string {
   if (!Number.isFinite(annee)) return "—";
   const arrondi = Math.trunc(annee);

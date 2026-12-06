@@ -5,9 +5,12 @@ import { Suspense } from "react";
 import { Comprendre } from "@/components/comprendre";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
+import { TexteSource } from "@/components/texte-source";
 import { formaterAnnee, formaterDateParution } from "@/lib/annees";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { filtrerCorps } from "@/lib/corps";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
+import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
 
 type Props = { params: Promise<{ id: string }> };
@@ -25,7 +28,7 @@ export async function generateStaticParams() {
 
 async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 600 });
+  cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const element = await lireElement(id);
   if (element.etat === "erreur") throw new Error("chargement");
   return element;
@@ -78,6 +81,7 @@ async function Jour({ params }: Props) {
     );
   }
 
+  const corps = filtrerCorps(element.corps, element.titre);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <p>
@@ -92,12 +96,12 @@ async function Jour({ params }: Props) {
         </p>
         <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
         {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}
-        {element.corps ? (
+        {corps ? (
           <div className="mt-6">
             <TexteLong
-              texte={element.corps}
+              texte={corps}
               liens={liensRenvois(
-                element.corps,
+                corps,
                 element.references.map((reference) => ({ ...reference, faitId: null })),
               )}
             />
@@ -149,7 +153,7 @@ function References({ references }: { references: readonly ReferenceAffiche[] })
           {references.map((reference) => {
             const ancre = reference.sourceId ? `source-${reference.sourceId}` : undefined;
             return (
-              <li key={reference.ordre} className="rounded-xl border border-ligne bg-carte p-4 text-sm leading-relaxed">
+              <li key={reference.ordre} className="rounded-xl border border-ligne bg-ciel p-4 text-sm leading-relaxed">
                 {reference.passage ? <blockquote className="font-serif text-base">« {reference.passage} »</blockquote> : null}
                 {reference.faitEnonce ? <p className="mt-2">{reference.faitEnonce}</p> : null}
                 {ancre ? (
@@ -169,28 +173,37 @@ function References({ references }: { references: readonly ReferenceAffiche[] })
           Sources
         </h2>
         <ul className="mt-4 space-y-4">
-          {[...sources.values()].map((source) => (
-            <li
-              key={source.sourceId ?? source.ordre}
-              id={source.sourceId ? `source-${source.sourceId}` : undefined}
-              className="rounded-xl border border-ligne bg-carte p-4 text-sm leading-relaxed"
-            >
-              <p>
-                {source.sourceUrl ? (
-                  <a className="text-mer underline-offset-2 hover:underline" href={source.sourceUrl} target="_blank" rel="noreferrer">
-                    {source.sourceTitre || source.sourceUrl}
-                  </a>
-                ) : (
-                  source.sourceTitre
-                )}
-                {source.sourceAuteur ? ` — ${source.sourceAuteur}` : ""}
-              </p>
-              {source.sourceAttribution ? <p className="mt-1 text-mute">{source.sourceAttribution}</p> : null}
-              {source.sourceLicence ? (
-                <p className="mt-1 text-mute">Licence : {source.sourceLicence.replaceAll("_", " ")}</p>
-              ) : null}
-            </li>
-          ))}
+          {[...sources.values()].map((source) => {
+            const lien = source.sourceUrl ? libelleLienCourt(source.sourceUrl) : null;
+            const titreLisible =
+              source.sourceTitre && !/^https?:\/\//i.test(source.sourceTitre) ? source.sourceTitre : lien?.libelle;
+            return (
+              <li
+                key={source.sourceId ?? source.ordre}
+                id={source.sourceId ? `source-${source.sourceId}` : undefined}
+                className="rounded-xl border border-ligne bg-ciel p-4 text-sm leading-relaxed"
+              >
+                <p>
+                  {lien ? (
+                    <a className="text-mer underline-offset-2 hover:underline" href={lien.href} target="_blank" rel="noreferrer">
+                      {titreLisible}
+                    </a>
+                  ) : (
+                    source.sourceTitre
+                  )}
+                  {source.sourceAuteur ? ` — ${source.sourceAuteur}` : ""}
+                </p>
+                {source.sourceAttribution ? (
+                  <p className="mt-1 text-mute">
+                    <TexteSource texte={source.sourceAttribution} />
+                  </p>
+                ) : null}
+                {source.sourceLicence && !licenceDejaEcrite(source.sourceAttribution, source.sourceLicence) ? (
+                  <p className="mt-1 text-mute">Licence : {libelleLicence(source.sourceLicence)}</p>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </section>
     </>
