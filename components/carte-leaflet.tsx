@@ -98,8 +98,38 @@ function chargerHydrographie(): Promise<Couche[]> {
 /** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
 const ZOOM_OUVERTURE_JOUR = 6;
 
-function publierZoom(carte: CarteLeaflet) {
-  carte.getContainer().dataset.zoom = String(carte.getZoom());
+/** Égypte, mer Rouge et Méditerranée orientale : [ouest, sud, est, nord]. */
+const CADRE_EGYPTE_MERS: [number, number, number, number] = [24, 15, 44, 36];
+
+function publierZoom(carte: CarteLeaflet, centre?: { lat: number; lng: number }) {
+  const conteneur = carte.getContainer();
+  conteneur.dataset.zoom = String(carte.getZoom());
+  if (centre) conteneur.dataset.centre = `${centre.lat.toFixed(2)},${centre.lng.toFixed(2)}`;
+}
+
+/** Le cadre d'un jour trop vaste (monde entier) laisse place au Nil et aux mers voisines. */
+function empriseDuJour(bbox: PropsCarte["bbox"]): [number, number, number, number] {
+  if (!bbox) return CADRE_EGYPTE_MERS;
+  const [ouest, sud, est, nord] = bbox;
+  const largeur = est - ouest;
+  const hauteur = nord - sud;
+  if (largeur <= 0 || hauteur <= 0 || largeur > 30 || hauteur > 25) return CADRE_EGYPTE_MERS;
+  return [ouest, sud, est, nord];
+}
+
+function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
+  const [ouest, sud, est, nord] = empriseDuJour(bbox);
+  const centre = { lat: (sud + nord) / 2, lng: (ouest + est) / 2 };
+  carte.fitBounds(
+    [
+      [sud, ouest],
+      [nord, est],
+    ],
+    { padding: [32, 32], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
+  );
+  const plafonne = Math.min(carte.getZoom(), ZOOM_OUVERTURE_JOUR);
+  carte.setView([centre.lat, centre.lng], Math.max(4, plafonne - 2), { animate: false });
+  publierZoom(carte, centre);
 }
 
 function appliquerVue(
@@ -111,21 +141,17 @@ function appliquerVue(
   contexteJour = false,
 ) {
   if (bbox) {
+    if (contexteJour) {
+      ouvrirSurJour(carte, bbox);
+      return;
+    }
     carte.fitBounds(
       [
         [bbox[1], bbox[0]],
         [bbox[3], bbox[2]],
       ],
-      {
-        padding: contexteJour ? [48, 48] : [24, 24],
-        ...(contexteJour ? { maxZoom: ZOOM_OUVERTURE_JOUR } : {}),
-        animate: false,
-      },
+      { padding: [24, 24], animate: false },
     );
-    if (contexteJour) {
-      const elargi = Math.max(3, carte.getZoom() - 2);
-      if (elargi < carte.getZoom()) carte.setZoom(elargi, { animate: false });
-    }
     publierZoom(carte);
     return;
   }
@@ -201,6 +227,7 @@ export default function CarteInterieure({
   const cleVue = `${annee ?? ""}|${bbox?.join(",") ?? ""}|${centre?.lat ?? ""}|${centre?.lng ?? ""}|${zoom ?? ""}`;
   const [cleAppliquee, setCleAppliquee] = useState(cleVue);
   const [anneeChoisie, setAnneeChoisie] = useState(annee ?? SAISON_EN_COURS.anneeParDefaut);
+  const [anneeReportee, setAnneeReportee] = useState<number | null>(null);
   if (cleVue !== cleAppliquee) {
     setCleAppliquee(cleVue);
     if (annee != null) setAnneeChoisie(annee);
@@ -210,12 +237,14 @@ export default function CarteInterieure({
     datesInitiales && datesInitiales.length > 0 ? [...datesInitiales] : null,
   );
   if (dates && dates.length > 0 && !dates.some((date) => date.annee === anneeChoisie)) {
+    const demandee = anneeChoisie;
     setAnneeChoisie(
       anneeChronologiqueLaPlusProche(
-        anneeChoisie,
+        demandee,
         dates.map((date) => date.annee),
       ) ?? dates[0].annee,
     );
+    setAnneeReportee(demandee);
   }
   const [raisonDates, setRaisonDates] = useState<string | null>(null);
   const [couche, setCouche] = useState<Couche | null>(null);
@@ -239,6 +268,7 @@ export default function CarteInterieure({
     if (!element || carteRef.current) return;
     let detruite = false;
     let carte: CarteLeaflet | null = null;
+    let observateur: ResizeObserver | null = null;
 
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
@@ -277,8 +307,9 @@ export default function CarteInterieure({
         { maxZoom: 13 },
       ).addTo(carte);
 
-      appliquerVue(carte, bbox, centre, zoom, true, !curseur && Boolean(bbox));
-      poserCadre(L, carte, bbox, !curseur);
+      const cadreJour = !curseur && Boolean(bbox);
+      appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
+      poserCadre(L, carte, cadreJour ? empriseDuJour(bbox) : bbox, !curseur);
       vueInitiale.current = true;
       carte.on("click", () => setSelection(null));
 
@@ -308,13 +339,23 @@ export default function CarteInterieure({
         requestAnimationFrame(() => carte?.invalidateSize());
       });
       setPrete(true);
+      let jourCadre = false;
+      observateur = new ResizeObserver(() => {
+        const vue = carteRef.current;
+        if (!vue) return;
+        vue.invalidateSize();
+        const { width, height } = element.getBoundingClientRect();
+        if (jourCadre || width < 40 || height < 40 || curseur || !bbox) return;
+        jourCadre = true;
+        ouvrirSurJour(vue, bbox);
+        poserCadre(L, vue, empriseDuJour(bbox), true);
+      });
+      observateur.observe(element);
     });
 
-    const observateur = new ResizeObserver(() => carteRef.current?.invalidateSize());
-    observateur.observe(element);
     return () => {
       detruite = true;
-      observateur.disconnect();
+      observateur?.disconnect();
       carte?.remove();
       carteRef.current = null;
       coucheRef.current = null;
@@ -332,7 +373,7 @@ export default function CarteInterieure({
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
-      poserCadre(L, carteRef.current, bbox, jour);
+      poserCadre(L, carteRef.current, jour ? empriseDuJour(bbox) : bbox, jour);
     });
     return () => {
       annule = true;
@@ -349,21 +390,22 @@ export default function CarteInterieure({
         setDates([]);
         return;
       }
-      setDates(resultat.donnees);
-      setAnneeChoisie((courante) => {
-        if (resultat.donnees.some((date) => date.annee === courante)) return courante;
-        return (
+      const liste = resultat.donnees;
+      setDates(liste);
+      if (!liste.some((date) => date.annee === anneeChoisie)) {
+        setAnneeReportee(anneeChoisie);
+        setAnneeChoisie(
           anneeChronologiqueLaPlusProche(
-            courante,
-            resultat.donnees.map((date) => date.annee),
-          ) ?? resultat.donnees[0].annee
+            anneeChoisie,
+            liste.map((date) => date.annee),
+          ) ?? liste[0].annee,
         );
-      });
+      }
     });
     return () => {
       annule = true;
     };
-  }, [dates]);
+  }, [dates, anneeChoisie]);
 
   const dateCourante = dates?.find((date) => date.annee === anneeChoisie) ?? null;
   const cleCouche = String(anneeChoisie);
@@ -379,6 +421,13 @@ export default function CarteInterieure({
     void chargerCouche(anneeChoisie, controleur.signal)
       .then((donnees) => {
         if (controleur.signal.aborted || ticket !== generation.current) return;
+        if (donnees.features.length === 0) {
+          setCouche(null);
+          setCouchePrete(cle);
+          setCoucheEchouee(null);
+          setErreurCouche(null);
+          return;
+        }
         setCouche(donnees);
         setCouchePrete(cle);
         setCoucheEchouee(null);
@@ -553,6 +602,7 @@ export default function CarteInterieure({
       if (!suivante) return;
       evenement.preventDefault();
       setAnneeChoisie(suivante.annee);
+      setAnneeReportee(null);
       setSelection(null);
     }
     window.addEventListener("keydown", surClavier);
@@ -585,6 +635,11 @@ export default function CarteInterieure({
       {banniere ? (
         <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
           {banniere}
+        </p>
+      ) : null}
+      {anneeReportee != null ? (
+        <p className="px-3 py-1 text-xs text-mute" data-annee-proche>
+          Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
         </p>
       ) : null}
       <div className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden">
@@ -645,10 +700,11 @@ export default function CarteInterieure({
           annees={(dates ?? []).map((date) => date.annee)}
           annee={anneeChoisie}
           desactive={!dates || dates.length === 0}
-          onChoisir={(valeur) => {
-            setAnneeChoisie(valeur);
-            setSelection(null);
-          }}
+        onChoisir={(valeur) => {
+          setAnneeChoisie(valeur);
+          setAnneeReportee(null);
+          setSelection(null);
+        }}
         />
       ) : null}
       <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />

@@ -31,8 +31,15 @@ export const RPC = {
   carteZoneDetail: "carte_zone_detail",
 } as const;
 
-/** Nouvelle clé quand les noms français changent. Les anciens caches CDN ne sont plus lus. */
-export const VERSION_NOMS = "2";
+/** Nouvelle clé quand les noms français changent. Les anciens caches ne sont plus lus. */
+export const VERSION_NOMS = "3";
+
+/** Tag de cache d'une année. `revalidateTag` avec `{ expire: 0 }` le purge. */
+export function etiquetteCouche(annee: number): string {
+  return `couche-${annee}`;
+}
+
+export const ETIQUETTE_COUCHES = "couches";
 
 /** La signature allégée n'est pas encore là : on réessaie sans `p_leger`. */
 export function refusSignatureLegere(statut: number, code: string | null): boolean {
@@ -185,7 +192,10 @@ const volsCouches = new Map<string, VolCouche>();
 
 type SuiviServeur = { controleur: AbortController; attente: number };
 const suivisServeur = new Map<number, SuiviServeur>();
-const volsServeur = new Map<number, Promise<FeatureCollection<GeometryLike, ProprietesEntite>>>();
+const volsServeur = new Map<
+  number,
+  { promesse: Promise<FeatureCollection<GeometryLike, ProprietesEntite>>; signal?: AbortSignal }
+>();
 
 type GeometryLike = FeatureCollection["features"][number]["geometry"];
 
@@ -620,22 +630,22 @@ export function retenirCouche(annee: number): () => void {
     if (!courant) return;
     courant.attente -= 1;
     if (courant.attente <= 0) {
-      courant.controleur.abort();
       suivisServeur.delete(annee);
+      courant.controleur.abort();
     }
   };
 }
 
 /** Lecture Supabase dédupliquée. Le succès seul est conservé par le cache de la route. */
 export function lireCouchePourAnnee(annee: number): Promise<FeatureCollection<GeometryLike, ProprietesEntite>> {
-  const enCours = volsServeur.get(annee);
-  if (enCours) return enCours;
   const signal = suivisServeur.get(annee)?.controleur.signal;
-  const vol = avecEssais(() => lireCoucheDistante(annee, null, signal), signal).finally(() => {
-    if (volsServeur.get(annee) === vol) volsServeur.delete(annee);
+  const enCours = volsServeur.get(annee);
+  if (enCours && !enCours.signal?.aborted) return enCours.promesse;
+  const promesse = avecEssais(() => lireCoucheDistante(annee, null, signal), signal).finally(() => {
+    if (volsServeur.get(annee)?.promesse === promesse) volsServeur.delete(annee);
   });
-  volsServeur.set(annee, vol);
-  return vol;
+  volsServeur.set(annee, { promesse, signal });
+  return promesse;
 }
 
 async function lireCoucheViaRoute(
@@ -735,11 +745,15 @@ export function chargerCouche(
   if (signal?.aborted) return Promise.reject(new DOMException("annulé", "AbortError"));
 
   let vol = volsCouches.get(cle);
+  if (vol?.controleur.signal.aborted) {
+    volsCouches.delete(cle);
+    vol = undefined;
+  }
   if (!vol) {
     const controleur = new AbortController();
     const promesse = lireCoucheViaRoute(annee, controleur.signal)
       .then((couche) => {
-        cacheCouches.set(cle, couche);
+        if (couche.features.length > 0) cacheCouches.set(cle, couche);
         return couche;
       })
       .finally(() => {
@@ -756,7 +770,10 @@ export function chargerCouche(
     const courant = volsCouches.get(cle);
     if (!courant || courant.promesse !== vol?.promesse) return;
     courant.attente -= 1;
-    if (courant.attente <= 0) courant.controleur.abort();
+    if (courant.attente <= 0) {
+      if (volsCouches.get(cle)?.promesse === courant.promesse) volsCouches.delete(cle);
+      courant.controleur.abort();
+    }
   };
   signal?.addEventListener("abort", relacher, { once: true });
   return vol.promesse.then(

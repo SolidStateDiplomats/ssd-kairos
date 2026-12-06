@@ -52,12 +52,18 @@ async function cadreJourVisible(page: Page) {
     const zone = trace?.getBoundingClientRect();
     return {
       zoom: Number(conteneur?.dataset.zoom ?? "NaN"),
+      centre: conteneur?.dataset.centre ?? "",
       encre,
       trace: zone ? zone.width * zone.height : 0,
     };
   });
   expect(mesure.zoom).toBeLessThanOrEqual(6);
-  expect(mesure.zoom).toBeGreaterThanOrEqual(3);
+  expect(mesure.zoom).toBeGreaterThanOrEqual(4);
+  const [lat, lng] = mesure.centre.split(",").map(Number);
+  expect(lat).toBeGreaterThan(12);
+  expect(lat).toBeLessThan(38);
+  expect(lng).toBeGreaterThan(20);
+  expect(lng).toBeLessThan(46);
   expect(mesure.encre + mesure.trace).toBeGreaterThan(8);
 }
 
@@ -128,6 +134,49 @@ test("la carte de −196 dessine des frontières sans déborder", async ({ page 
   await sansDebordement(page);
 });
 
+test("1920 affiche ses frontières", async ({ page }) => {
+  await page.goto("/carte?annee=1920");
+  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1920");
+  await carteDessinee(page);
+  await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
+  await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
+  await sansDebordement(page);
+});
+
+test("une année absente se rabat sur la date publiée la plus proche", async ({ page }) => {
+  await page.goto("/carte?annee=-1196");
+  await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1000 av. J.-C.");
+  await expect(page.locator("[data-annee-proche]")).toHaveText(
+    "Frontières de 1000 av. J.-C., la plus proche disponible.",
+  );
+  await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
+  await carteDessinee(page);
+});
+
+test("chaque jour s'ouvre sur la zone du Nil", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Lire la question" }).first().click();
+  const liens = page.locator("a[href^='/jour/']");
+  await expect(liens.first()).toBeVisible();
+  const hrefs = [
+    ...new Set(
+      await liens.evaluateAll((elements) =>
+        elements
+          .map((element) => (element as HTMLAnchorElement).getAttribute("href"))
+          .filter((href): href is string => Boolean(href)),
+      ),
+    ),
+  ];
+  expect(hrefs.length).toBeGreaterThanOrEqual(7);
+  for (const href of hrefs) {
+    await page.goto(href);
+    await carteDessinee(page);
+    await cadreJourVisible(page);
+    await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
+  }
+});
+
 test("le curseur reste utilisable pendant le chargement des frontières", async ({ page }) => {
   await page.goto("/carte?annee=1900");
   const annee = page.locator("[data-selecteur] [aria-live='polite']");
@@ -193,6 +242,52 @@ test("l'accueil n'affiche pas le titre en double ni la mention de publication", 
   await sansDebordement(page);
 });
 
+function centreEmprise(coordinates: unknown): { lat: number; lng: number } {
+  let ouest = Infinity;
+  let est = -Infinity;
+  let sud = Infinity;
+  let nord = -Infinity;
+  const empiler = (valeur: unknown) => {
+    if (!Array.isArray(valeur)) return;
+    if (valeur.length >= 2 && typeof valeur[0] === "number" && typeof valeur[1] === "number") {
+      ouest = Math.min(ouest, valeur[0]);
+      est = Math.max(est, valeur[0]);
+      sud = Math.min(sud, valeur[1]);
+      nord = Math.max(nord, valeur[1]);
+      return;
+    }
+    for (const morceau of valeur) empiler(morceau);
+  };
+  empiler(coordinates);
+  return { lat: (sud + nord) / 2, lng: (ouest + est) / 2 };
+}
+
+async function ouvrirRoyaumeDeNumidie(page: Page) {
+  const reponse = await page.request.get("/api/couche/-196?v=3");
+  expect(reponse.ok()).toBeTruthy();
+  const couche = (await reponse.json()) as {
+    features: { properties?: { nom_normalise?: string | null }; geometry?: { coordinates?: unknown } }[];
+  };
+  const feature = couche.features.find((entree) => entree.properties?.nom_normalise === "Royaume de Numidie");
+  expect(feature?.geometry?.coordinates).toBeTruthy();
+  const centre = centreEmprise(feature?.geometry?.coordinates);
+  await page.goto(`/carte?annee=-196&lat=${centre.lat}&lng=${centre.lng}&zoom=6`);
+  await carteDessinee(page);
+  await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
+  const carte = page.locator(".leaflet-container");
+  const boite = await carte.boundingBox();
+  expect(boite).toBeTruthy();
+  const fiche = page.locator("[data-fiche]");
+  for (const y of [0.5, 0.42, 0.58, 0.35, 0.66]) {
+    for (const x of [0.5, 0.42, 0.58, 0.34, 0.66]) {
+      await carte.click({ position: { x: boite!.width * x, y: boite!.height * y } });
+      const titreFiche = fiche.getByRole("heading");
+      if ((await titreFiche.isVisible()) && (await titreFiche.innerText()).trim() === "Royaume de Numidie") return;
+    }
+  }
+  await expect(fiche.getByRole("heading")).toHaveText("Royaume de Numidie");
+}
+
 async function ouvrirZoneNommee(page: Page, url: string, titre: string) {
   await page.goto(url);
   await carteDessinee(page);
@@ -253,4 +348,22 @@ test("captures bureau et mobile", async ({ page }, info) => {
   await ouvrirZoneNommee(page, "/carte?annee=-2400", "Ancien Empire");
   await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Old Kingdom of Egypt");
   await page.screenshot({ path: `${DOSSIER}/carte-2400-ancien-empire.png`, fullPage: false });
+  await ouvrirRoyaumeDeNumidie(page);
+  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Kingdom of Numidia");
+  await expect(page.locator("[data-fiche]").getByRole("heading")).not.toContainText("Jugurtha");
+  await page.screenshot({ path: `${DOSSIER}/carte-196-numidie.png`, fullPage: false });
+  await page.goto("/carte?annee=1920");
+  await carteDessinee(page);
+  await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
+  await page.screenshot({ path: `${DOSSIER}/carte-1920.png`, fullPage: false });
+  await page.goto("/carte?annee=-1196");
+  await expect(page.locator("[data-annee-proche]")).toBeVisible();
+  await carteDessinee(page);
+  await page.screenshot({ path: `${DOSSIER}/carte-1196-proche.png`, fullPage: false });
+});
+
+test("−196 nomme le Royaume de Numidie", async ({ page }) => {
+  await ouvrirRoyaumeDeNumidie(page);
+  await expect(page.locator("[data-fiche]")).toContainText("Kingdom of Numidia");
+  await expect(page.locator("[data-fiche]").getByRole("heading")).not.toContainText("Jugurtha");
 });
