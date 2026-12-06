@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" className={`${sans.variable} ${serif.variable}`}>
-      <body className="flex min-h-dvh flex-col font-sans antialiased">
+      <body className="flex min-h-dvh max-w-full flex-col overflow-x-hidden font-sans antialiased">
         <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-carte focus:p-2">
           Aller au contenu
         </a>

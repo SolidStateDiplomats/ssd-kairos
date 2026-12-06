@@ -13,9 +13,9 @@ export function EnTete() {
         <nav aria-label="Navigation">
           <Link
             href="/carte"
-            className="rounded-full border border-ligne bg-carte px-3 py-1.5 text-sm text-encre hover:border-brique"
+            className="rounded-full bg-brique px-4 py-2 text-sm font-medium text-white hover:bg-[#7c2d12]"
           >
-            Carte
+            Carte du monde
           </Link>
         </nav>
       </div>

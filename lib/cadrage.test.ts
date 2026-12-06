@@ -28,18 +28,26 @@ test("un cadre explicite et resserré est conservé", () => {
   assert.equal(cadrage.repriseSaison, false);
 });
 
-test("un cadre explicite trop large retombe sur la saison", () => {
+test("un cadre explicite est conservé, même large ; sans drapeau, le trop grand revient à la saison", () => {
   assert.equal(empriseTropLarge([0, 0, 61, 10]), true);
   assert.equal(empriseTropLarge([0, 0, 20, 41]), true);
   assert.equal(empriseTropLarge([0, 0, 60, 40]), false);
-  const cadrage = resoudreCadrage({
+  const explicite = resoudreCadrage({
     annee: 1960,
-    bbox: [-10, -5, 70, 50],
+    bbox: [31, 22, 33, 25],
     cadreExplicite: true,
     empriseSaison: SAISON,
   });
-  assert.equal(cadrage.annee, 1960);
-  assert.equal(cadrage.repriseSaison, true);
+  assert.deepEqual(explicite.bbox, [31, 22, 33, 25]);
+  assert.equal(explicite.repriseSaison, false);
+  const calculee = resoudreCadrage({
+    annee: -196,
+    bbox: [29, 24, 32, 27],
+    cadreExplicite: false,
+    empriseSaison: SAISON,
+  });
+  assert.deepEqual(calculee.bbox, [29, 24, 32, 27]);
+  assert.equal(calculee.repriseSaison, false);
 });
 
 test("un cadre qui franchit l'antiméridien ajoute 360 à est", () => {

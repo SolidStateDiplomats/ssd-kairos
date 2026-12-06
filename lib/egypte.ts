@@ -28,15 +28,6 @@ const LIBELLES_TYPE: Record<string, string> = {
   sous_zone_derivee: "Sous-zone dérivée",
 };
 
-/** Notes d'ancrage reprises du prototype, uniquement quand l'Égypte est une entité distincte. */
-const NOTES_ANCRAGE: Record<number, string> = {
-  [-3000]: "Unification vers −3100 : première coupe où l'Égypte apparaît dans la source.",
-  [-2560]: "Pyramides de Gizeh : la source nomme encore cette période « Early Dynastic ».",
-  [-196]: "Pierre de Rosette. La révolte d'Ankhwennefer apparaît en Haute-Égypte.",
-  1960: "République arabe unie.",
-  1970: "République arabe unie.",
-};
-
 export function proprietes(feature: Feature): ProprietesEntite {
   return (feature.properties ?? {}) as ProprietesEntite;
 }
@@ -46,12 +37,17 @@ export function estSousZoneDerivee(props: ProprietesEntite): boolean {
 }
 
 /**
- * Nom affiché tel quel. Quand aucun nom français n'existe,
- * nom_normalise reprend le nom source : on ne le traduit pas.
+ * Nom français seulement s'il diffère du nom de la source.
+ * Sinon on indique explicitement qu'il s'agit du nom de la source.
  */
 export function nomAffiche(props: ProprietesEntite): string {
-  const nom = (props.nom_normalise || props.nom_source || "").trim();
-  return nom || "Entité sans nom";
+  const normalise = (props.nom_normalise ?? "").trim();
+  const source = (props.nom_source ?? "").trim();
+  if (normalise && source && normalise.localeCompare(source, "fr", { sensitivity: "accent" }) !== 0) {
+    return normalise;
+  }
+  const nomSource = source || normalise;
+  return nomSource ? `nom dans la source : ${nomSource}` : "Entité sans nom";
 }
 
 export function cleCouleur(props: ProprietesEntite): string {
@@ -90,18 +86,16 @@ function listerNoms(noms: string[]): string {
   return `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
 }
 
-/** Bandeau : Égypte distinguée (note d'ancrage) ou intégrée à l'empire englobant. */
-export function noteEgypte(features: readonly Feature[], annee: number): string | null {
+/** Bandeau calculé uniquement sur la couche de l'année affichée. */
+export function noteEgypte(features: readonly Feature[]): string | null {
   const englobants = new Set<string>();
   for (const feature of features) {
     const props = proprietes(feature);
     if (!props.non_distinguee_dans_source) continue;
     englobants.add(nomAffiche(props));
   }
-  if (englobants.size > 0) {
-    return `Égypte non distinguée dans la source (intégrée à ${listerNoms([...englobants])}).`;
-  }
-  return NOTES_ANCRAGE[annee] ?? null;
+  if (englobants.size === 0) return null;
+  return `Égypte non distinguée dans la source (intégrée à ${listerNoms([...englobants])}).`;
 }
 
 export function preparerCouche(collection: FeatureCollection): FeatureCollection {
@@ -116,6 +110,28 @@ export function estCollection(valeur: unknown): valeur is FeatureCollection {
   if (!valeur || typeof valeur !== "object") return false;
   const candidat = valeur as FeatureCollection;
   return candidat.type === "FeatureCollection" && Array.isArray(candidat.features);
+}
+
+/** La RPC peut renvoyer la collection telle quelle, en texte, ou imbriquée. */
+export function extraireCollection(valeur: unknown): FeatureCollection | null {
+  if (typeof valeur === "string") {
+    try {
+      return extraireCollection(JSON.parse(valeur) as unknown);
+    } catch {
+      return null;
+    }
+  }
+  if (estCollection(valeur)) return valeur;
+  if (Array.isArray(valeur)) return valeur.length === 1 ? extraireCollection(valeur[0]) : null;
+  if (!valeur || typeof valeur !== "object") return null;
+  const objet = valeur as Record<string, unknown>;
+  for (const cle of ["carte_couche", "data", "geojson", "result"]) {
+    if (cle in objet) {
+      const interne = extraireCollection(objet[cle]);
+      if (interne) return interne;
+    }
+  }
+  return null;
 }
 
 export type ToponymeHistorique = {

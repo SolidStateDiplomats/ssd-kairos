@@ -1,4 +1,4 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -6,18 +6,44 @@ import { Carte } from "@/components/carte";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { formaterDateParution } from "@/lib/annees";
-import { lireJour, type ReferenceEpisode, type VoisinJour } from "@/lib/donnees";
+import {
+  MESSAGE_CHARGEMENT,
+  MESSAGE_NON_PUBLIE,
+  lireIdsJours,
+  lireJour,
+  type EpisodeLu,
+  type ReferenceEpisode,
+  type VoisinJour,
+} from "@/lib/donnees";
+import { liensRenvois } from "@/lib/renvois";
 
 type Props = { params: Promise<{ id: string }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
+export async function generateStaticParams() {
+  const ids = await lireIdsJours();
+  return ids.map((id) => ({ id }));
+}
+
+async function lireJourCache(id: string): Promise<Exclude<EpisodeLu, { etat: "erreur" }>> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
   const episode = await lireJour(id);
-  if (episode.etat === "ouvert") {
-    return { title: episode.titre, description: episode.resume || undefined };
+  if (episode.etat === "erreur") throw new Error("chargement");
+  return episode;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  try {
+    const { id } = await params;
+    const episode = await lireJourCache(id);
+    if (episode.etat === "ouvert") {
+      return { title: episode.titre, description: episode.resume || undefined };
+    }
+    if (episode.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
+    return { title: MESSAGE_NON_PUBLIE };
+  } catch {
+    return { title: "Chargement impossible" };
   }
-  if (episode.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
-  return { title: "Contenu bientôt disponible" };
 }
 
 export default function PageJour({ params }: Props) {
@@ -29,13 +55,17 @@ export default function PageJour({ params }: Props) {
 }
 
 async function Jour({ params }: Props) {
-  "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 3600 });
   const { id } = await params;
-  const episode = await lireJour(id);
+  let episode: Exclude<EpisodeLu, { etat: "erreur" }>;
+  try {
+    episode = await lireJourCache(id);
+  } catch {
+    noStore();
+    return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
+  }
 
   if (episode.etat === "vide") {
-    return <EtatVide />;
+    return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
   if (episode.etat === "verrouille") {
     return (
@@ -53,15 +83,17 @@ async function Jour({ params }: Props) {
   }
 
   return (
-    <article className="mx-auto w-full max-w-5xl px-4 py-8">
+    <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
+      <div className="mx-auto max-w-[70ch]">
       <p className="text-sm text-brique">Jour {episode.rang}</p>
-      <h1 className="mt-2 max-w-[22ch] font-serif text-4xl leading-tight">{episode.titre}</h1>
-      {episode.resume ? <p className="mt-4 max-w-[70ch] text-lg text-mute">{episode.resume}</p> : null}
+      <h1 className="mt-2 font-serif text-4xl leading-tight">{episode.titre}</h1>
+      {episode.resume ? <p className="mt-4 text-lg text-mute">{episode.resume}</p> : null}
       {episode.corps ? (
         <div className="mt-6">
-          <TexteLong texte={episode.corps} />
+          <TexteLong texte={episode.corps} liens={liensRenvois(episode.corps, episode.references)} />
         </div>
       ) : null}
+      </div>
       <References references={episode.references} />
       <section className="mt-10" aria-label="Carte du jour">
         {episode.cadrage.repriseSaison ? (
@@ -89,7 +121,7 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
     return (
       <section className="mt-10 max-w-[70ch]">
         <h2 className="font-serif text-2xl">Sources et références</h2>
-        <p className="mt-3 text-mute">Contenu bientôt disponible.</p>
+        <p className="mt-3 text-mute">Aucune source n’est publiée pour ce jour.</p>
       </section>
     );
   }
@@ -100,7 +132,7 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
   }
   return (
     <>
-      <section className="mt-10 max-w-[70ch]" aria-labelledby="passages-titre">
+      <section className="mx-auto mt-10 max-w-[70ch]" aria-labelledby="passages-titre">
         <h2 id="passages-titre" className="font-serif text-2xl">
           Passages
         </h2>
@@ -123,7 +155,7 @@ function References({ references }: { references: readonly ReferenceEpisode[] })
           })}
         </ol>
       </section>
-      <section className="mt-10 max-w-[70ch]" aria-labelledby="sources-titre">
+      <section className="mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
         <h2 id="sources-titre" className="font-serif text-2xl">
           Sources
         </h2>

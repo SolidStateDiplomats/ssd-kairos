@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function PageCarte() {
   return (
-    <div className="h-[calc(100dvh-4.25rem)] min-h-[32rem]">
+    <div className="h-[calc(100dvh-4.25rem)] min-h-[32rem] overflow-hidden">
       <Suspense
         fallback={
           <div className="flex h-full flex-col bg-[#e7e2da]">

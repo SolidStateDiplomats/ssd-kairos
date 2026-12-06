@@ -4,16 +4,23 @@ function lienSur(url: string): boolean {
   return url.startsWith("https://") || url.startsWith("http://");
 }
 
-function ligneEnLigne(texte: string, cle: string): ReactNode[] {
+function ligneEnLigne(texte: string, cle: string, liens?: ReadonlyMap<string, string>): ReactNode[] {
   const noeuds: ReactNode[] = [];
-  const motif = /(\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  const motif = /(\[[A-Z]{1,3}\d{1,3}\]|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   let curseur = 0;
   let index = 0;
   for (const correspondance of texte.matchAll(motif)) {
     const debut = correspondance.index ?? 0;
     if (debut > curseur) noeuds.push(texte.slice(curseur, debut));
     const morceau = correspondance[0];
-    if (morceau.startsWith("**")) {
+    const code = /^\[([A-Z]{1,3}\d{1,3})\]$/.exec(morceau);
+    if (code) {
+      noeuds.push(
+        <a key={`${cle}-c${index}`} href={liens?.get(code[1]) ?? "#sources"} className="renvoi">
+          {morceau}
+        </a>,
+      );
+    } else if (morceau.startsWith("**")) {
       noeuds.push(<strong key={`${cle}-${index}`}>{morceau.slice(2, -2)}</strong>);
     } else if (morceau.startsWith("*")) {
       noeuds.push(<em key={`${cle}-${index}`}>{morceau.slice(1, -1)}</em>);
@@ -36,8 +43,8 @@ function ligneEnLigne(texte: string, cle: string): ReactNode[] {
   return noeuds;
 }
 
-/** Sous-ensemble de Markdown, sans HTML brut. */
-export function TexteLong({ texte }: { texte: string }) {
+/** Sous-ensemble de Markdown, sans HTML brut. Les codes [J01] deviennent des renvois. */
+export function TexteLong({ texte, liens }: { texte: string; liens?: ReadonlyMap<string, string> }) {
   const blocs = texte.replaceAll("\r\n", "\n").trim().split(/\n{2,}/);
   return (
     <div className="texte-long">
@@ -46,7 +53,7 @@ export function TexteLong({ texte }: { texte: string }) {
         const titre = /^(#{1,3})\s+(.+)$/.exec(lignes[0] ?? "");
         if (titre && lignes.length === 1) {
           const niveau = titre[1].length;
-          const contenu = ligneEnLigne(titre[2], `t${index}`);
+          const contenu = ligneEnLigne(titre[2], `t${index}`, liens);
           if (niveau === 1) return <h2 key={index}>{contenu}</h2>;
           if (niveau === 2) return <h3 key={index}>{contenu}</h3>;
           return <h4 key={index}>{contenu}</h4>;
@@ -55,7 +62,7 @@ export function TexteLong({ texte }: { texte: string }) {
           return (
             <blockquote key={index}>
               {lignes.map((ligne, ligneIndex) => (
-                <p key={ligneIndex}>{ligneEnLigne(ligne.slice(2), `q${index}-${ligneIndex}`)}</p>
+                <p key={ligneIndex}>{ligneEnLigne(ligne.slice(2), `q${index}-${ligneIndex}`, liens)}</p>
               ))}
             </blockquote>
           );
@@ -64,12 +71,12 @@ export function TexteLong({ texte }: { texte: string }) {
           return (
             <ul key={index}>
               {lignes.map((ligne, ligneIndex) => (
-                <li key={ligneIndex}>{ligneEnLigne(ligne.replace(/^[-*]\s+/, ""), `l${index}-${ligneIndex}`)}</li>
+                <li key={ligneIndex}>{ligneEnLigne(ligne.replace(/^[-*]\s+/, ""), `l${index}-${ligneIndex}`, liens)}</li>
               ))}
             </ul>
           );
         }
-        return <p key={index}>{ligneEnLigne(lignes.join(" "), `p${index}`)}</p>;
+        return <p key={index}>{ligneEnLigne(lignes.join(" "), `p${index}`, liens)}</p>;
       })}
     </div>
   );

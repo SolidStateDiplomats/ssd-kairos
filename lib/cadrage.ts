@@ -27,8 +27,10 @@ export function positionIndisponible(statut: number): boolean {
 }
 
 /**
- * L'année vient toujours de la vue. L'emprise de la vue n'est gardée que si
- * `cadre_explicite` est vrai et qu'elle reste dans les limites. Sinon, saison.
+ * L'année vient toujours de la vue.
+ * Un cadre explicite est utilisé tel quel.
+ * Sans ce drapeau, on garde l'emprise calculée, sauf si elle dépasse
+ * 60° de longitude ou 40° de latitude : l'Égypte de la saison est alors le dernier recours.
  */
 export function resoudreCadrage(entree: {
   annee: number | null;
@@ -37,12 +39,10 @@ export function resoudreCadrage(entree: {
   empriseSaison: readonly [number, number, number, number];
 }): { annee: number | null; bbox: Bbox; repriseSaison: boolean } {
   const saison: Bbox = [entree.empriseSaison[0], entree.empriseSaison[1], entree.empriseSaison[2], entree.empriseSaison[3]];
-  if (entree.bbox && entree.cadreExplicite && !empriseTropLarge(entree.bbox)) {
-    return {
-      annee: entree.annee,
-      bbox: [entree.bbox[0], entree.bbox[1], entree.bbox[2], entree.bbox[3]],
-      repriseSaison: false,
-    };
+  if (!entree.bbox) return { annee: entree.annee, bbox: saison, repriseSaison: true };
+  const bbox: Bbox = [entree.bbox[0], entree.bbox[1], entree.bbox[2], entree.bbox[3]];
+  if (entree.cadreExplicite || !empriseTropLarge(bbox)) {
+    return { annee: entree.annee, bbox, repriseSaison: false };
   }
   return { annee: entree.annee, bbox: saison, repriseSaison: true };
 }

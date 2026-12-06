@@ -212,7 +212,10 @@ export default function CarteInterieure({
         .catch(() => {
           /* Le relief reste lisible si l'hydrographie locale manque. */
         });
-      carte.invalidateSize();
+      requestAnimationFrame(() => {
+        carte?.invalidateSize();
+        requestAnimationFrame(() => carte?.invalidateSize());
+      });
       setPrete(true);
     });
 
@@ -266,26 +269,26 @@ export default function CarteInterieure({
   const [coucheEchouee, setCoucheEchouee] = useState<string | null>(null);
   const chargement = cleCouche != null && couchePrete !== cleCouche && coucheEchouee !== cleCouche;
 
+  const generation = useRef(0);
   useEffect(() => {
     if (!dateCourante || !cleCouche) return;
-    let annule = false;
+    const ticket = ++generation.current;
+    const cle = cleCouche;
     void chargerCouche(dateCourante.annee, dateCourante.saisonId)
       .then((donnees) => {
-        if (annule) return;
+        if (ticket !== generation.current) return;
         setCouche(donnees);
-        setCouchePrete(cleCouche);
+        setCouchePrete(cle);
         setCoucheEchouee(null);
         setErreurCouche(null);
       })
       .catch(() => {
-        if (annule) return;
+        if (ticket !== generation.current) return;
         setCouche(null);
-        setCoucheEchouee(cleCouche);
+        setCouchePrete(null);
+        setCoucheEchouee(cle);
         setErreurCouche(MESSAGE_COUCHE_INDISPONIBLE);
       });
-    return () => {
-      annule = true;
-    };
   }, [dateCourante, cleCouche]);
 
   useEffect(() => {
@@ -299,18 +302,19 @@ export default function CarteInterieure({
 
   useEffect(() => {
     const carte = carteRef.current;
-    if (!carte || !couche) return;
+    if (!prete || !carte) return;
+    if (coucheRef.current) {
+      carte.removeLayer(coucheRef.current);
+      coucheRef.current = null;
+    }
+    if (toponymesRef.current) {
+      carte.removeLayer(toponymesRef.current);
+      toponymesRef.current = null;
+    }
+    if (!couche) return;
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
-      if (coucheRef.current) {
-        carteRef.current.removeLayer(coucheRef.current);
-        coucheRef.current = null;
-      }
-      if (toponymesRef.current) {
-        carteRef.current.removeLayer(toponymesRef.current);
-        toponymesRef.current = null;
-      }
       const entrees = couche.features.map((feature) => ({
         cle: cleCouleur(proprietes(feature)),
         boite: boiteGeometrie(feature.geometry) as Boite | null,
@@ -347,6 +351,7 @@ export default function CarteInterieure({
         },
       ).addTo(carteRef.current);
       coucheRef.current = groupe;
+      requestAnimationFrame(() => carteRef.current?.invalidateSize());
 
       const toponymes = toponymesHistoriques(couche.features);
       if (toponymes.length > 0) {
@@ -370,7 +375,7 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant]);
+  }, [couche, entitesEnAvant, prete]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -448,22 +453,30 @@ export default function CarteInterieure({
     return () => window.removeEventListener("keydown", surClavier);
   }, [dates, anneeChoisie]);
 
-  const banniere = erreurCouche || raisonDates || (couche ? noteEgypte(couche.features, anneeChoisie) : null);
+  const coucheVisible = couchePrete === cleCouche ? couche : null;
+  const banniere =
+    (coucheEchouee === cleCouche ? erreurCouche : null) ||
+    raisonDates ||
+    (coucheVisible ? noteEgypte(coucheVisible.features) : null);
   const detailEnCours = Boolean(selection?.id && detailPour !== selection.id);
   const detailCourant = detailPour === selection?.id ? detail : null;
   const wiki = lienWikipedia(detailCourant?.wikipedia ?? selection?.wikipedia);
   const nomSelection = selection ? nomAffiche(selection) : "";
   const nomSourceDifferent =
-    selection?.nom_source && selection.nom_source.trim() !== nomSelection ? selection.nom_source : null;
+    selection?.nom_source &&
+    !nomSelection.startsWith("nom dans la source") &&
+    selection.nom_source.trim() !== nomSelection
+      ? selection.nom_source
+      : null;
 
   return (
-    <div className={`flex min-h-0 flex-col bg-papier ${className}`}>
+    <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`}>
       {banniere ? (
         <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
           {banniere}
         </p>
       ) : null}
-      <div className="relative min-h-[20rem] flex-1">
+      <div className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden">
         <div ref={conteneur} className="absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
@@ -538,7 +551,7 @@ export default function CarteInterieure({
       </div>
       <SelecteurAnnees
         annees={(dates ?? []).map((date) => date.annee)}
-        annee={dates && dates.length > 0 ? anneeChoisie : null}
+        annee={anneeChoisie}
         desactive={!dates || dates.length === 0}
         onChoisir={(valeur) => {
           setAnneeChoisie(valeur);
