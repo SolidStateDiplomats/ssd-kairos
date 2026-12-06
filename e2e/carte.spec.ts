@@ -253,17 +253,24 @@ test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async 
     expect(vue!.basLegende).toBeLessThanOrEqual(vue!.fenetre + 1);
     await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
     await expect
-      .poll(async () =>
+      .poll(() =>
         page.evaluate(() => {
           const conteneur = document.querySelector("[data-carte-jour] .leaflet-container") as HTMLElement | null;
-          if (!conteneur) return 180;
+          if (!conteneur?.dataset.centre) return 0;
           const zoom = Number(conteneur.dataset.zoom);
-          const lng = Number((conteneur.dataset.centre ?? "").split(",")[1]);
-          const demi = (conteneur.clientWidth / (256 * 2 ** zoom)) * 180;
-          return lng + demi;
+          const lat = Number(conteneur.dataset.centre.split(",")[0]);
+          const echelle = 256 * 2 ** zoom;
+          const sinus = Math.sin((lat * Math.PI) / 180);
+          const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
+          const yNord = yCentre - conteneur.clientHeight / 2;
+          const nord = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * yNord) / echelle));
+          const lng = Number(conteneur.dataset.centre.split(",")[1]);
+          const est = lng + (conteneur.clientWidth / echelle) * 180;
+          const ouest = lng - (conteneur.clientWidth / echelle) * 180;
+          return nord > 31.4 && nord < 33.2 && lng > 30 && lng < 32 && est < 42 && ouest > 20 ? nord : 0;
         }),
       )
-      .toBeLessThan(44);
+      .toBeGreaterThan(31.3);
   }
 });
 
@@ -357,7 +364,7 @@ function centreEmprise(coordinates: unknown): { lat: number; lng: number } {
 }
 
 async function ouvrirRoyaumeDeNumidie(page: Page) {
-  const reponse = await page.request.get("/api/couche/-196?v=3");
+  const reponse = await page.request.get("/api/couche/-196?v=4");
   expect(reponse.ok()).toBeTruthy();
   const couche = (await reponse.json()) as {
     features: { properties?: { nom_normalise?: string | null }; geometry?: { coordinates?: unknown } }[];

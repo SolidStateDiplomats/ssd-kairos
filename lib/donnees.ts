@@ -32,7 +32,7 @@ export const RPC = {
 } as const;
 
 /** Nouvelle clé quand les noms français changent. Les anciens caches ne sont plus lus. */
-export const VERSION_NOMS = "3";
+export const VERSION_NOMS = "4";
 
 /** Tag de cache d'une année. `revalidateTag` avec `{ expire: 0 }` le purge. */
 export function etiquetteCouche(annee: number): string {
@@ -55,7 +55,7 @@ const COLONNES = {
     "episode_id,ordre,passage,fait_id,fait_enonce,source_id,source_titre,source_auteur,source_url,source_licence,source_attribution",
   position: "episode_id,annee,snapshot_id,ouest,sud,est,nord",
   positionAvecCadre: "episode_id,annee,snapshot_id,ouest,sud,est,nord,cadre_explicite",
-  dates: "annee,saison_id,nb_zones,source_libelle,source_url",
+  dates: "annee,saison_id,nb_zones,source_titre,source_libelle,source_url",
 } as const;
 
 export const MESSAGE_COUCHE_INDISPONIBLE = "Couche indisponible pour cette date.";
@@ -551,7 +551,7 @@ export async function lireDatesCarte(): Promise<Resultat<DateCarte[]>> {
       annee,
       saisonId: texte(ligne.saison_id),
       nbZones: entier(ligne.nb_zones),
-      sourceLibelle: texte(ligne.source_libelle),
+      sourceLibelle: texte(ligne.source_libelle) ?? texte(ligne.source_titre),
       sourceUrl: texte(ligne.source_url),
     };
     return [date];
