@@ -84,7 +84,7 @@ async function Question({ params }: Props) {
           <TexteLong texte={question.presentation} />
         </div>
       ) : null}
-      <section className="mt-10" aria-labelledby="elements-titre">
+      <section className="mt-10 rounded-2xl bg-ciel px-4 py-6 sm:px-6" aria-labelledby="elements-titre">
         <h2 id="elements-titre" className="mb-4 font-serif text-2xl">
           Les sept jours
         </h2>

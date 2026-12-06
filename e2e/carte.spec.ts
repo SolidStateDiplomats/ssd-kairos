@@ -6,10 +6,11 @@ const DOSSIER = "/opt/cursor/artifacts";
 async function ouvrirDernierJour(page: Page) {
   await page.goto("/");
   await page.getByRole("link", { name: "Lire la question" }).first().click();
-  const liens = page.locator("a[href^='/jour/']");
-  await expect(liens.first()).toBeVisible();
-  const nombre = await liens.count();
-  await liens.nth(nombre - 1).click();
+  await expect(page).toHaveURL(/\/question\//);
+  const article = page.locator("article").filter({ has: page.getByRole("link", { name: "Toutes les questions" }) });
+  const liens = article.locator("a[href^='/jour/']");
+  await expect(liens).toHaveCount(7);
+  await liens.nth(6).click();
   await expect(page).toHaveURL(/\/jour\/[0-9a-f-]{36}/);
 }
 

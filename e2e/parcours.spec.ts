@@ -15,6 +15,9 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Lire la question" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Les sept jours" })).toBeVisible();
+  await expect(page.locator("article a[href^='/jour/']")).toHaveCount(7);
+  await expect(page.getByRole("link", { name: "Voir la carte" })).toBeVisible();
   await expect(page.getByText("Une palette de roi")).toBeVisible();
   await expect(page.locator("article img").first()).toBeVisible();
   await expect(page.getByText("Illustration générée")).toBeVisible();
@@ -42,6 +45,11 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(page.getByRole("heading", { name: "Où" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pourquoi" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Qui" })).toBeVisible();
+  const pourquoi = page.getByRole("region", { name: "Pourquoi" });
+  const qui = page.getByRole("region", { name: "Qui" });
+  await expect(pourquoi.getByText("Ouvrir", { exact: true })).toHaveCount(0);
+  await expect(qui.getByText("Ouvrir", { exact: true })).toHaveCount(0);
+  await expect(pourquoi.getByRole("link").first()).toBeVisible();
   await expect(page.getByText("→").first()).toBeVisible();
   await page.locator("details summary").first().click();
   await expect(page.locator("details[open]").first()).toBeVisible();
