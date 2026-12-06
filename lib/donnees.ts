@@ -63,6 +63,9 @@ export const MESSAGE_COUCHE_INDISPONIBLE = "Couche indisponible pour cette date.
 /** Accueil et jours : assez court pour suivre une republication. */
 export const FRAICHEUR_PAGES_S = 30;
 
+/** À incrémenter quand le contrat de lecture change : l'ancien cache de page n'est plus servi. */
+export const VERSION_LECTURE = "2";
+
 /**
  * Trois relances au plus, après 1 s, puis 2 s, puis 4 s.
  * L'appel initial ne compte pas dans ces trois essais.

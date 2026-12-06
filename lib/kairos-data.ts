@@ -35,8 +35,8 @@ const DELAI_REQUETE_MS = 8000;
 const COLONNES = {
   questions:
     "question_id,saison_code,saison_nom,semaine,intitule,accroche,presentation,illustration_url,illustration_generee,debut_annee,fin_annee,date_debut,est_courante,ouverture_complete",
-  elements: "question_id,episode_id,rang,titre,resume,annee,date_publication",
-  frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre",
+  elements: "question_id,episode_id,rang,titre,resume,annee,date_publication,annee_sourcee,libelle_date,libelle_date_nature",
+  frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre,libelle_date",
   noeuds: "episode_id,noeud_id,libelle,role,description_courte,ordre,couche,role_brut",
   liens: "noeud_id,cible_type,cible_id,cible_titre,cible_question_id,cible_rang",
   liensCausaux: "episode_id,noeud_id,relation,ordre,source_enonce,cible_enonce",
@@ -116,6 +116,8 @@ export type ElementCarte =
       titre: string;
       resume: string;
       annee: number | null;
+      libelleDate: string | null;
+      repereUsuel: boolean;
       datePublication: string;
     }
   | { etat: "verrouille"; rang: number; datePublication: string };
@@ -130,6 +132,8 @@ export type JalonAffiche = {
   type: "element_question" | "repere_long";
   libelle: string | null;
   annee: number | null;
+  libelleDate: string | null;
+  repereUsuel: boolean;
   /** Numéro de jour de la question. L'ordre de la frise n'est pas un jour. */
   jour: number | null;
   ordre: number;
@@ -208,6 +212,8 @@ export type ElementLu =
       titre: string;
       resume: string;
       annee: number | null;
+      libelleDate: string | null;
+      repereUsuel: boolean;
       corps: string;
       questionId: string;
       questionTitre: string;
@@ -246,8 +252,15 @@ type ElementSource = {
   titre: string;
   resume: string;
   annee: number | null;
+  libelleDate: string | null;
+  repereUsuel: boolean;
   datePublication: string;
 };
+
+function dateEpisode(ligne: Ligne): { libelleDate: string | null; repereUsuel: boolean } {
+  const libelleDate = texte(ligne.libelle_date);
+  return { libelleDate, repereUsuel: libelleDate != null && texte(ligne.libelle_date_nature) === "repere_usuel" };
+}
 
 type AccueilBrut = {
   questionId: string | null;
@@ -385,6 +398,7 @@ function mapperElement(ligne: Ligne): ElementSource | null {
     titre: texte(ligne.titre) ?? "",
     resume: texte(ligne.resume) ?? "",
     annee: nombre(ligne.annee),
+    ...dateEpisode(ligne),
     datePublication,
   };
 }
@@ -416,6 +430,8 @@ export function projeterElements(
           titre: element.titre,
           resume: element.resume,
           annee: element.annee,
+          libelleDate: element.libelleDate,
+          repereUsuel: element.repereUsuel,
           datePublication: element.datePublication,
         };
       }
@@ -650,6 +666,7 @@ export function preparerJalons(
   verrouilles: ReadonlySet<string>,
   fictif = false,
   jours: ReadonlyMap<string, number> = new Map(),
+  dates: ReadonlyMap<string, { repereUsuel: boolean }> = new Map(),
 ): JalonAffiche[] {
   return lignes.flatMap((ligne, index) => {
     const ordre = nombre(ligne.ordre) ?? index + 1;
@@ -659,11 +676,17 @@ export function preparerJalons(
     const courant = cible === episodeId;
     const href = type === "element_question" && cible && !courant && !verrouille ? `/jour/${cible}` : null;
     const jourConnu = type === "element_question" && cible != null ? jours.get(cible) : undefined;
+    const date = dateEpisode(ligne);
+    const repereUsuel =
+      date.libelleDate != null &&
+      (date.repereUsuel || (type === "element_question" && cible != null && (dates.get(cible)?.repereUsuel ?? false)));
     const jalon: JalonAffiche = {
       cle: `${type}-${ordre}-${index}`,
       type,
       libelle: verrouille ? null : texte(ligne.libelle),
       annee: nombre(ligne.annee),
+      libelleDate: date.libelleDate,
+      repereUsuel,
       jour: jourConnu ?? null,
       ordre,
       href,
@@ -752,6 +775,7 @@ async function lireJalons(
   transport: Transport,
   verrouilles: ReadonlySet<string>,
   jours: ReadonlyMap<string, number>,
+  dates: ReadonlyMap<string, { repereUsuel: boolean }> = new Map(),
 ): Promise<{ etat: "ok"; jalons: JalonAffiche[] } | { etat: "erreur" }> {
   const vue = await lireVue(
     transport,
@@ -760,7 +784,7 @@ async function lireJalons(
   );
   if (vue.etat === "erreur") return { etat: "erreur" };
   if (vue.etat === "ok" && vue.lignes.length > 0) {
-    return { etat: "ok", jalons: preparerJalons(vue.lignes, id, verrouilles, false, jours) };
+    return { etat: "ok", jalons: preparerJalons(vue.lignes, id, verrouilles, false, jours, dates) };
   }
   if (vue.etat === "absente" && transport.mock) {
     const lignes = friseFictive(id).map((jalon) => ({
@@ -770,7 +794,7 @@ async function lireJalons(
       cible_episode_id: jalon.cibleEpisodeId,
       ordre: jalon.ordre,
     }));
-    return { etat: "ok", jalons: preparerJalons(lignes, id, verrouilles, true, jours) };
+    return { etat: "ok", jalons: preparerJalons(lignes, id, verrouilles, true, jours, dates) };
   }
   return { etat: "ok", jalons: [] };
 }
@@ -963,6 +987,7 @@ export async function lireElement(
 
   const verrouilles = identifiantsVerrouilles(sources, ouverte, maintenant);
   const jours = new Map(sources.map((element) => [element.id, element.rang]));
+  const dates = new Map(sources.map((element) => [element.id, { repereUsuel: element.repereUsuel }]));
   const [episode, references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
     lireVue(transport, VUES_KAIROS.episode, `select=${COLONNES.episode}&id=eq.${encodeURIComponent(id)}&limit=1`),
     lireVue(
@@ -971,7 +996,7 @@ export async function lireElement(
       `select=${COLONNES.references}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
     ),
     lireCadrage(id, transport, source.annee),
-    lireJalons(id, transport, verrouilles, jours),
+    lireJalons(id, transport, verrouilles, jours, dates),
     lireNoeuds(id, transport, verrouilles),
     lireCivilisations(id, transport, source.annee),
     lirePhrases(id, transport),
@@ -1000,6 +1025,8 @@ export async function lireElement(
     titre: texte(ligne?.titre) ?? source.titre,
     resume: texte(ligne?.resume) ?? source.resume,
     annee: source.annee,
+    libelleDate: source.libelleDate,
+    repereUsuel: source.repereUsuel,
     corps: texte(ligne?.corps) ?? "",
     questionId: place.question.id,
     questionTitre: place.question.intitule,

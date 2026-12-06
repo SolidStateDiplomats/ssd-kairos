@@ -1,4 +1,4 @@
-import { cacheLife, unstable_noStore as noStore } from "next/cache";
+import { cacheLife, cacheTag, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,9 +7,10 @@ import { Comprendre } from "@/components/comprendre";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
-import { formaterAnneeEre, formaterDateParution } from "@/lib/annees";
+import { formaterDateParution } from "@/lib/annees";
+import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
-import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
@@ -30,6 +31,7 @@ export async function generateStaticParams() {
 async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
   cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
   const element = await lireElement(id);
   if (element.etat === "erreur") throw new Error("chargement");
   return element;
@@ -94,7 +96,12 @@ async function Jour({ params }: Props) {
       <div className="mx-auto mt-4 max-w-[70ch]">
         <p className="text-sm text-terre">
           Jour {element.rang}
-          {element.annee != null ? ` · ${formaterAnneeEre(element.annee)}` : ""}
+          {element.libelleDate ? (
+            <>
+              {" · "}
+              <MentionDate libelle={element.libelleDate} repereUsuel={element.repereUsuel} />
+            </>
+          ) : null}
         </p>
         <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
         {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}

@@ -185,6 +185,8 @@ test("l'ouverture complète montre les jours à venir, sinon leur corps reste ab
     titre: `Titre ${rang}`,
     resume: `Résumé ${rang}`,
     annee: -1000 + rang,
+    libelleDate: null,
+    repereUsuel: false,
     datePublication: rang === 1 ? "2026-12-06" : "2026-12-20",
   }));
   const ouverts = projeterElements(sources, true, MAINTENANT);
@@ -407,4 +409,103 @@ test("la frise prend le numéro de jour dans la question, pas l'ordre de la lign
   );
   assert.equal(prepares[0]?.jour, 1);
   assert.notEqual(prepares[0]?.jour, prepares[0]?.ordre);
+});
+
+test("le libellé de date s'affiche tel quel, et un libellé vide ne montre pas l'année", async () => {
+  const { transport } = transportDe({
+    v_question_elements: {
+      statut: 200,
+      corps: [
+        element(1, "2026-12-06", {
+          annee: -3000,
+          libelle_date: "vers 3000 av. J.-C.",
+          libelle_date_nature: "repere_usuel",
+        }),
+        element(6, "2026-12-06", {
+          annee: 50,
+          libelle_date: "Ier siècle apr. J.-C.",
+          libelle_date_nature: "repere_usuel",
+        }),
+        element(7, "2026-12-06", {
+          annee: 1960,
+          annee_sourcee: 1960,
+          libelle_date: "1960",
+          libelle_date_nature: "sourcee",
+        }),
+        element(2, "2026-12-06", { annee: -2560, libelle_date: null, libelle_date_nature: null }),
+      ],
+    },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ corps: "Récit." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: {
+      statut: 200,
+      corps: [
+        {
+          jalon_type: "repere_long",
+          libelle: "Sommet",
+          annee: -3000,
+          libelle_date: null,
+          cible_episode_id: null,
+          ordre: 1,
+        },
+        {
+          jalon_type: "element_question",
+          libelle: "Premier jour",
+          annee: -3000,
+          libelle_date: "vers 3000 av. J.-C.",
+          cible_episode_id: "element-1",
+          ordre: 3,
+        },
+        {
+          jalon_type: "repere_long",
+          libelle: "Estimation",
+          annee: -3400,
+          libelle_date: "3400 av. J.-C.",
+          cible_episode_id: null,
+          ordre: 2,
+        },
+      ],
+    },
+    v_element_noeuds: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
+  });
+  const page = await lireQuestion("question-a", transport, MAINTENANT);
+  assert.equal(page.etat, "ok");
+  if (page.etat !== "ok") return;
+  const premier = page.elements.find((entree) => entree.etat === "ouvert" && entree.rang === 1);
+  const siecle = page.elements.find((entree) => entree.etat === "ouvert" && entree.rang === 6);
+  const sans = page.elements.find((entree) => entree.etat === "ouvert" && entree.rang === 2);
+  const source = page.elements.find((entree) => entree.etat === "ouvert" && entree.rang === 7);
+  assert.equal(premier?.etat, "ouvert");
+  assert.equal(siecle?.etat, "ouvert");
+  assert.equal(sans?.etat, "ouvert");
+  assert.equal(source?.etat, "ouvert");
+  if (premier?.etat !== "ouvert" || siecle?.etat !== "ouvert" || sans?.etat !== "ouvert" || source?.etat !== "ouvert") return;
+  assert.equal(premier.libelleDate, "vers 3000 av. J.-C.");
+  assert.equal(premier.repereUsuel, true);
+  assert.equal(premier.annee, -3000);
+  assert.equal(siecle.libelleDate, "Ier siècle apr. J.-C.");
+  assert.equal(siecle.repereUsuel, true);
+  assert.equal(source.libelleDate, "1960");
+  assert.equal(source.repereUsuel, false);
+  assert.equal(sans.libelleDate, null);
+  assert.equal(sans.annee, -2560);
+
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.libelleDate, "vers 3000 av. J.-C.");
+  assert.equal(elementLu.repereUsuel, true);
+  const sommet = elementLu.jalons.find((jalon) => jalon.libelle === "Sommet");
+  const jour = elementLu.jalons.find((jalon) => jalon.libelle === "Premier jour");
+  const estimation = elementLu.jalons.find((jalon) => jalon.libelle === "Estimation");
+  assert.equal(sommet?.libelleDate, null);
+  assert.equal(sommet?.repereUsuel, false);
+  assert.equal(sommet?.annee, -3000);
+  assert.equal(jour?.libelleDate, "vers 3000 av. J.-C.");
+  assert.equal(jour?.repereUsuel, true);
+  assert.equal(estimation?.libelleDate, "3400 av. J.-C.");
+  assert.equal(estimation?.repereUsuel, false);
 });
