@@ -117,6 +117,28 @@ function empriseDuJour(bbox: PropsCarte["bbox"]): [number, number, number, numbe
   return [ouest, sud, est, nord];
 }
 
+/** Une tuile du relief est vraiment peinte dans le cadre, pas seulement demandée. */
+function fondPeint(carte: CarteLeaflet): boolean {
+  const zone = carte.getContainer().getBoundingClientRect();
+  if (zone.width < 40 || zone.height < 40) return false;
+  const tuiles = carte.getContainer().querySelectorAll<HTMLImageElement>("img.leaflet-tile");
+  for (const tuile of tuiles) {
+    if (!tuile.complete || tuile.naturalWidth === 0) continue;
+    const rect = tuile.getBoundingClientRect();
+    if (rect.width < 2) continue;
+    if (rect.bottom > zone.top && rect.top < zone.bottom && rect.right > zone.left && rect.left < zone.right) return true;
+  }
+  return false;
+}
+
+function fondEncoreEnVol(carte: CarteLeaflet): boolean {
+  const tuiles = carte.getContainer().querySelectorAll<HTMLImageElement>("img.leaflet-tile");
+  for (const tuile of tuiles) {
+    if (!tuile.complete) return true;
+  }
+  return false;
+}
+
 function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
   const [ouest, sud, est, nord] = empriseDuJour(bbox);
   const centre = { lat: (sud + nord) / 2, lng: (ouest + est) / 2 };
@@ -269,6 +291,8 @@ export default function CarteInterieure({
     let detruite = false;
     let carte: CarteLeaflet | null = null;
     let observateur: ResizeObserver | null = null;
+    let visibilite: IntersectionObserver | null = null;
+    let attenteFond = 0;
 
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
@@ -278,7 +302,7 @@ export default function CarteInterieure({
         preferCanvas: true,
         attributionControl: false,
         center: [(sud + nord) / 2, (ouest + est) / 2],
-        zoom: cadreJour ? 5 : 4,
+        zoom: 4,
         minZoom: cadreJour ? 4 : 2,
         maxZoom: 13,
         zoomControl: true,
@@ -306,13 +330,12 @@ export default function CarteInterieure({
       const lieux = carte.getPane("lieux");
       if (lieux) lieux.style.zIndex = "640";
 
-      L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
-        { maxZoom: 13 },
-      ).addTo(carte);
-
       appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
       poserCadre(L, carte, cadreJour ? empriseDuJour(bbox) : bbox, !curseur);
+      const fond = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 13, updateWhenIdle: false },
+      ).addTo(carte);
       vueInitiale.current = true;
       carte.on("click", () => setSelection(null));
 
@@ -343,22 +366,48 @@ export default function CarteInterieure({
       });
       setPrete(true);
       let jourCadre = false;
+      let essaisFond = 0;
+      const revelerFond = () => {
+        const vue = carteRef.current;
+        if (!vue) return;
+        vue.invalidateSize();
+        window.clearTimeout(attenteFond);
+        attenteFond = window.setTimeout(() => {
+          const actuelle = carteRef.current;
+          if (!actuelle || detruite || essaisFond >= 3) return;
+          if (fondEncoreEnVol(actuelle) || fondPeint(actuelle)) return;
+          essaisFond += 1;
+          fond.redraw();
+        }, 600);
+      };
       observateur = new ResizeObserver(() => {
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
         const { width, height } = element.getBoundingClientRect();
-        if (jourCadre || width < 40 || height < 40 || curseur || !bbox) return;
-        jourCadre = true;
-        ouvrirSurJour(vue, bbox);
-        poserCadre(L, vue, empriseDuJour(bbox), true);
+        if (width < 40 || height < 40) return;
+        if (!jourCadre && cadreJour && bbox) {
+          jourCadre = true;
+          if (vue.getZoom() < 4) ouvrirSurJour(vue, bbox);
+          poserCadre(L, vue, empriseDuJour(bbox), true);
+        }
+        revelerFond();
       });
       observateur.observe(element);
+      visibilite = new IntersectionObserver(
+        (entrees) => {
+          if (entrees.some((entree) => entree.isIntersecting)) revelerFond();
+        },
+        { threshold: 0.2 },
+      );
+      visibilite.observe(element);
     });
 
     return () => {
       detruite = true;
+      window.clearTimeout(attenteFond);
       observateur?.disconnect();
+      visibilite?.disconnect();
       carte?.remove();
       carteRef.current = null;
       coucheRef.current = null;
