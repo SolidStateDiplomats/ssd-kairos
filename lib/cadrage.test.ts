@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { empriseTropLarge, lireCadreExplicite, resoudreCadrage } from "./cadrage.ts";
+
+const SAISON = [20, 15, 40, 37] as const;
+
+test("sans cadre explicite, l'année est gardée et l'emprise redevient celle de la saison", () => {
+  const cadrage = resoudreCadrage({
+    annee: -450,
+    bbox: [-20, -10, 80, 55],
+    cadreExplicite: false,
+    empriseSaison: SAISON,
+  });
+  assert.equal(cadrage.annee, -450);
+  assert.deepEqual(cadrage.bbox, [20, 15, 40, 37]);
+  assert.equal(cadrage.repriseSaison, true);
+});
+
+test("un cadre explicite et resserré est conservé", () => {
+  const cadrage = resoudreCadrage({
+    annee: -3000,
+    bbox: [25, 18, 36, 32],
+    cadreExplicite: true,
+    empriseSaison: SAISON,
+  });
+  assert.equal(cadrage.annee, -3000);
+  assert.deepEqual(cadrage.bbox, [25, 18, 36, 32]);
+  assert.equal(cadrage.repriseSaison, false);
+});
+
+test("un cadre explicite trop large retombe sur la saison", () => {
+  assert.equal(empriseTropLarge([0, 0, 61, 10]), true);
+  assert.equal(empriseTropLarge([0, 0, 20, 41]), true);
+  assert.equal(empriseTropLarge([0, 0, 60, 40]), false);
+  const cadrage = resoudreCadrage({
+    annee: 1960,
+    bbox: [-10, -5, 70, 50],
+    cadreExplicite: true,
+    empriseSaison: SAISON,
+  });
+  assert.equal(cadrage.annee, 1960);
+  assert.equal(cadrage.repriseSaison, true);
+});
+
+test("la colonne cadre_explicite absente vaut faux", () => {
+  assert.equal(lireCadreExplicite(undefined, false), false);
+  assert.equal(lireCadreExplicite(true, true), true);
+  assert.equal(lireCadreExplicite("true", true), true);
+  assert.equal(lireCadreExplicite(false, true), false);
+});

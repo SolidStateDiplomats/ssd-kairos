@@ -1,0 +1,161 @@
+import type { Feature, FeatureCollection, Geometry } from "geojson";
+
+export type ProprietesEntite = {
+  id?: string | null;
+  nom_source?: string | null;
+  nom_normalise?: string | null;
+  type_entite?: string | null;
+  subjecto?: string | null;
+  partof?: string | null;
+  precision_frontiere?: string | null;
+  derive?: boolean | null;
+  note_methode?: string | null;
+  non_distinguee_dans_source?: boolean | null;
+  annee?: number | null;
+  from_year?: number | null;
+  to_year?: number | null;
+  wikipedia?: string | null;
+  toponymes_historiques?: unknown;
+};
+
+const MOTIF_EGYPTE =
+  /egypt|égypte|egypte|ptolema|lagide|ankhwennefer|ânkhouenn|ankhouenn|united arab republic|république arabe unie|republique arabe unie/i;
+
+const LIBELLES_TYPE: Record<string, string> = {
+  empire: "Empire",
+  etat: "État",
+  zone_culturelle: "Zone culturelle",
+  sous_zone_derivee: "Sous-zone dérivée",
+};
+
+/** Notes d'ancrage reprises du prototype, uniquement quand l'Égypte est une entité distincte. */
+const NOTES_ANCRAGE: Record<number, string> = {
+  [-3000]: "Unification vers −3100 : première coupe où l'Égypte apparaît dans la source.",
+  [-2560]: "Pyramides de Gizeh : la source nomme encore cette période « Early Dynastic ».",
+  [-196]: "Pierre de Rosette. La révolte d'Ankhwennefer apparaît en Haute-Égypte.",
+  1960: "République arabe unie.",
+  1970: "République arabe unie.",
+};
+
+export function proprietes(feature: Feature): ProprietesEntite {
+  return (feature.properties ?? {}) as ProprietesEntite;
+}
+
+export function estSousZoneDerivee(props: ProprietesEntite): boolean {
+  return props.type_entite === "sous_zone_derivee";
+}
+
+/**
+ * Nom affiché tel quel. Quand aucun nom français n'existe,
+ * nom_normalise reprend le nom source : on ne le traduit pas.
+ */
+export function nomAffiche(props: ProprietesEntite): string {
+  const nom = (props.nom_normalise || props.nom_source || "").trim();
+  return nom || "Entité sans nom";
+}
+
+export function cleCouleur(props: ProprietesEntite): string {
+  return (props.nom_source || props.nom_normalise || "entité").trim();
+}
+
+export function estEntiteEgyptienne(props: ProprietesEntite): boolean {
+  const texte = [props.nom_source, props.nom_normalise, props.subjecto].filter(Boolean).join(" ");
+  return MOTIF_EGYPTE.test(texte);
+}
+
+export function aMettreEnAvant(props: ProprietesEntite, entitesDemandees: readonly string[] = []): boolean {
+  if (props.non_distinguee_dans_source) return true;
+  if (estEntiteEgyptienne(props)) return true;
+  if (entitesDemandees.length === 0) return false;
+  const noms = [props.nom_source, props.nom_normalise].map((nom) => (nom ?? "").trim().toLowerCase());
+  return entitesDemandees.some((demande) => noms.includes(demande.trim().toLowerCase()));
+}
+
+export function libelleType(type: string | null | undefined): string {
+  if (!type) return "non renseigné";
+  return LIBELLES_TYPE[type] ?? type.replaceAll("_", " ");
+}
+
+export function libellePrecision(precision: string | null | undefined): string {
+  if (!precision || precision.trim() === "" || precision.trim().toUpperCase() === "NULL") {
+    return "non renseignée";
+  }
+  return precision.trim();
+}
+
+function listerNoms(noms: string[]): string {
+  if (noms.length === 0) return "l'ensemble indiqué par la source";
+  if (noms.length === 1) return noms[0];
+  if (noms.length === 2) return `${noms[0]} et ${noms[1]}`;
+  return `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}`;
+}
+
+/** Bandeau : Égypte distinguée (note d'ancrage) ou intégrée à l'empire englobant. */
+export function noteEgypte(features: readonly Feature[], annee: number): string | null {
+  const englobants = new Set<string>();
+  for (const feature of features) {
+    const props = proprietes(feature);
+    if (!props.non_distinguee_dans_source) continue;
+    englobants.add(nomAffiche(props));
+  }
+  if (englobants.size > 0) {
+    return `Égypte non distinguée dans la source (intégrée à ${listerNoms([...englobants])}).`;
+  }
+  return NOTES_ANCRAGE[annee] ?? null;
+}
+
+export function preparerCouche(collection: FeatureCollection): FeatureCollection {
+  const features = (collection.features ?? []).filter((feature) => {
+    if (!feature.geometry) return false;
+    return !estSousZoneDerivee(proprietes(feature));
+  });
+  return { type: "FeatureCollection", features };
+}
+
+export function estCollection(valeur: unknown): valeur is FeatureCollection {
+  if (!valeur || typeof valeur !== "object") return false;
+  const candidat = valeur as FeatureCollection;
+  return candidat.type === "FeatureCollection" && Array.isArray(candidat.features);
+}
+
+export type ToponymeHistorique = {
+  nom: string;
+  latitude: number;
+  longitude: number;
+};
+
+function lireToponyme(valeur: unknown): ToponymeHistorique | null {
+  if (!valeur || typeof valeur !== "object") return null;
+  const candidat = valeur as { nom?: unknown; latitude?: unknown; longitude?: unknown };
+  if (typeof candidat.nom !== "string" || !candidat.nom.trim()) return null;
+  if (typeof candidat.latitude !== "number" || typeof candidat.longitude !== "number") return null;
+  if (Math.abs(candidat.latitude) > 90 || Math.abs(candidat.longitude) > 180) return null;
+  return { nom: candidat.nom.trim(), latitude: candidat.latitude, longitude: candidat.longitude };
+}
+
+/**
+ * Emplacement réservé aux futurs toponymes historiques en français.
+ * On n'affiche que ce que les données fournissent dans `toponymes_historiques`.
+ * Rien n'est inventé ici.
+ */
+export function toponymesHistoriques(features: readonly Feature[]): ToponymeHistorique[] {
+  const vus = new Set<string>();
+  const toponymes: ToponymeHistorique[] = [];
+  for (const feature of features) {
+    const brut = proprietes(feature).toponymes_historiques;
+    if (!Array.isArray(brut)) continue;
+    for (const entree of brut) {
+      const toponyme = lireToponyme(entree);
+      if (!toponyme) continue;
+      const cle = `${toponyme.nom}|${toponyme.latitude}|${toponyme.longitude}`;
+      if (vus.has(cle)) continue;
+      vus.add(cle);
+      toponymes.push(toponyme);
+    }
+  }
+  return toponymes;
+}
+
+export function geometrieUtile(geometrie: Geometry | null | undefined): geometrie is Geometry {
+  return Boolean(geometrie);
+}
