@@ -2,7 +2,7 @@ import type { FeatureCollection } from "geojson";
 import { cache } from "react";
 import { empriseSaison } from "../config/saison.ts";
 import { anneeChronologiqueLaPlusProche } from "./annees.ts";
-import { lireCadreExplicite, resoudreCadrage } from "./cadrage.ts";
+import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 import { estCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
 import {
   estParu,
@@ -329,8 +329,8 @@ function mapperPosition(ligne: Ligne | undefined): { annee: number; bbox: [numbe
   const nord = nombreCoordonnee(ligne.nord);
   if (annee == null) return null;
   const bbox =
-    ouest != null && sud != null && est != null && nord != null && sud < nord && ouest < est
-      ? ([ouest, sud, est, nord] as [number, number, number, number])
+    ouest != null && sud != null && est != null && nord != null
+      ? normaliserEmprise(ouest, sud, est, nord)
       : null;
   return {
     annee,
@@ -339,13 +339,18 @@ function mapperPosition(ligne: Ligne | undefined): { annee: number; bbox: [numbe
   };
 }
 
+const POSITION_VIDE = { ok: true as const, json: [] as unknown[] };
+
 async function lirePositionEpisode(id: string) {
   const filtre = `episode_id=eq.${encodeURIComponent(id)}&limit=1`;
   const avecCadre = await appeler(
     `/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.positionAvecCadre}`,
   );
+  if (!avecCadre.ok && positionIndisponible(avecCadre.statut)) return POSITION_VIDE;
   if (!avecCadre.ok && (avecCadre.statut === 400 || avecCadre.code === "42703" || avecCadre.code === "PGRST204")) {
-    return appeler(`/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.position}`);
+    const sansCadre = await appeler(`/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.position}`);
+    if (!sansCadre.ok && positionIndisponible(sansCadre.statut)) return POSITION_VIDE;
+    return sansCadre;
   }
   return avecCadre;
 }

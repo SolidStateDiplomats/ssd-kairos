@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { empriseTropLarge, lireCadreExplicite, resoudreCadrage } from "./cadrage.ts";
+import { empriseTropLarge, lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 
 const SAISON = [20, 15, 40, 37] as const;
 
@@ -40,6 +40,27 @@ test("un cadre explicite trop large retombe sur la saison", () => {
   });
   assert.equal(cadrage.annee, 1960);
   assert.equal(cadrage.repriseSaison, true);
+});
+
+test("un cadre qui franchit l'antiméridien ajoute 360 à est", () => {
+  assert.deepEqual(normaliserEmprise(170, 10, -170, 30), [170, 10, 190, 30]);
+  assert.equal(empriseTropLarge(normaliserEmprise(170, 10, -170, 30) ?? [0, 0, 0, 0]), false);
+  const cadrage = resoudreCadrage({
+    annee: 1960,
+    bbox: normaliserEmprise(170, 10, -170, 30),
+    cadreExplicite: true,
+    empriseSaison: SAISON,
+  });
+  assert.equal(cadrage.annee, 1960);
+  assert.deepEqual(cadrage.bbox, [170, 10, 190, 30]);
+  assert.equal(cadrage.repriseSaison, false);
+});
+
+test("un 401 ou un 403 sur la position n'est pas une erreur de page", () => {
+  assert.equal(positionIndisponible(401), true);
+  assert.equal(positionIndisponible(403), true);
+  assert.equal(positionIndisponible(404), false);
+  assert.equal(positionIndisponible(200), false);
 });
 
 test("la colonne cadre_explicite absente vaut faux", () => {

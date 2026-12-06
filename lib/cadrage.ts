@@ -10,6 +10,23 @@ export function empriseTropLarge(bbox: readonly [number, number, number, number]
 }
 
 /**
+ * Si ouest > est, le cadre franchit l'antiméridien.
+ * Leaflet reçoit alors est + 360, pour mesurer la largeur réelle.
+ */
+export function normaliserEmprise(ouest: number, sud: number, est: number, nord: number): Bbox | null {
+  if (![ouest, sud, est, nord].every((valeur) => Number.isFinite(valeur))) return null;
+  if (sud >= nord) return null;
+  const estCorrige = ouest > est ? est + 360 : est;
+  if (ouest >= estCorrige) return null;
+  return [ouest, sud, estCorrige, nord];
+}
+
+/** 401 ou 403 sur v_episode_position : pas de position, repli saison, sans échec. */
+export function positionIndisponible(statut: number): boolean {
+  return statut === 401 || statut === 403;
+}
+
+/**
  * L'année vient toujours de la vue. L'emprise de la vue n'est gardée que si
  * `cadre_explicite` est vrai et qu'elle reste dans les limites. Sinon, saison.
  */
