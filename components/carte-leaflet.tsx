@@ -95,9 +95,6 @@ function chargerHydrographie(): Promise<Couche[]> {
   return hydroPromise;
 }
 
-/** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
-const ZOOM_OUVERTURE_JOUR = 6;
-
 /** Le delta reste en haut du cadre. Assouan est le sud habituel ; la Nubie peut descendre jusqu'à 22°N. */
 const NORD_DELTA = 31.6;
 const SUD_ASSOUAN = 24.1;
@@ -167,45 +164,19 @@ function fondEncoreEnVol(carte: CarteLeaflet): boolean {
   return false;
 }
 
-function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
+/** Du delta à Assouan, vallée vers 31,5°E. Aucun empire n'entre dans ce cadre. */
+const CADRAGE_NIL: [[number, number], [number, number]] = [
+  [23.5, 29],
+  [32.2, 34],
+];
+
+function cadrerNil(carte: CarteLeaflet): boolean {
   const conteneur = carte.getContainer();
-  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return;
+  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return false;
   carte.invalidateSize();
-  const [ouest, sud, est, nord] = empriseNil(bbox);
-  const centreLng = (ouest + est) / 2;
-  carte.fitBounds(
-    [
-      [sud, ouest],
-      [nord, est],
-    ],
-    { padding: [28, 28], maxZoom: ZOOM_OUVERTURE_JOUR, animate: false },
-  );
-  let zoom = carte.getZoom();
-  if (nordVisible(carte) > NORD_DELTA + 1.2 && zoom < ZOOM_OUVERTURE_JOUR) zoom += 1;
-  const demi = demiLatitude(carte, zoom);
-  const lat = NORD_DELTA + 0.4 - demi;
-  carte.setView([lat, centreLng], zoom, { animate: false });
-  publierZoom(carte, { lat, lng: centreLng });
-}
-
-function demiLatitude(carte: CarteLeaflet, zoom: number): number {
-  const hauteur = carte.getContainer().clientHeight;
-  const echelle = 256 * 2 ** zoom;
-  const lat = 28;
-  const sinus = Math.sin((lat * Math.PI) / 180);
-  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
-  const nord = (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
-  return nord - lat;
-}
-
-function nordVisible(carte: CarteLeaflet): number {
-  const zoom = carte.getZoom();
-  const lat = carte.getCenter().lat;
-  const hauteur = carte.getContainer().clientHeight;
-  const echelle = 256 * 2 ** zoom;
-  const sinus = Math.sin((lat * Math.PI) / 180);
-  const yCentre = (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * echelle;
-  return (180 / Math.PI) * Math.atan(Math.sinh(Math.PI - (2 * Math.PI * (yCentre - hauteur / 2)) / echelle));
+  carte.fitBounds(CADRAGE_NIL, { padding: [12, 12], animate: false });
+  publierZoom(carte, carte.getCenter());
+  return true;
 }
 
 function appliquerVue(
@@ -218,7 +189,7 @@ function appliquerVue(
 ) {
   if (bbox) {
     if (contexteJour) {
-      ouvrirSurJour(carte, bbox);
+      carte.setView([27.85, 31.5], 5, { animate: false });
       return;
     }
     carte.fitBounds(
@@ -263,6 +234,25 @@ export default function CarteInterieure({
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
   const carteRef = useRef<CarteLeaflet | null>(null);
+  const hydroRef = useRef<Promise<void>>(Promise.resolve());
+  const coucheDessineeRef = useRef(false);
+  const cadrageFaitRef = useRef(false);
+
+  function demanderCadrage() {
+    if (curseur || cadrageFaitRef.current || !coucheDessineeRef.current) return;
+    void hydroRef.current.then(() => {
+      const vue = carteRef.current;
+      if (!vue || cadrageFaitRef.current) return;
+      vue.whenReady(() => {
+        requestAnimationFrame(() => {
+          const actuelle = carteRef.current;
+          if (!actuelle || cadrageFaitRef.current) return;
+          if (!cadrerNil(actuelle)) return;
+          cadrageFaitRef.current = true;
+        });
+      });
+    });
+  }
   const coucheRef = useRef<Layer | null>(null);
   const cadreRef = useRef<Layer | null>(null);
 
@@ -358,12 +348,14 @@ export default function CarteInterieure({
       carte = L.map(conteneur.current, {
         preferCanvas: true,
         attributionControl: false,
-        center: [(sud + nord) / 2, (ouest + est) / 2],
-        zoom: 4,
+        center: cadreJour ? [27.85, 31.5] : [(sud + nord) / 2, (ouest + est) / 2],
+        zoom: cadreJour ? 5 : 4,
         minZoom: cadreJour ? 4 : 2,
         maxZoom: 13,
+        zoomSnap: cadreJour ? 0.25 : 1,
         zoomControl: true,
       });
+      (carte.getContainer() as HTMLElement & { carteKairos?: CarteLeaflet }).carteKairos = carte;
       carteRef.current = carte;
       carte.createPane("eau");
       const eau = carte.getPane("eau");
@@ -396,7 +388,7 @@ export default function CarteInterieure({
       vueInitiale.current = true;
       carte.on("click", () => setSelection(null));
 
-      void chargerHydrographie()
+      hydroRef.current = chargerHydrographie()
         .then((couches) => {
           if (detruite || !carte) return;
           for (const donnees of couches) {
@@ -422,8 +414,6 @@ export default function CarteInterieure({
         requestAnimationFrame(() => carte?.invalidateSize());
       });
       setPrete(true);
-      let jourCadre = false;
-      let tailleVue = "";
       let essaisFond = 0;
       const revelerFond = () => {
         const vue = carteRef.current;
@@ -444,14 +434,9 @@ export default function CarteInterieure({
         vue.invalidateSize();
         const { width, height } = element.getBoundingClientRect();
         if (width < 40 || height < 40) return;
-        const taille = `${Math.round(width)}x${Math.round(height)}`;
-        if (cadreJour && bbox && taille !== tailleVue) {
-          tailleVue = taille;
-          ouvrirSurJour(vue, bbox);
-          if (!jourCadre) {
-            jourCadre = true;
-            poserCadre(L, vue, empriseDuJour(bbox), true);
-          }
+        if (cadreJour && !cadrageFaitRef.current) {
+          poserCadre(L, vue, empriseDuJour(bbox), true);
+          demanderCadrage();
         }
         revelerFond();
       });
@@ -483,6 +468,7 @@ export default function CarteInterieure({
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
     const jour = !curseur && Boolean(bbox);
+    if (jour) return;
     appliquerVue(carte, bbox, centre, zoom, false, jour);
     let annule = false;
     void bibliotheque().then((L) => {
@@ -579,7 +565,11 @@ export default function CarteInterieure({
       carte.removeLayer(toponymesRef.current);
       toponymesRef.current = null;
     }
-    if (!couche) return;
+    if (!couche) {
+      coucheDessineeRef.current = true;
+      demanderCadrage();
+      return;
+    }
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
@@ -620,12 +610,8 @@ export default function CarteInterieure({
         },
       ).addTo(carteRef.current);
       coucheRef.current = groupe;
-      requestAnimationFrame(() => {
-        const vue = carteRef.current;
-        if (!vue) return;
-        vue.invalidateSize();
-        if (!curseur && bbox) ouvrirSurJour(vue, bbox);
-      });
+      coucheDessineeRef.current = true;
+      demanderCadrage();
 
       const toponymes = toponymesHistoriques(couche.features);
       if (toponymes.length > 0) {
@@ -767,7 +753,9 @@ export default function CarteInterieure({
           Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
         </p>
       ) : null}
-      <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
+      <div
+        className={`relative min-w-0 overflow-hidden ${curseur ? "min-h-[20rem] flex-1" : "h-[300px] w-full max-w-[270px] shrink-0 md:h-[380px] md:max-w-[320px]"}`}
+      >
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
