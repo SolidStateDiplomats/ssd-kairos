@@ -22,7 +22,7 @@ export function ElementsQuestion({ elements }: { elements: readonly ElementCarte
           <li key={element.id} className="min-w-0">
             <Link
               href={`/jour/${element.id}`}
-              className="flex h-full min-w-0 gap-4 rounded-2xl border border-ligne bg-ciel p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
+              className="flex h-full min-w-0 gap-4 rounded-2xl border border-ligne border-l-4 border-l-terre bg-ciel p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-terre font-serif text-xl text-white">
                 {element.rang}
@@ -38,7 +38,7 @@ export function ElementsQuestion({ elements }: { elements: readonly ElementCarte
           </li>
         ) : (
           <li key={`verrou-${element.rang}`} className="min-w-0">
-            <div aria-disabled="true" className="flex h-full gap-4 rounded-2xl border border-dashed border-ligne bg-papier p-4 text-mute">
+            <div aria-disabled="true" className="flex h-full gap-4 rounded-2xl border border-dashed border-olivier bg-olivier-clair p-4 text-encre">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-olivier font-serif text-xl text-olivier">
                 {element.rang}
               </span>

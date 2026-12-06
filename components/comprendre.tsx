@@ -74,7 +74,7 @@ function Phrase({ texte }: { texte: string | null }) {
 
 function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: readonly JalonAffiche[]; noeuds: readonly NoeudAffiche[] }) {
   return (
-    <section className="mt-8" aria-labelledby="quand-titre">
+    <section className="mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
       <h3 id="quand-titre" className="font-serif text-2xl">
         Quand
       </h3>
@@ -121,7 +121,7 @@ function Ou({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-10" aria-labelledby="ou-titre">
+    <section className="mt-6 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="ou-titre">
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
@@ -147,7 +147,7 @@ function Pourquoi({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-10" aria-labelledby="pourquoi-titre">
+    <section className="mt-6 rounded-2xl bg-terre-clair px-4 py-5 sm:px-6" aria-labelledby="pourquoi-titre">
       <h3 id="pourquoi-titre" className="font-serif text-2xl">
         Pourquoi
       </h3>
@@ -155,7 +155,7 @@ function Pourquoi({
       {liens.length > 0 ? (
         <ol className="mt-4 max-w-[70ch] space-y-4">
           {liens.map((lien, index) => (
-            <li key={`${lien.ordre}-${index}`} className="min-w-0 rounded-xl border border-olivier bg-ciel p-4">
+            <li key={`${lien.ordre}-${index}`} className="min-w-0 rounded-xl border border-terre bg-papier p-4">
               <p className="font-serif text-lg leading-snug break-words">{lien.source}</p>
               <p className="my-2 text-sm text-terre">
                 {lien.relation ? `${lien.relation} ` : ""}→
@@ -165,7 +165,7 @@ function Pourquoi({
           ))}
         </ol>
       ) : null}
-      <Noeuds noeuds={noeuds} titrePourRoleNul={noeuds.some((noeud) => noeud.couche == null)} />
+      <Noeuds noeuds={noeuds} enLien titrePourRoleNul={noeuds.some((noeud) => noeud.couche == null)} />
     </section>
   );
 }
@@ -180,7 +180,7 @@ function Qui({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-10" aria-labelledby="qui-titre">
+    <section className="mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
       <h3 id="qui-titre" className="font-serif text-2xl">
         Qui
       </h3>
@@ -195,12 +195,26 @@ function Qui({
           ))}
         </ul>
       ) : null}
-      <Noeuds noeuds={noeuds} />
+      <Noeuds noeuds={noeuds} enLien />
     </section>
   );
 }
 
-function Noeuds({ noeuds, titrePourRoleNul = false }: { noeuds: readonly NoeudAffiche[]; titrePourRoleNul?: boolean }) {
+function secondLigne(noeud: NoeudAffiche): string | null {
+  if (noeud.description) return noeud.description;
+  const relation = noeud.liens.find((lien) => lien.titre && lien.titre !== noeud.libelle)?.titre ?? null;
+  return relation;
+}
+
+function Noeuds({
+  noeuds,
+  titrePourRoleNul = false,
+  enLien = false,
+}: {
+  noeuds: readonly NoeudAffiche[];
+  titrePourRoleNul?: boolean;
+  enLien?: boolean;
+}) {
   if (noeuds.length === 0) return null;
   const trier = (groupe: GroupeNoeud) => noeuds.filter((noeud) => noeud.groupe === groupe).sort((a, b) => a.ordre - b.ordre);
   const lies = trier("lie");
@@ -221,9 +235,10 @@ function Noeuds({ noeuds, titrePourRoleNul = false }: { noeuds: readonly NoeudAf
           {groupe.titre ? <h4 className="font-serif text-xl">{groupe.titre}</h4> : null}
           <ul className="mt-3 space-y-3">
             {groupe.liste.map((noeud) => {
+              if (enLien) return <NoeudLien key={noeud.id} noeud={noeud} />;
               const developpable = Boolean(noeud.description) || noeud.liens.length > 0 || noeud.fictif;
               return (
-                <li key={noeud.id} className="min-w-0 rounded-xl border border-olivier bg-ciel">
+                <li key={noeud.id} className="min-w-0 rounded-xl border border-olivier bg-papier">
                   {developpable ? (
                     <details className="group">
                       <summary className="cursor-pointer list-none px-4 py-3 font-serif text-lg break-words [&::-webkit-details-marker]:hidden">
@@ -260,5 +275,42 @@ function Noeuds({ noeuds, titrePourRoleNul = false }: { noeuds: readonly NoeudAf
         </div>
       ))}
     </div>
+  );
+}
+
+function NoeudLien({ noeud }: { noeud: NoeudAffiche }) {
+  const ligne = secondLigne(noeud);
+  const seul = noeud.liens.length === 1 ? noeud.liens[0] : null;
+  const contenu = (
+    <>
+      <span className="block font-serif text-lg leading-snug break-words text-encre">{noeud.libelle}</span>
+      {ligne ? <span className="mt-1 block text-sm leading-relaxed text-mute">{ligne}</span> : null}
+      {noeud.fictif ? <span className="mt-1 block text-sm text-mute">Exemple</span> : null}
+    </>
+  );
+  if (seul) {
+    return (
+      <li className="min-w-0">
+        <Link href={seul.href} className="block min-w-0 rounded-xl border border-olivier bg-papier px-4 py-3 hover:border-mer">
+          {contenu}
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li className="min-w-0 rounded-xl border border-olivier bg-papier px-4 py-3">
+      {contenu}
+      {noeud.liens.length > 1 ? (
+        <ul className="mt-2 space-y-1">
+          {noeud.liens.map((lien, index) => (
+            <li key={`${lien.href}-${index}`} className="min-w-0 break-words">
+              <Link href={lien.href} className="text-sm text-mer underline-offset-2 hover:underline">
+                {lien.titre}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
   );
 }

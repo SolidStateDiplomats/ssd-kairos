@@ -23,7 +23,7 @@ export function BandeauQuestion({ url, generee, alt, saisonNom, debutAnnee, finA
     const legende = [saisonNom, periode(debutAnnee, finAnnee)].filter(Boolean).join(" · ");
     return (
       <div className="max-w-full">
-        <div className={`flex items-end overflow-hidden rounded-2xl border border-ligne bg-gradient-to-br from-ciel to-papier px-5 py-4 ${hauteur}`}>
+        <div className={`flex items-end overflow-hidden rounded-2xl border-2 border-mer bg-gradient-to-br from-mer/25 via-ciel to-olivier-clair px-5 py-4 ${hauteur}`}>
           {legende ? <p className="font-serif text-lg text-encre/80">{legende}</p> : null}
         </div>
         {mention}
@@ -32,7 +32,7 @@ export function BandeauQuestion({ url, generee, alt, saisonNom, debutAnnee, finA
   }
   return (
     <figure className="max-w-full">
-      <div className={`relative overflow-hidden rounded-2xl border border-ligne ${hauteur}`}>
+      <div className={`relative overflow-hidden rounded-2xl border-2 border-mer ${hauteur}`}>
         {/* L'adresse Storage n'est connue qu'à la lecture. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={url} alt={alt} className="absolute inset-0 h-full w-full object-cover" />

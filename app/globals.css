@@ -10,7 +10,10 @@
   /* Blanc chaulé, fond de page. */
   --color-papier: #fbfaf6;
   /* Ciel clair : cartes, bandeaux, surfaces. */
-  --color-ciel: #e6f1f8;
+  --color-ciel: #d7ebf6;
+  /* Lavis d'olivier et de terre cuite, assez clairs pour le texte encre (AA). */
+  --color-olivier-clair: #e3edc8;
+  --color-terre-clair: #f6ddd4;
   --color-carte: #e6f1f8;
   --color-ligne: #b7d0e2;
   /* Bleu de mer : liens, accents, boutons. */

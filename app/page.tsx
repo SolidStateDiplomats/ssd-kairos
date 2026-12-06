@@ -2,9 +2,10 @@ import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BandeauQuestion } from "@/components/bandeau-question";
+import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
 import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
-import { lireAccueilQuestions, type AccueilLu, type QuestionCarte } from "@/lib/kairos-data";
+import { lireAccueilQuestions, lireQuestion, type AccueilLu, type ElementCarte, type QuestionCarte } from "@/lib/kairos-data";
 
 export default function PageAccueil() {
   return (
@@ -28,10 +29,19 @@ async function AccueilCache() {
   cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
   const resultat = await lireAccueilQuestions();
   if (resultat.etat === "erreur") throw new Error("chargement");
-  return <AccueilAffiche resultat={resultat} />;
+  if (resultat.etat === "vide") return <AccueilAffiche resultat={resultat} elements={[]} />;
+  const question = await lireQuestion(resultat.courante.id);
+  if (question.etat === "erreur") throw new Error("chargement");
+  return <AccueilAffiche resultat={resultat} elements={question.etat === "ok" ? question.elements : []} />;
 }
 
-function AccueilAffiche({ resultat }: { resultat: Exclude<AccueilLu, { etat: "erreur" }> }) {
+function AccueilAffiche({
+  resultat,
+  elements,
+}: {
+  resultat: Exclude<AccueilLu, { etat: "erreur" }>;
+  elements: readonly ElementCarte[];
+}) {
   if (resultat.etat === "vide") {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
@@ -61,6 +71,22 @@ function AccueilAffiche({ resultat }: { resultat: Exclude<AccueilLu, { etat: "er
           Lire la question
         </Link>
       </p>
+      <section className="mt-14 rounded-2xl bg-ciel px-4 py-6 sm:px-6" aria-labelledby="jours-titre">
+        <h2 id="jours-titre" className="font-serif text-2xl">
+          Les sept jours
+        </h2>
+        <div className="mt-4">
+          <ElementsQuestion elements={elements} />
+        </div>
+        <p className="mt-6">
+          <Link
+            href="/carte"
+            className="inline-flex rounded-full bg-olivier px-5 py-2.5 text-sm font-medium text-white hover:bg-mer-profond"
+          >
+            Voir la carte
+          </Link>
+        </p>
+      </section>
       {precedentes.length > 0 ? (
         <section className="mt-14" aria-labelledby="precedentes-titre">
           <h2 id="precedentes-titre" className="font-serif text-2xl">
