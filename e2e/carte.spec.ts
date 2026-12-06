@@ -154,7 +154,7 @@ test("une année absente se rabat sur la date publiée la plus proche", async ({
   await carteDessinee(page);
 });
 
-test("chaque jour s'ouvre sur la zone du Nil", async ({ page }) => {
+test("chaque jour montre l'Égypte et sa légende sans quitter l'écran", async ({ page }) => {
   test.setTimeout(180_000);
   await page.goto("/");
   await page.getByRole("link", { name: "Lire la question" }).first().click();
@@ -172,8 +172,39 @@ test("chaque jour s'ouvre sur la zone du Nil", async ({ page }) => {
   expect(hrefs.length).toBeGreaterThanOrEqual(7);
   for (const href of hrefs) {
     await page.goto(href);
+    await page.getByRole("heading", { name: "Où", exact: true }).evaluate((element) => {
+      element.scrollIntoView({ block: "start" });
+    });
     await carteDessinee(page);
     await cadreJourVisible(page);
+    const vue = await page.evaluate(() => {
+      const cadre = document.querySelector("[data-carte-jour]");
+      const carte = cadre?.querySelector(".leaflet-container");
+      const attribution = cadre?.querySelector("[data-attribution]");
+      if (!cadre || !carte || !attribution) return null;
+      const tuile = carte.querySelector(".leaflet-tile")?.getAttribute("src") ?? "";
+      const niveau = Number(tuile.split("/tile/")[1]?.split("/")[0]);
+      const zone = carte.getBoundingClientRect();
+      const legende = attribution.getBoundingClientRect();
+      const cadreZone = cadre.getBoundingClientRect();
+      return {
+        niveau,
+        centreY: zone.top + zone.height / 2,
+        hautLegende: legende.top,
+        basLegende: legende.bottom,
+        hautCarte: zone.top,
+        basCadre: cadreZone.bottom,
+        fenetre: window.innerHeight,
+      };
+    });
+    expect(vue).toBeTruthy();
+    expect(vue!.niveau).toBeGreaterThanOrEqual(4);
+    expect(vue!.niveau).toBeLessThanOrEqual(6);
+    expect(vue!.centreY).toBeGreaterThan(0);
+    expect(vue!.centreY).toBeLessThan(vue!.fenetre);
+    expect(vue!.hautLegende).toBeGreaterThanOrEqual(vue!.hautCarte);
+    expect(vue!.basLegende).toBeLessThanOrEqual(vue!.basCadre + 1);
+    expect(vue!.basLegende).toBeLessThanOrEqual(vue!.fenetre + 1);
     await expect(page.getByText("Couche indisponible pour cette date.")).toHaveCount(0);
   }
 });

@@ -272,10 +272,14 @@ export default function CarteInterieure({
 
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
+      const cadreJour = !curseur && Boolean(bbox);
+      const [ouest, sud, est, nord] = cadreJour ? empriseDuJour(bbox) : empriseSaison();
       carte = L.map(conteneur.current, {
         preferCanvas: true,
         attributionControl: false,
-        minZoom: 2,
+        center: [(sud + nord) / 2, (ouest + est) / 2],
+        zoom: cadreJour ? 5 : 4,
+        minZoom: cadreJour ? 4 : 2,
         maxZoom: 13,
         zoomControl: true,
       });
@@ -307,7 +311,6 @@ export default function CarteInterieure({
         { maxZoom: 13 },
       ).addTo(carte);
 
-      const cadreJour = !curseur && Boolean(bbox);
       appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
       poserCadre(L, carte, cadreJour ? empriseDuJour(bbox) : bbox, !curseur);
       vueInitiale.current = true;
@@ -506,7 +509,12 @@ export default function CarteInterieure({
         },
       ).addTo(carteRef.current);
       coucheRef.current = groupe;
-      requestAnimationFrame(() => carteRef.current?.invalidateSize());
+      requestAnimationFrame(() => {
+        const vue = carteRef.current;
+        if (!vue) return;
+        vue.invalidateSize();
+        if (!curseur && bbox && vue.getZoom() < 4) ouvrirSurJour(vue, bbox);
+      });
 
       const toponymes = toponymesHistoriques(couche.features);
       if (toponymes.length > 0) {
@@ -530,7 +538,7 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant, prete]);
+  }, [couche, entitesEnAvant, prete, curseur, bbox]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -642,7 +650,7 @@ export default function CarteInterieure({
           Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
         </p>
       ) : null}
-      <div className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden">
+      <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
