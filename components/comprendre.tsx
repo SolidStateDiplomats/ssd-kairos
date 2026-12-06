@@ -188,7 +188,7 @@ function LiensCausaux({ liens, noeuds }: { liens: readonly LienCausal[]; noeuds:
             <ol className={`list-decimal space-y-2 pl-5 ${titre ? "mt-3" : ""}`}>
               {groupe.faits.map((fait) => (
                 <li key={fait.cle} className="font-serif text-lg leading-snug break-words">
-                  {enonceAffiche(fait.enonce)}
+                  {enonceAffiche(fait.enonce, fait.libelleSource)}
                 </li>
               ))}
             </ol>
@@ -238,7 +238,7 @@ function Qui({
 }
 
 function secondLigne(noeud: NoeudAffiche): string | null {
-  if (noeud.description) return noeud.description;
+  if (noeud.description) return enonceAffiche(noeud.description);
   const relation = noeud.liens.find((lien) => lien.titre && lien.titre !== noeud.libelle)?.titre ?? null;
   return relation;
 }
@@ -288,7 +288,7 @@ function Noeuds({
                       </summary>
                       <div className="space-y-3 px-4 pb-4 text-sm leading-relaxed">
                         {noeud.fictif ? <p className="text-mute">Exemple</p> : null}
-                        {noeud.description ? <p>{noeud.description}</p> : null}
+                        {noeud.description ? <p>{enonceAffiche(noeud.description)}</p> : null}
                         {noeud.liens.length > 0 ? (
                           <ul className="space-y-1">
                             {noeud.liens.map((lien, index) => (
