@@ -1,6 +1,8 @@
 /* Uniquement la carte : le thème du site n'est pas modifié ici. */
 
 .carte-monde.leaflet-container {
+  width: 100%;
+  height: 100%;
   background: #1f7eb8;
 }
 

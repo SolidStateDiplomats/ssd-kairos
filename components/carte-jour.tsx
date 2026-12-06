@@ -6,7 +6,10 @@ import type { PropsCarte } from "@/lib/types-carte";
 const Carte = dynamic(() => import("@/components/carte").then((mod) => mod.Carte), {
   ssr: false,
   loading: () => (
-    <div className="h-[300px] w-full max-w-[270px] bg-[#e7e2da] md:h-[380px] md:max-w-[320px]" aria-hidden="true" />
+    <div
+      className="h-[300px] w-full max-w-[14rem] rounded-2xl border border-ligne bg-[#e7e2da] md:h-[380px] md:max-w-[20rem]"
+      aria-hidden="true"
+    />
   ),
 });
 
