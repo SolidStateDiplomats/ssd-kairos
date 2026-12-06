@@ -1,10 +1,17 @@
-import { cacheLife } from "next/cache";
+import { cacheLife, cacheTag } from "next/cache";
 import { NextResponse } from "next/server";
-import { MESSAGE_COUCHE_INDISPONIBLE, VERSION_NOMS, lireCouchePourAnnee, retenirCouche } from "@/lib/donnees";
+import {
+  ETIQUETTE_COUCHES,
+  MESSAGE_COUCHE_INDISPONIBLE,
+  VERSION_NOMS,
+  etiquetteCouche,
+  lireCouchePourAnnee,
+  retenirCouche,
+} from "@/lib/donnees";
 
 const ENTETES_OK = {
-  "Cache-Control": "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
-  "Vercel-CDN-Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800",
+  "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=60",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=3600, stale-while-revalidate=60",
 };
 
 const ENTETES_ERREUR = {
@@ -12,10 +19,15 @@ const ENTETES_ERREUR = {
   "Vercel-CDN-Cache-Control": "no-store",
 };
 
-/** Succès seulement : une erreur levée n'entre pas dans ce cache. `version` entre dans la clé. */
+/**
+ * Succès seulement : une erreur levée n'entre pas dans ce cache.
+ * `version` entre dans la clé. Une heure, puis le tag permet de purger l'année.
+ */
 async function coucheEnCache(annee: number, version: string) {
   "use cache";
-  cacheLife({ stale: 3600, revalidate: 86400, expire: 604800 });
+  cacheLife({ stale: 60, revalidate: 3600, expire: 86400 });
+  cacheTag(etiquetteCouche(annee));
+  cacheTag(ETIQUETTE_COUCHES);
   if (!version) throw new Error("version");
   return lireCouchePourAnnee(annee);
 }
