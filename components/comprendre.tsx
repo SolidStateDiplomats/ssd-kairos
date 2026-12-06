@@ -23,6 +23,30 @@ function phraseDe(phrases: readonly PhraseCouche[], couche: Couche): string | nu
   return phrases.find((phrase) => phrase.couche === couche)?.phrase ?? null;
 }
 
+export function presenceComprendre(entree: {
+  jalons: readonly JalonAffiche[];
+  cadrage: CadrageElement | null;
+  noeuds: readonly NoeudAffiche[];
+  civilisations: readonly CivilisationAffiche[];
+  phrases: readonly PhraseCouche[];
+  liensCausaux: readonly LienCausal[];
+  exemples: boolean;
+}): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
+  const frise = garder(entree.jalons, entree.exemples);
+  const tous = garder(entree.noeuds, entree.exemples);
+  const peuples = garder(entree.civilisations, entree.exemples).filter((peuple) => peuple.nom);
+  const fleches = garder(entree.liensCausaux, entree.exemples);
+  const de = (couche: Couche) => tous.filter((noeud) => noeud.couche === couche);
+  const sansCouche = tous.filter((noeud) => noeud.couche == null);
+  return {
+    quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0 || de("quand").length > 0,
+    ou: Boolean(phraseDe(entree.phrases, "ou")) || entree.cadrage != null || de("ou").length > 0,
+    pourquoi:
+      Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
+    qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0 || de("qui").length > 0,
+  };
+}
+
 export function Comprendre({
   jalons,
   cadrage,
@@ -50,10 +74,15 @@ export function Comprendre({
   const ouPhrase = phraseDe(phrases, "ou");
   const pourquoiPhrase = phraseDe(phrases, "pourquoi");
   const quiPhrase = phraseDe(phrases, "qui");
-  const montreQuand = Boolean(quandPhrase) || frise.length > 0 || de("quand").length > 0;
-  const montreOu = Boolean(ouPhrase) || cadrage != null || de("ou").length > 0;
-  const montrePourquoi = Boolean(pourquoiPhrase) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0;
-  const montreQui = Boolean(quiPhrase) || peuples.length > 0 || de("qui").length > 0;
+  const { quand: montreQuand, ou: montreOu, pourquoi: montrePourquoi, qui: montreQui } = presenceComprendre({
+    jalons,
+    cadrage,
+    noeuds,
+    civilisations,
+    phrases,
+    liensCausaux,
+    exemples,
+  });
   if (!montreQuand && !montreOu && !montrePourquoi && !montreQui) return null;
   return (
     <section className="mt-12" aria-labelledby="comprendre-titre">
@@ -77,7 +106,7 @@ function Phrase({ texte }: { texte: string | null }) {
 
 function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: readonly JalonAffiche[]; noeuds: readonly NoeudAffiche[] }) {
   return (
-    <section className="mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
+    <section id="quand" className="ancre-jour mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
       <h3 id="quand-titre" className="font-serif text-2xl">
         Quand
       </h3>
@@ -133,7 +162,7 @@ function Ou({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre">
+    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre">
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
@@ -162,7 +191,7 @@ function Pourquoi({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-6 rounded-2xl bg-terre-clair px-4 py-5 sm:px-6" aria-labelledby="pourquoi-titre">
+    <section id="pourquoi" className="ancre-jour mt-6 rounded-2xl bg-terre-clair px-4 py-5 sm:px-6" aria-labelledby="pourquoi-titre">
       <h3 id="pourquoi-titre" className="font-serif text-2xl">
         Pourquoi
       </h3>
@@ -269,7 +298,7 @@ function Qui({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section className="mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
+    <section id="qui" className="ancre-jour mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
       <h3 id="qui-titre" className="font-serif text-2xl">
         Qui
       </h3>

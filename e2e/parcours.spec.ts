@@ -38,6 +38,12 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
 
   await page.locator("a[href^='/jour/']").first().click();
   await expect(page.getByRole("heading", { name: "Comprendre" })).toBeVisible();
+  const sommaire = page.getByRole("navigation", { name: "Sommaire" });
+  await expect(sommaire.getByRole("link", { name: "Récit" })).toBeVisible();
+  await expect(sommaire.getByRole("link", { name: "Quand" })).toBeVisible();
+  await expect(sommaire.getByRole("link", { name: "Sources" })).toBeVisible();
+  await sommaire.getByRole("link", { name: "Sources" }).click();
+  await expect(page.locator("#sources")).toBeInViewport();
   const quand = page.getByRole("region", { name: "Quand" });
   await expect(quand.locator("[aria-current='step']")).toContainText("Jour 1");
   await expect(quand.locator("[aria-current='step']")).toContainText("vers 3000 av. J.-C.");

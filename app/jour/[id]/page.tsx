@@ -1,7 +1,8 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Comprendre } from "@/components/comprendre";
+import { Comprendre, presenceComprendre } from "@/components/comprendre";
+import { SommaireJour } from "@/components/sommaire-jour";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
@@ -93,6 +94,25 @@ async function Jour({ id }: { id: string }) {
           href={`/api/couche/${encodeURIComponent(String(anneeCarte))}?v=${VERSION_NOMS}`}
         />
       ) : null}
+      <SommaireJour
+        entrees={[
+          corps ? { id: "recit", libelle: "Récit" } : null,
+          ...Object.entries(
+            presenceComprendre({
+              jalons: element.jalons,
+              cadrage: element.cadrage,
+              noeuds: element.noeuds,
+              civilisations: element.civilisations,
+              phrases: element.phrases,
+              liensCausaux: element.liensCausaux,
+              exemples: EXEMPLES,
+            }),
+          )
+            .filter((entree) => entree[1])
+            .map(([id]) => ({ id, libelle: id === "ou" ? "Où" : id[0].toUpperCase() + id.slice(1) })),
+          { id: "sources", libelle: "Sources" },
+        ].filter((entree): entree is { id: string; libelle: string } => entree != null)}
+      />
       <p>
         <Link href={`/question/${element.questionId}`} className="text-sm text-mer underline-offset-2 hover:underline">
           {element.questionTitre}
@@ -111,7 +131,7 @@ async function Jour({ id }: { id: string }) {
         <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
         {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}
         {corps ? (
-          <div className="mt-6">
+          <div id="recit" className="ancre-jour mt-6">
             <TexteLong
               texte={corps}
               liens={liensRenvois(
@@ -151,7 +171,7 @@ function Attribution({ texte }: { texte: string | null }) {
 function References({ references, attribution }: { references: readonly ReferenceAffiche[]; attribution: string | null }) {
   if (references.length === 0) {
     return (
-      <section className="mx-auto mt-10 max-w-[70ch]" id="sources">
+      <section className="ancre-jour mx-auto mt-10 max-w-[70ch]" id="sources">
         <h2 className="font-serif text-2xl">Sources</h2>
         <p className="mt-3 text-mute">Aucune source n’est publiée pour ce jour.</p>
         <Attribution texte={attribution} />
@@ -164,7 +184,7 @@ function References({ references, attribution }: { references: readonly Referenc
     if (!sources.has(cle)) sources.set(cle, reference);
   }
   return (
-    <section className="mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
+    <section className="ancre-jour mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
         <h2 id="sources-titre" className="font-serif text-2xl">
           Sources
         </h2>
