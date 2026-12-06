@@ -2,7 +2,7 @@
 
 import type { Feature, FeatureCollection } from "geojson";
 import type { Layer, Map as CarteLeaflet, PathOptions } from "leaflet";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
 import { libelleLicence } from "@/lib/licences";
@@ -18,6 +18,7 @@ import {
   libelleType,
   nomAffiche,
   noteEgypte,
+  titreFiche,
   proprietes,
   toponymesHistoriques,
   type ProprietesEntite,
@@ -50,8 +51,11 @@ function htmlInfobulle(props: ProprietesEntite): string {
   const lignes = [
     `<strong>${echapper(nomAffiche(props))}</strong>`,
     `Type : ${echapper(libelleType(props.type_entite))}`,
-    `Précision de la frontière : ${echapper(libellePrecision(props.precision_frontiere))}`,
   ];
+  const precision = libellePrecision(props.precision_frontiere);
+  if (precision !== "non renseignée") {
+    lignes.push(`Précision de la frontière : ${echapper(precision)}`);
+  }
   if (props.from_year != null && props.to_year != null) {
     lignes.push(`Intervalle : ${echapper(formaterAnnee(props.from_year))} – ${echapper(formaterAnnee(props.to_year))}`);
   }
@@ -381,6 +385,7 @@ export default function CarteInterieure({
             layer.bindTooltip(htmlInfobulle(props), { sticky: true, className: "infobulle-empire", opacity: 1 });
             layer.on("click", (evenement) => {
               L.DomEvent.stopPropagation(evenement);
+              layer.closeTooltip();
               choisirRef.current(props);
             });
           },
@@ -497,13 +502,18 @@ export default function CarteInterieure({
   const detailEnCours = Boolean(selection?.id && detailPour !== selection.id);
   const detailCourant = detailPour === selection?.id ? detail : null;
   const wiki = lienWikipedia(detailCourant?.wikipedia ?? selection?.wikipedia);
-  const nomSelection = selection ? nomAffiche(selection) : "";
-  const nomSourceDifferent =
-    selection?.nom_source &&
-    selection.nom_normalise &&
-    selection.nom_source.trim().localeCompare(selection.nom_normalise.trim(), "fr", { sensitivity: "accent" }) !== 0
-      ? selection.nom_source
-      : null;
+  const fiche = selection ? titreFiche(selection) : null;
+  const typeFiche = selection ? libelleType(selection.type_entite) : "";
+  const typeAffiche = typeFiche && typeFiche !== "non renseigné" ? typeFiche : "";
+  const intervalle =
+    detailCourant?.fromYear != null && detailCourant.toYear != null
+      ? `${formaterAnnee(detailCourant.fromYear)} – ${formaterAnnee(detailCourant.toYear)}`
+      : "";
+  const licence = detailCourant?.sourceLicence ? libelleLicence(detailCourant.sourceLicence) : null;
+  useEffect(() => {
+    conteneur.current?.classList.toggle("fiche-ouverte", Boolean(selection));
+  }, [selection]);
+  const note = detailCourant?.noteMethode?.trim() ?? "";
 
   return (
     <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`} data-carte>
@@ -524,64 +534,44 @@ export default function CarteInterieure({
             </p>
           </div>
         ) : null}
-        {selection ? (
-          <aside className="absolute top-3 right-3 z-[700] max-h-[70%] w-[min(22rem,calc(100%-1.5rem))] overflow-auto rounded-xl border border-ligne bg-carte p-4 shadow-lg">
-            <button
-              type="button"
-              className="absolute top-2 right-3 text-mute"
-              aria-label="Fermer"
-              onClick={() => setSelection(null)}
-            >
-              ×
-            </button>
-            <h2 className="pr-6 font-serif text-lg">{nomSelection}</h2>
-            <dl className="mt-2 grid grid-cols-[7rem_1fr] gap-x-2 gap-y-1 text-sm">
-              {nomSourceDifferent ? (
-                <>
-                  <dt className="text-mute">Nom source</dt>
-                  <dd>{nomSourceDifferent}</dd>
-                </>
+        {selection && fiche ? (
+          <aside
+            data-fiche
+            className="fiche-zone absolute top-2 right-2 z-[1100] flex w-[min(22rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border border-ligne bg-carte shadow-lg"
+          >
+            <div className="flex items-start gap-2 px-4 pt-3">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-serif text-lg leading-snug">{fiche.titre}</h2>
+                {fiche.nomSource ? (
+                  <p className="mt-0.5 text-xs leading-snug text-mute">nom dans la source : {fiche.nomSource}</p>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="shrink-0 px-1 text-lg leading-none text-mute"
+                aria-label="Fermer"
+                onClick={() => setSelection(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="overflow-y-auto px-4 pt-2 pb-4">
+              <LigneFiche
+                type={typeAffiche}
+                intervalle={intervalle}
+                wiki={wiki}
+                sourceLibelle={detailCourant?.sourceLibelle ?? ""}
+                sourceUrl={detailCourant?.sourceUrl ?? ""}
+                licence={licence ?? ""}
+              />
+              {note ? (
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-xs text-mute">Détails techniques</summary>
+                  <p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap text-mute">{note}</p>
+                </details>
               ) : null}
-              <dt className="text-mute">Type</dt>
-              <dd>{libelleType(selection.type_entite)}</dd>
-              <dt className="text-mute">Précision</dt>
-              <dd>{libellePrecision(selection.precision_frontiere)}</dd>
-              <dt className="text-mute">Intervalle</dt>
-              <dd>
-                {detailCourant?.fromYear != null && detailCourant.toYear != null
-                  ? `${formaterAnnee(detailCourant.fromYear)} – ${formaterAnnee(detailCourant.toYear)}`
-                  : "—"}
-              </dd>
-              <dt className="text-mute">Wikipédia</dt>
-              <dd>
-                {wiki ? (
-                  <a className="text-brique underline-offset-2 hover:underline" href={wiki} target="_blank" rel="noreferrer">
-                    {detailCourant?.wikipedia || "Wikipédia"}
-                  </a>
-                ) : (
-                  "—"
-                )}
-              </dd>
-              <dt className="text-mute">Source</dt>
-              <dd>
-                {detailCourant?.sourceUrl ? (
-                  <a className="text-brique underline-offset-2 hover:underline" href={detailCourant.sourceUrl} target="_blank" rel="noreferrer">
-                    {detailCourant.sourceLibelle || "Source"}
-                  </a>
-                ) : (
-                  (detailCourant?.sourceLibelle ?? "—")
-                )}
-                {detailCourant?.sourceLicence ? ` · ${libelleLicence(detailCourant.sourceLicence)}` : ""}
-              </dd>
-              <dt className="text-mute">Méthode</dt>
-              <dd>
-                {detailEnCours ? (
-                  <span className="text-mute">Chargement de la note…</span>
-                ) : (
-                  (detailCourant?.noteMethode ?? "non renseignée")
-                )}
-              </dd>
-            </dl>
+              {detailEnCours ? <p className="sr-only">Chargement du détail</p> : null}
+            </div>
           </aside>
         ) : null}
       </div>
@@ -598,6 +588,69 @@ export default function CarteInterieure({
       ) : null}
       <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
     </div>
+  );
+}
+
+function libelleSourceCourt(valeur: string): string {
+  const brut = valeur.trim();
+  if (!brut) return "";
+  if (/cliopatria/i.test(brut)) return "Cliopatria";
+  const tete = brut.split(/\s+[—–-]\s+/)[0]?.trim() ?? brut;
+  return tete.length > 42 ? `${tete.slice(0, 40).trim()}…` : tete;
+}
+
+function LigneFiche({
+  type,
+  intervalle,
+  wiki,
+  sourceLibelle,
+  sourceUrl,
+  licence,
+}: {
+  type: string;
+  intervalle: string;
+  wiki: string | null;
+  sourceLibelle: string;
+  sourceUrl: string;
+  licence: string;
+}) {
+  const morceaux: { cle: string; noeud: ReactNode }[] = [];
+  if (type) morceaux.push({ cle: "type", noeud: type });
+  if (intervalle) morceaux.push({ cle: "dates", noeud: intervalle });
+  if (wiki) {
+    morceaux.push({
+      cle: "wiki",
+      noeud: (
+        <a className="text-brique underline-offset-2 hover:underline" href={wiki} target="_blank" rel="noreferrer">
+          Wikipédia
+        </a>
+      ),
+    });
+  }
+  const sourceCourte = libelleSourceCourt(sourceLibelle);
+  if (sourceCourte || sourceUrl) {
+    morceaux.push({
+      cle: "source",
+      noeud: sourceUrl ? (
+        <a className="text-brique underline-offset-2 hover:underline" href={sourceUrl} target="_blank" rel="noreferrer">
+          {sourceCourte || "Source"}
+        </a>
+      ) : (
+        sourceCourte
+      ),
+    });
+  }
+  if (licence) morceaux.push({ cle: "licence", noeud: licence });
+  if (morceaux.length === 0) return null;
+  return (
+    <p data-fiche-ligne className="text-sm leading-snug">
+      {morceaux.map((morceau, index) => (
+        <span key={morceau.cle}>
+          {index > 0 ? " · " : null}
+          {morceau.noeud}
+        </span>
+      ))}
+    </p>
   );
 }
 

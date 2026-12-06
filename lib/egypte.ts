@@ -56,6 +56,16 @@ export function nomAffiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_
   return source ? `« ${source} »` : "Entité sans nom";
 }
 
+/** Titre de la fiche, et le nom de source seulement s'il diffère. */
+export function titreFiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): {
+  titre: string;
+  nomSource: string | null;
+} {
+  const { francais, source } = nomsEntite(props);
+  if (francais) return { titre: francais, nomSource: source || null };
+  return { titre: source || "Entité sans nom", nomSource: null };
+}
+
 /** Bandeau : nom français et nom de source, ou seulement le nom de source entre guillemets. */
 export function libelleDansLaSource(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
   const { francais, source } = nomsEntite(props);

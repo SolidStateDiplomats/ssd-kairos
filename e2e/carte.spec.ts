@@ -48,6 +48,50 @@ async function sansDebordement(page: Page) {
   expect(debord).toBe(false);
 }
 
+test("un clic sur une zone ouvre une fiche entière", async ({ page }, info) => {
+  await page.goto("/carte?annee=1900");
+  await carteDessinee(page);
+  await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
+  const carte = page.locator(".leaflet-container");
+  const boite = await carte.boundingBox();
+  expect(boite).toBeTruthy();
+  const fiche = page.locator("[data-fiche]");
+  const essais = [
+    [0.55, 0.48],
+    [0.42, 0.55],
+    [0.68, 0.42],
+    [0.5, 0.62],
+  ];
+  for (const [x, y] of essais) {
+    await carte.click({ position: { x: boite!.width * x, y: boite!.height * y } });
+    if (await fiche.isVisible()) break;
+  }
+  await expect(fiche).toBeVisible();
+  const titre = fiche.getByRole("heading");
+  await expect(titre).toBeVisible();
+  expect((await titre.innerText()).trim().length).toBeGreaterThan(0);
+  await expect(fiche).not.toContainText("Précision");
+  await expect(fiche).not.toContainText("non renseign");
+  const ligne = fiche.locator("[data-fiche-ligne]");
+  await expect(ligne).toContainText("·");
+  await expect(ligne).toContainText("CC BY 4.0");
+  await expect(ligne).not.toContainText("sha256");
+  await expect(fiche.getByRole("link", { name: "Wikipédia" })).toBeVisible();
+  await expect(fiche.getByRole("link", { name: "Cliopatria" })).toBeVisible();
+  const details = fiche.locator("details");
+  await expect(details).toBeVisible();
+  await expect(details).not.toHaveAttribute("open");
+  await expect(fiche.getByText("Détails techniques")).toBeVisible();
+  const rogne = await titre.evaluate((element) => {
+    const zone = element.getBoundingClientRect();
+    const cadre = element.closest("[data-fiche]")?.parentElement?.getBoundingClientRect();
+    if (!cadre) return true;
+    return zone.top < cadre.top - 0.5 || zone.left < cadre.left - 0.5 || element.scrollHeight > element.clientHeight + 1;
+  });
+  expect(rogne).toBe(false);
+  await page.screenshot({ path: `/opt/cursor/artifacts/fiche-1900-${info.project.name}.png`, fullPage: false });
+});
+
 test("la carte de −196 dessine des frontières sans déborder", async ({ page }) => {
   await page.goto("/carte?annee=-196");
   await expect(page.locator(".leaflet-container")).toBeVisible();

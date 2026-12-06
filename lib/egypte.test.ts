@@ -5,6 +5,7 @@ import {
   extraireCollection,
   libelleDansLaSource,
   nomAffiche,
+  titreFiche,
   noteEgypte,
   preparerCouche,
   toponymesHistoriques,
@@ -21,6 +22,14 @@ test("un nom identique à la source n'est pas présenté comme un nom français"
     libelleDansLaSource({ nom_normalise: "British Africa", nom_source: "British Africa" }),
     "« British Africa »",
   );
+  assert.deepEqual(titreFiche({ nom_normalise: "Civilisation de l'Indus", nom_source: "Indus Valley Civilization" }), {
+    titre: "Civilisation de l'Indus",
+    nomSource: "Indus Valley Civilization",
+  });
+  assert.deepEqual(titreFiche({ nom_normalise: "British Africa", nom_source: "British Africa" }), {
+    titre: "British Africa",
+    nomSource: null,
+  });
 });
 
 test("les sous-zones dérivées ne sont pas dessinées", () => {

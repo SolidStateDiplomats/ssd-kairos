@@ -7,3 +7,17 @@
 .carte-monde .leaflet-tile-pane {
   filter: contrast(1.16) brightness(1.04) saturate(1.28);
 }
+
+/* Au-dessus des contrôles Leaflet, sans rogner le titre. */
+.fiche-zone {
+  max-height: calc(100% - 1rem);
+}
+
+.fiche-zone h2 {
+  overflow: visible;
+  line-height: 1.35;
+}
+
+.fiche-ouverte .leaflet-tooltip {
+  display: none;
+}
