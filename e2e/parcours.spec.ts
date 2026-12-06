@@ -45,12 +45,15 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(page.getByRole("heading", { name: "Où" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Pourquoi" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Qui" })).toBeVisible();
+  const ou = page.getByRole("region", { name: "Où" });
   const pourquoi = page.getByRole("region", { name: "Pourquoi" });
   const qui = page.getByRole("region", { name: "Qui" });
+  await expect(ou.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(pourquoi.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(qui.getByText("Ouvrir", { exact: true })).toHaveCount(0);
-  await expect(pourquoi.getByRole("link").first()).toBeVisible();
-  await expect(page.getByText("→").first()).toBeVisible();
+  await expect(pourquoi.getByText("ce qui permet que").first()).toBeVisible();
+  await expect(pourquoi.getByText("conditionne", { exact: true })).toHaveCount(0);
+  await expect(pourquoi.getByText("permet", { exact: true })).toHaveCount(0);
   await page.locator("details summary").first().click();
   await expect(page.locator("details[open]").first()).toBeVisible();
   await expect(page.locator("#sources")).toBeVisible();

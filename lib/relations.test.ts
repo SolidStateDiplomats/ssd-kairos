@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { libelleRelation } from "./relations.ts";
+
+test("les relations connues deviennent une liaison en français", () => {
+  assert.equal(libelleRelation("conditionne"), "ce qui permet que");
+  assert.equal(libelleRelation("permet"), "ce qui permet que");
+  assert.equal(libelleRelation("provoque"), "ce qui entraîne");
+  assert.equal(libelleRelation("entraine"), "ce qui entraîne");
+  assert.equal(libelleRelation("entraîne"), "ce qui entraîne");
+  assert.equal(libelleRelation("cause"), "ce qui entraîne");
+  assert.equal(libelleRelation("Cause"), "ce qui entraîne");
+});
+
+test("une relation inverse se lit à cause de", () => {
+  assert.equal(libelleRelation("provoque_par"), "à cause de");
+  assert.equal(libelleRelation("est cause par"), "à cause de");
+  assert.equal(libelleRelation("inverse"), "à cause de");
+});
+
+test("un type inconnu n'invente pas de mot technique", () => {
+  assert.equal(libelleRelation("montre"), null);
+  assert.equal(libelleRelation("autre_chose"), null);
+  assert.equal(libelleRelation(null), null);
+  assert.equal(libelleRelation("  "), null);
+});
