@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Carte } from "@/components/carte";
+import { CarteJour } from "@/components/carte-jour";
 import { MentionDate } from "@/components/mention-date";
 import { libelleRelation } from "@/lib/relations";
 import type {
@@ -142,7 +142,7 @@ function Ou({
           data-carte-jour
           className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full flex-col overflow-hidden rounded-2xl border border-ligne"
         >
-          <Carte className="h-full min-h-0" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
+          <CarteJour className="h-full min-h-0" annee={cadrage.annee ?? undefined} bbox={cadrage.bbox} curseur={false} />
         </div>
       ) : null}
       <Noeuds noeuds={noeuds} enLien />
