@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formaterAnnee, formaterDateParution } from "@/lib/annees";
+import { formaterAnneeEre, formaterDateParution } from "@/lib/annees";
 import type { ElementCarte } from "@/lib/kairos-data";
 
 function Cadenas() {
@@ -31,7 +31,7 @@ export function ElementsQuestion({ elements }: { elements: readonly ElementCarte
                 <span className="block font-serif text-lg leading-snug text-encre">{element.titre}</span>
                 {element.resume ? <span className="mt-1 block text-sm leading-relaxed text-mute">{element.resume}</span> : null}
                 {element.annee != null ? (
-                  <span className="mt-2 block text-sm text-terre">{formaterAnnee(element.annee)}</span>
+                  <span className="mt-2 block text-sm text-terre">{formaterAnneeEre(element.annee)}</span>
                 ) : null}
               </span>
             </Link>

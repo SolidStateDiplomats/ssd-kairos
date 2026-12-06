@@ -2,6 +2,7 @@ import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AttenteContenu } from "@/components/attente-contenu";
 import { BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function PageQuestion({ params }: Props) {
   return (
-    <Suspense fallback={<p className="px-4 py-10 text-mute">Chargement…</p>}>
+    <Suspense fallback={<AttenteContenu />}>
       <Question params={params} />
     </Suspense>
   );

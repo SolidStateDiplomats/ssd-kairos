@@ -2,11 +2,12 @@ import { cacheLife, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AttenteContenu } from "@/components/attente-contenu";
 import { Comprendre } from "@/components/comprendre";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
-import { formaterAnnee, formaterDateParution } from "@/lib/annees";
+import { formaterAnneeEre, formaterDateParution } from "@/lib/annees";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
@@ -48,7 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function PageJour({ params }: Props) {
   return (
-    <Suspense fallback={<p className="px-4 py-10 text-mute">Chargement…</p>}>
+    <Suspense fallback={<AttenteContenu />}>
       <Jour params={params} />
     </Suspense>
   );
@@ -93,7 +94,7 @@ async function Jour({ params }: Props) {
       <div className="mx-auto mt-4 max-w-[70ch]">
         <p className="text-sm text-terre">
           Jour {element.rang}
-          {element.annee != null ? ` · ${formaterAnnee(element.annee)}` : ""}
+          {element.annee != null ? ` · ${formaterAnneeEre(element.annee)}` : ""}
         </p>
         <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
         {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}

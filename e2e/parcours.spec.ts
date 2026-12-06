@@ -24,6 +24,8 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await page.getByRole("link", { name: "Lire la question" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Les sept jours" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /3000 av\. J\.-C\./ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /50 apr\. J\.-C\./ })).toBeVisible();
   await expect(page.getByText("Dimanche")).toBeVisible();
   await expect(page.locator("a[href^='/jour/']").first()).toBeVisible();
   await sansDebordement(page);
