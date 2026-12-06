@@ -95,12 +95,20 @@ function chargerHydrographie(): Promise<Couche[]> {
   return hydroPromise;
 }
 
+/** À l'ouverture d'un jour, on ne zoome pas plus près qu'une échelle régionale. */
+const ZOOM_OUVERTURE_JOUR = 6;
+
+function publierZoom(carte: CarteLeaflet) {
+  carte.getContainer().dataset.zoom = String(carte.getZoom());
+}
+
 function appliquerVue(
   carte: CarteLeaflet,
   bbox: PropsCarte["bbox"],
   centre: PropsCarte["centre"],
   zoom: number | undefined,
   initiale: boolean,
+  contexteJour = false,
 ) {
   if (bbox) {
     carte.fitBounds(
@@ -108,8 +116,17 @@ function appliquerVue(
         [bbox[1], bbox[0]],
         [bbox[3], bbox[2]],
       ],
-      { padding: [24, 24], animate: false },
+      {
+        padding: contexteJour ? [48, 48] : [24, 24],
+        ...(contexteJour ? { maxZoom: ZOOM_OUVERTURE_JOUR } : {}),
+        animate: false,
+      },
     );
+    if (contexteJour) {
+      const elargi = Math.max(3, carte.getZoom() - 2);
+      if (elargi < carte.getZoom()) carte.setZoom(elargi, { animate: false });
+    }
+    publierZoom(carte);
     return;
   }
   if (centre) {
@@ -125,6 +142,7 @@ function appliquerVue(
       ],
       { padding: [24, 24], animate: false },
     );
+    publierZoom(carte);
   }
 }
 
@@ -144,6 +162,36 @@ export default function CarteInterieure({
   const conteneur = useRef<HTMLDivElement>(null);
   const carteRef = useRef<CarteLeaflet | null>(null);
   const coucheRef = useRef<Layer | null>(null);
+  const cadreRef = useRef<Layer | null>(null);
+
+  function poserCadre(
+    L: Awaited<ReturnType<typeof bibliotheque>>,
+    carte: CarteLeaflet,
+    emprise: PropsCarte["bbox"],
+    montrer: boolean,
+  ) {
+    if (cadreRef.current) {
+      carte.removeLayer(cadreRef.current);
+      cadreRef.current = null;
+    }
+    if (!montrer || !emprise) return;
+    const [ouest, sud, est, nord] = emprise;
+    cadreRef.current = L.rectangle(
+      [
+        [sud, ouest],
+        [nord, est],
+      ],
+      {
+        pane: "cadre",
+        interactive: false,
+        color: "#6b5344",
+        weight: 1.25,
+        dashArray: "4 5",
+        fill: false,
+        opacity: 0.9,
+      },
+    ).addTo(carte);
+  }
   const lieuxRef = useRef<Layer | null>(null);
   const toponymesRef = useRef<Layer | null>(null);
   const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
@@ -214,6 +262,12 @@ export default function CarteInterieure({
         hydro.style.zIndex = "450";
         hydro.style.pointerEvents = "none";
       }
+      carte.createPane("cadre");
+      const cadre = carte.getPane("cadre");
+      if (cadre) {
+        cadre.style.zIndex = "470";
+        cadre.style.pointerEvents = "none";
+      }
       carte.createPane("lieux");
       const lieux = carte.getPane("lieux");
       if (lieux) lieux.style.zIndex = "640";
@@ -223,7 +277,8 @@ export default function CarteInterieure({
         { maxZoom: 13 },
       ).addTo(carte);
 
-      appliquerVue(carte, bbox, centre, zoom, true);
+      appliquerVue(carte, bbox, centre, zoom, true, !curseur && Boolean(bbox));
+      poserCadre(L, carte, bbox, !curseur);
       vueInitiale.current = true;
       carte.on("click", () => setSelection(null));
 
@@ -263,6 +318,7 @@ export default function CarteInterieure({
       carte?.remove();
       carteRef.current = null;
       coucheRef.current = null;
+      cadreRef.current = null;
     };
     // Le fond de carte n'est créé qu'une fois.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -271,8 +327,17 @@ export default function CarteInterieure({
   useEffect(() => {
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
-    appliquerVue(carte, bbox, centre, zoom, false);
-  }, [cleAppliquee, bbox, centre, zoom]);
+    const jour = !curseur && Boolean(bbox);
+    appliquerVue(carte, bbox, centre, zoom, false, jour);
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      poserCadre(L, carteRef.current, bbox, jour);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [cleAppliquee, bbox, centre, zoom, curseur]);
 
   useEffect(() => {
     if (dates) return;

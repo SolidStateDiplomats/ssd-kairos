@@ -20,7 +20,7 @@ test("un nom identique à la source n'est pas présenté comme un nom français"
   );
   assert.equal(
     libelleDansLaSource({ nom_normalise: "British Africa", nom_source: "British Africa" }),
-    "« British Africa »",
+    "British Africa",
   );
   assert.deepEqual(titreFiche({ nom_normalise: "Civilisation de l'Indus", nom_source: "Indus Valley Civilization" }), {
     titre: "Civilisation de l'Indus",
@@ -55,7 +55,10 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
   const sansTraduction = noteEgypte([
     feature("empire", "British Africa", { nom_normalise: "British Africa", non_distinguee_dans_source: true }),
   ]);
-  assert.equal(sansTraduction, "Ici, l'Égypte fait partie de : « British Africa ».");
+  assert.equal(
+    sansTraduction,
+    "Ici, l'Égypte fait partie de l'entité nommée British Africa dans la source.",
+  );
   const ottoman = noteEgypte([
     feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
   ]);

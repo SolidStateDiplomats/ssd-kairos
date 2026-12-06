@@ -66,11 +66,11 @@ export function titreFiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_
   return { titre: source || "Entité sans nom", nomSource: null };
 }
 
-/** Bandeau : nom français et nom de source, ou seulement le nom de source entre guillemets. */
+/** Bandeau : nom français et nom de source, ou le nom de source seul s'il n'y a pas de traduction. */
 export function libelleDansLaSource(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
   const { francais, source } = nomsEntite(props);
   if (francais && source) return `${francais} (dans la source : ${source})`;
-  if (source) return `« ${source} »`;
+  if (source) return source;
   return francais ?? "entité sans nom";
 }
 
@@ -112,14 +112,25 @@ function listerNoms(noms: string[]): string {
 
 /** Bandeau calculé uniquement sur la couche de l'année affichée. */
 export function noteEgypte(features: readonly Feature[]): string | null {
-  const englobants = new Set<string>();
+  const traduits = new Set<string>();
+  const sources = new Set<string>();
   for (const feature of features) {
     const props = proprietes(feature);
     if (!props.non_distinguee_dans_source) continue;
-    englobants.add(libelleDansLaSource(props));
+    const { francais, source } = nomsEntite(props);
+    if (francais && source) traduits.add(`${francais} (dans la source : ${source})`);
+    else if (source) sources.add(source);
+    else if (francais) traduits.add(francais);
   }
-  if (englobants.size === 0) return null;
-  return `Ici, l'Égypte fait partie de : ${listerNoms([...englobants])}.`;
+  if (traduits.size === 0 && sources.size === 1) {
+    return `Ici, l'Égypte fait partie de l'entité nommée ${[...sources][0]} dans la source.`;
+  }
+  if (traduits.size === 0 && sources.size > 1) {
+    return `Ici, l'Égypte fait partie des entités nommées ${listerNoms([...sources])} dans la source.`;
+  }
+  const mentions = [...traduits, ...[...sources].map((nom) => `l'entité nommée ${nom} dans la source`)];
+  if (mentions.length === 0) return null;
+  return `Ici, l'Égypte fait partie de : ${listerNoms(mentions)}.`;
 }
 
 export function preparerCouche(collection: FeatureCollection): FeatureCollection {
