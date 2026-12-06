@@ -1,11 +1,11 @@
-import { cacheLife, unstable_noStore as noStore } from "next/cache";
+import { cacheLife, cacheTag, unstable_noStore as noStore } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
-import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE } from "@/lib/donnees";
+import { FRAICHEUR_PAGES_S, MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
 import { lireAccueilQuestions, lireQuestion, type AccueilLu, type ElementCarte, type QuestionCarte } from "@/lib/kairos-data";
 
 export default function PageAccueil() {
@@ -28,6 +28,7 @@ async function Accueil() {
 async function AccueilCache() {
   "use cache";
   cacheLife({ stale: FRAICHEUR_PAGES_S, revalidate: FRAICHEUR_PAGES_S, expire: FRAICHEUR_PAGES_S * 4 });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
   const resultat = await lireAccueilQuestions();
   if (resultat.etat === "erreur") throw new Error("chargement");
   if (resultat.etat === "vide") return <AccueilAffiche resultat={resultat} elements={[]} />;

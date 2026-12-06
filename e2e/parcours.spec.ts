@@ -27,8 +27,9 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await page.getByRole("link", { name: "Lire la question" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Les sept jours" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /3000 av\. J\.-C\./ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /50 apr\. J\.-C\./ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /vers 3000 av\. J\.-C\./ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ier siècle apr\. J\.-C\./ })).toBeVisible();
+  await expect(page.getByText("repère usuel").first()).toBeVisible();
   await expect(page.getByText("Dimanche")).toBeVisible();
   await expect(page.locator("a[href^='/jour/']").first()).toBeVisible();
   await sansDebordement(page);
@@ -38,7 +39,8 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(page.getByRole("heading", { name: "Comprendre" })).toBeVisible();
   const quand = page.getByRole("region", { name: "Quand" });
   await expect(quand.locator("[aria-current='step']")).toContainText("Jour 1");
-  await expect(quand.locator("[aria-current='step']")).toContainText("3000 av. J.-C.");
+  await expect(quand.locator("[aria-current='step']")).toContainText("vers 3000 av. J.-C.");
+  await expect(quand.locator("[aria-current='step']")).toContainText("repère usuel");
   const numeros = await quand.innerText().then((texte) => [...texte.matchAll(/Jour\s+(\d+)/g)].map((correspondance) => Number(correspondance[1])));
   expect([...new Set(numeros)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   await expect(page.getByRole("heading", { name: "Quand" })).toBeVisible();
