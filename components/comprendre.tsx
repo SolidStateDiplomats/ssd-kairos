@@ -5,6 +5,7 @@ import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { verbeLiaison } from "@/lib/relations";
 import type { ModeCarte } from "@/lib/carte-episode";
+import { aDeLaGeometrie, libelleEtapes, type CoucheLieux } from "@/lib/lieux";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -58,6 +59,7 @@ export function Comprendre({
   liensCausaux,
   exemples,
   carte = "nil",
+  lieux = null,
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -67,6 +69,7 @@ export function Comprendre({
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
   carte?: ModeCarte;
+  lieux?: CoucheLieux | null;
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -95,7 +98,7 @@ export function Comprendre({
         Comprendre
       </h2>
       {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} /> : null}
-      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} /> : null}
+      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} lieux={lieux} /> : null}
       {montrePourquoi ? (
         <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
       ) : null}
@@ -162,22 +165,26 @@ function Ou({
   cadrage,
   noeuds,
   carte,
+  lieux,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
   noeuds: readonly NoeudAffiche[];
   carte: ModeCarte;
+  lieux: CoucheLieux | null;
 }) {
   const plan = carte === "emprise" && cadrage != null && !cadrage.repriseSaison;
   const nil = carte === "nil" && cadrage != null;
+  const geometrie = Boolean(lieux && aDeLaGeometrie(lieux));
+  const sansPosition = lieux?.lieux.filter((lieu) => lieu.typeGeo === "non_localisable") ?? [];
   return (
-    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre" data-ou>
+    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="ou-titre" data-ou>
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
       <Phrase texte={phrase} />
       {nil && cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
-      {nil || plan ? (
+      {nil || plan || geometrie ? (
         <div
           data-carte-jour
           className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full flex-col overflow-hidden rounded-2xl border border-ligne"
@@ -188,6 +195,8 @@ function Ou({
             bbox={cadrage?.bbox}
             curseur={false}
             cadrageNil={nil}
+            lieuxEpisode={lieux}
+            referentiels={lieux?.attributions}
           />
         </div>
       ) : (
@@ -195,6 +204,23 @@ function Ou({
           Carte à venir
         </p>
       )}
+      {lieux && lieux.trajets.length > 0 ? (
+        <ol className="mt-3 max-w-[70ch] space-y-1 text-sm" data-legende-trajet>
+          {lieux.trajets.map((trajet) => (
+            <li key={`${trajet.nom}-${trajet.ordre}`}>{libelleEtapes(trajet)}</li>
+          ))}
+        </ol>
+      ) : null}
+      {sansPosition.length > 0 ? (
+        <div className="mt-3 max-w-[70ch]" data-lieux-sans-position>
+          <h4 className="font-serif text-lg">Lieux cités sans position connue</h4>
+          <ul className="mt-2 list-disc pl-5 text-sm">
+            {sansPosition.map((lieu) => (
+              <li key={lieu.id}>{lieu.nom}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <Noeuds noeuds={noeuds} enLien />
     </section>
   );

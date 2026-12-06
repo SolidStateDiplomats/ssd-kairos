@@ -24,6 +24,7 @@ import {
   type ProprietesEntite,
 } from "@/lib/egypte";
 import { empriseUtile } from "@/lib/carte-episode";
+import { poserLieuxEpisode } from "@/components/dessiner-lieux-episode";
 import { boiteGeometrie } from "@/lib/geometrie";
 import {
   MESSAGE_COUCHE_INDISPONIBLE,
@@ -275,6 +276,8 @@ export default function CarteInterieure({
   datesInitiales,
   curseur = true,
   cadrageNil = true,
+  lieuxEpisode = null,
+  referentiels = [],
   className = "",
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
@@ -312,6 +315,7 @@ export default function CarteInterieure({
   }
   const lieuxRef = useRef<Layer | null>(null);
   const empriseCoucheRef = useRef<PropsCarte["bbox"] | null>(null);
+  const coucheLieuxRef = useRef<Layer | null>(null);
   const toponymesRef = useRef<Layer | null>(null);
   const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
   const anneeUrl = useRef(annee ?? SAISON_EN_COURS.anneeParDefaut);
@@ -686,6 +690,24 @@ export default function CarteInterieure({
 
   useEffect(() => {
     const carte = carteRef.current;
+    if (!carte || !prete) return;
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      if (coucheLieuxRef.current) {
+        carteRef.current.removeLayer(coucheLieuxRef.current);
+        coucheLieuxRef.current = null;
+      }
+      if (!lieuxEpisode) return;
+      coucheLieuxRef.current = poserLieuxEpisode(L, carteRef.current, lieuxEpisode);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [lieuxEpisode, prete]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
     if (!carte) return;
     let annule = false;
     void bibliotheque().then((L) => {
@@ -882,7 +904,11 @@ export default function CarteInterieure({
         }}
         />
       ) : null}
-      <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
+      <AttributionCarte
+        sourceLibelle={dateCourante?.sourceLibelle}
+        sourceUrl={dateCourante?.sourceUrl}
+        referentiels={referentiels}
+      />
     </div>
   );
 }

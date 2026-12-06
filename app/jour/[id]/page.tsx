@@ -7,7 +7,8 @@ import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
 import { formaterDateParution } from "@/lib/annees";
-import { episodeADesLieux, modeCarte, saisonDuNil } from "@/lib/carte-episode";
+import { modeCarte, saisonDuNil } from "@/lib/carte-episode";
+import { aDeLaGeometrie, lireLieuxEpisode } from "@/lib/lieux";
 import { exemplesActifs } from "@/lib/exemples";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
@@ -99,10 +100,11 @@ async function Jour({ id }: { id: string }) {
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
   const anneeCarte = element.cadrage?.annee;
+  const lieux = await lireLieuxEpisode(element.id);
   const carte = modeCarte({
     saisonNil: saisonDuNil(element.saisonCode, element.saisonNom),
     cadrage: element.cadrage,
-    aDesLieux: await episodeADesLieux(element.id),
+    aDesLieux: aDeLaGeometrie(lieux),
   });
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
@@ -171,6 +173,7 @@ async function Jour({ id }: { id: string }) {
         liensCausaux={element.liensCausaux}
         exemples={EXEMPLES}
         carte={carte}
+        lieux={lieux}
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">

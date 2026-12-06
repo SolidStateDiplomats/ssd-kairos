@@ -1,4 +1,5 @@
 import type { DateCarte } from "./donnees.ts";
+import type { CoucheLieux, AttributionReferentiel } from "./lieux.ts";
 import type { LieuMisEnAvant } from "./mises-en-avant.ts";
 
 /** [ouest, sud, est, nord], même ordre que `?bbox=`. */
@@ -25,5 +26,8 @@ export type PropsCarte = {
    * Faux : la vue suit l'emprise publiée, pas la vallée.
    */
   cadrageNil?: boolean;
+  /** Lieux et trajets de l'épisode. Vide : la carte ne change pas. */
+  lieuxEpisode?: CoucheLieux | null;
+  referentiels?: readonly AttributionReferentiel[];
   className?: string;
 };

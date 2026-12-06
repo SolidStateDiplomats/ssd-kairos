@@ -21,3 +21,8 @@
 .fiche-ouverte .leaflet-tooltip {
   display: none;
 }
+
+.fleche-trajet {
+  background: transparent;
+  border: 0;
+}
