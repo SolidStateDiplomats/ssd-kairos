@@ -204,7 +204,7 @@ test("deux lectures simultanées de la même ressource n'ouvrent qu'une requête
   assert.equal(requetes, 1);
 });
 
-test("un jour à venir reste fermé, même si la semaine est marquée ouverte", () => {
+test("un jour à date future présent dans la vue est ouvert", () => {
   const sources = [1, 2].map((rang) => ({
     id: `element-${rang}`,
     questionId: "question-a",
@@ -214,17 +214,17 @@ test("un jour à venir reste fermé, même si la semaine est marquée ouverte", 
     annee: -1000 + rang,
     libelleDate: null,
     repereUsuel: false,
-    datePublication: rang === 1 ? "2026-12-06" : "2026-12-20",
+    datePublication: rang === 1 ? "2026-12-06" : "2099-01-01",
     publieLe: null,
   }));
   const ouverts = projeterElements(sources, MAINTENANT);
-  assert.equal(ouverts[1].etat, "verrouille");
-  const fermes = projeterElements(sources, MAINTENANT);
-  assert.equal(fermes[1].etat, "verrouille");
-  assert.deepEqual(Object.keys(fermes[1]).sort(), ["datePublication", "etat", "rang"]);
+  assert.equal(ouverts[1].etat, "ouvert");
+  if (ouverts[1].etat !== "ouvert") return;
+  assert.equal(ouverts[1].id, "element-2");
+  assert.equal(ouverts[1].titre, "Titre 2");
 });
 
-test("une question sans jour visible n'entre pas dans l'accueil", async () => {
+test("une question sans jour dans la vue n'entre pas dans l'accueil", async () => {
   const { transport } = transportDe({
     v_questions: {
       statut: 200,
@@ -254,21 +254,29 @@ test("une question sans jour visible n'entre pas dans l'accueil", async () => {
   assert.deepEqual(accueil.questions.map((question) => question.intitule), ["Avec un jour"]);
 });
 
-test("un jour verrouillé ne déclenche pas la lecture du récit", async () => {
+test("un épisode publié à date future est lu", async () => {
   const { transport, appels } = transportDe({
     v_question_elements: {
       statut: 200,
       corps: [element(1, "2026-12-06"), element(2, "2099-01-01")],
     },
     v_questions: { statut: 200, corps: [question({ ouverture_complete: false, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ id: "element-2", titre: "Titre 2", resume: "Résumé 2", corps: "Récit futur." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: { statut: 200, corps: [] },
+    v_element_noeuds: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
   });
   const elementLu = await lireElement("element-2", transport, MAINTENANT);
-  assert.equal(elementLu.etat, "verrouille");
-  if (elementLu.etat === "verrouille") {
-    assert.equal("corps" in elementLu, false);
-    assert.equal("titre" in elementLu, false);
-  }
-  assert.equal(appels.some((url) => url.includes("v_episode_publie")), false);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.titre, "Titre 2");
+  assert.equal(elementLu.corps, "Récit futur.");
+  assert.equal(elementLu.mentionSuite, null);
+  assert.equal(elementLu.suivant, null);
+  assert.equal(elementLu.precedent?.etat, "ouvert");
+  assert.ok(appels.some((url) => url.includes("v_episode_publie")));
 });
 
 test("un timeout de vue masque la section et n'est relancé qu'une fois", async () => {

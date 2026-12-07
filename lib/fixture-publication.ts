@@ -2,7 +2,7 @@ import type { ReponseTransport } from "./kairos-data.ts";
 
 /**
  * FICTIF — uniquement lorsque NEXT_PUBLIC_KAIROS_MOCK vaut « 1 ».
- * Deux questions, un jour déjà paru et un jour dont l'heure n'est pas passée.
+ * Deux questions, un jour déjà daté et un épisode à date future, tous deux visibles.
  * Les dates sont calculées à partir de maintenant : aucun jour réel n'est écrit en dur.
  */
 
@@ -17,28 +17,6 @@ function calendrier(decalageJours: number, maintenant = new Date()): string {
   }).formatToParts(maintenant);
   const nombre = (type: string) => Number(parties.find((partie) => partie.type === type)?.value);
   return new Date(Date.UTC(nombre("year"), nombre("month") - 1, nombre("day") + decalageJours)).toISOString().slice(0, 10);
-}
-
-function decalage(instant: Date): number {
-  const parties = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Luxembourg",
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(instant);
-  const valeur = (type: string) => Number(parties.find((partie) => partie.type === type)?.value);
-  const local = Date.UTC(valeur("year"), valeur("month") - 1, valeur("day"), valeur("hour"), valeur("minute"), valeur("second"));
-  return local - instant.getTime();
-}
-
-function instantLuxembourg(jour: string, heure: number): string {
-  const devine = new Date(`${jour}T${String(heure).padStart(2, "0")}:00:00Z`);
-  const ajuste = new Date(devine.getTime() - decalage(devine));
-  return new Date(devine.getTime() - decalage(ajuste)).toISOString();
 }
 
 function question(
@@ -76,6 +54,7 @@ function question(
 function episodes(maintenant = new Date()): Ligne[] {
   const hier = calendrier(-1, maintenant);
   const avant = calendrier(-3, maintenant);
+  const futur = calendrier(14, maintenant);
   return [
     {
       id: "jour-visible",
@@ -87,7 +66,21 @@ function episodes(maintenant = new Date()): Ligne[] {
       corps: "Récit de fixture.",
       annee: null,
       date_publication: hier,
-      publie_le: instantLuxembourg(hier, 6),
+      publie_le: null,
+      libelle_date: null,
+      libelle_date_nature: null,
+    },
+    {
+      id: "jour-futur",
+      question_id: "question-recente",
+      episode_id: "jour-futur",
+      rang: 2,
+      titre: "Jour à venir",
+      resume: "Publié avant sa date.",
+      corps: "Récit à date future.",
+      annee: null,
+      date_publication: futur,
+      publie_le: null,
       libelle_date: null,
       libelle_date_nature: null,
     },
@@ -101,7 +94,7 @@ function episodes(maintenant = new Date()): Ligne[] {
       corps: "Récit ancien.",
       annee: null,
       date_publication: avant,
-      publie_le: instantLuxembourg(avant, 6),
+      publie_le: null,
       libelle_date: null,
       libelle_date_nature: null,
     },
@@ -111,11 +104,10 @@ function episodes(maintenant = new Date()): Ligne[] {
 function questions(maintenant = new Date()): Ligne[] {
   const hier = calendrier(-1, maintenant);
   const avant = calendrier(-3, maintenant);
-  const demain = calendrier(1, maintenant);
   return [
-    question("question-recente", "Question récente", hier, true, instantLuxembourg(hier, 6), instantLuxembourg(demain, 6)),
-    question("question-ancienne", "Question ancienne", avant, false, instantLuxembourg(avant, 6), null),
-    question("question-sans-jour", "Question sans jour", hier, false, null, instantLuxembourg(demain, 6)),
+    question("question-recente", "Question récente", hier, true, `${hier}T00:00:00.000Z`, null),
+    question("question-ancienne", "Question ancienne", avant, false, `${avant}T00:00:00.000Z`, null),
+    question("question-sans-jour", "Question sans jour", hier, false, null, null),
   ];
 }
 

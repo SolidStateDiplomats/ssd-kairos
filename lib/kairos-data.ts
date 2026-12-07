@@ -2,7 +2,6 @@ import { empriseSaison } from "../config/saison.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 import { civilisationsFictives, friseFictive, noeudsFictifs } from "./mock-kairos.ts";
 import { reponseFixture } from "./fixture-publication.ts";
-import { jourEstVisible, texteJourSuivant } from "./parution.ts";
 
 /**
  * Lectures de la hiérarchie questions → éléments.
@@ -178,7 +177,7 @@ export type QuestionLue =
       etat: "ok";
       presentation: string | null;
       elements: ElementCarte[];
-      /** Présente lorsqu'un jour de la série n'est pas encore visible. */
+      /** Toujours nul : la vue ne signale plus une prochaine publication. */
       mentionSuite: string | null;
     })
   | { etat: "vide" }
@@ -507,25 +506,22 @@ function mapperElement(ligne: Ligne): ElementSource | null {
   };
 }
 
+/** Une ligne présente dans la vue est ouverte, quelle que soit sa date. */
 export function projeterElements(elements: readonly ElementSource[], maintenant: Date): ElementCarte[] {
+  void maintenant;
   return [...elements]
     .sort((a, b) => a.rang - b.rang)
-    .map((element) => {
-      if (jourEstVisible(element.datePublication, element.publieLe, maintenant)) {
-        return {
-          etat: "ouvert" as const,
-          id: element.id,
-          rang: element.rang,
-          titre: element.titre,
-          resume: element.resume,
-          annee: element.annee,
-          libelleDate: element.libelleDate,
-          repereUsuel: element.repereUsuel,
-          datePublication: element.datePublication,
-        };
-      }
-      return { etat: "verrouille" as const, rang: element.rang, datePublication: element.datePublication };
-    });
+    .map((element) => ({
+      etat: "ouvert" as const,
+      id: element.id,
+      rang: element.rang,
+      titre: element.titre,
+      resume: element.resume,
+      annee: element.annee,
+      libelleDate: element.libelleDate,
+      repereUsuel: element.repereUsuel,
+      datePublication: element.datePublication,
+    }));
 }
 
 export function choisirCourante(questions: readonly QuestionBrute[]): {
@@ -697,7 +693,7 @@ export async function lireQuestion(
     ...versCarte(question.question),
     presentation: question.question.presentation,
     elements: projetes,
-    mentionSuite: texteJourSuivant(question.question.prochainePublication, maintenant),
+    mentionSuite: null,
   };
 }
 
@@ -747,10 +743,11 @@ export function coucheDe(valeur: string | null): Couche | null {
   return null;
 }
 
+/** Aucun jour présent dans la vue n'est verrouillé par une date. */
 function identifiantsVerrouilles(sources: readonly ElementSource[], maintenant: Date): Set<string> {
-  return new Set(
-    sources.filter((element) => !jourEstVisible(element.datePublication, element.publieLe, maintenant)).map((element) => element.id),
-  );
+  void sources;
+  void maintenant;
+  return new Set();
 }
 
 export function preparerJalons(
@@ -1055,12 +1052,9 @@ async function lireLiensCausaux(
   return { etat: "ok", liens };
 }
 
-function voisinDepuis(source: ElementSource | undefined, maintenant: Date): VoisinElement | null {
+function voisinDepuis(source: ElementSource | undefined): VoisinElement | null {
   if (!source) return null;
-  if (jourEstVisible(source.datePublication, source.publieLe, maintenant)) {
-    return { etat: "ouvert", id: source.id, rang: source.rang, titre: source.titre };
-  }
-  return { etat: "verrouille", id: source.id, rang: source.rang };
+  return { etat: "ouvert", id: source.id, rang: source.rang, titre: source.titre };
 }
 
 async function chargerSections(
@@ -1140,15 +1134,7 @@ export async function lireElement(
   const index = sources.findIndex((element) => element.id === id);
   const source = sources[index];
   if (!source) return { etat: "vide" };
-  if (!jourEstVisible(source.datePublication, source.publieLe, maintenant)) {
-    return {
-      etat: "verrouille",
-      rang: source.rang,
-      datePublication: source.datePublication,
-      questionId: place.question.id,
-      questionTitre: place.question.intitule,
-    };
-  }
+  void maintenant;
 
   const verrouilles = identifiantsVerrouilles(sources, maintenant);
   const jours = new Map(sources.map((element) => [element.id, element.rang]));
@@ -1172,12 +1158,9 @@ export async function lireElement(
     questionId: place.question.id,
     questionTitre: place.question.intitule,
     ...sections,
-    precedent: voisinDepuis(sources[index - 1], maintenant),
-    suivant: voisinDepuis(sources[index + 1], maintenant),
-    mentionSuite:
-      voisinDepuis(sources[index + 1], maintenant)?.etat === "ouvert"
-        ? null
-        : texteJourSuivant(place.question.prochainePublication, maintenant),
+    precedent: voisinDepuis(sources[index - 1]),
+    suivant: voisinDepuis(sources[index + 1]),
+    mentionSuite: null,
   };
 }
 
@@ -1187,7 +1170,7 @@ function instantVisible(valeur: string | null): number | null {
   return Number.isNaN(instant) ? null : instant;
 }
 
-/** Questions qui ont au moins un jour visible, la plus récente (`visible_depuis`) d'abord. */
+/** Questions qui ont au moins un jour dans la vue, la plus récente (`visible_depuis`) d'abord. */
 export async function lireQuestionsPubliees(
   transport: Transport = transportParDefaut(),
   maintenant: Date = new Date(),

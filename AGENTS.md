@@ -46,7 +46,7 @@ Sur la branche de la PR #25 seulement, `lib/lieux.ts` lit `v_element_lieux` et `
 - Lecture par des vues et des fonctions, jamais dans les tables. Seule dette : `fait_brut` dans `lib/lieux.ts` sur la branche de la carte #25.
 - Noms de lieux anciens : `COALESCE(nom_normalise, nom_source)`. Le nom actuel ne sert que de repli. Ne pas coder de forme ancienne en dur.
 - Aucun texte anglais visible.
-- Rien de visible avant 06:00 (Luxembourg). Ce sont les vues qui l'imposent. Le front ne les contourne pas et n'affiche pas une ligne qu'elles taisent.
+- Une ligne présente dans une vue est visible tout de suite, quelle que soit sa date. Le front n'ajoute aucun filtre de date ni d'heure.
 - Visuel : grande illustration pleine largeur, sans aucun libellé « Illustration générée » ; époque et région sous le titre, depuis `epoque_libelle` et `region_libelle` (sans valeur, rien, pas même un tiret) ; couleurs méditerranéennes vives (`app/globals.css`) ; nœuds en bas des pages jour, avec un en-tête, et sur la page question seulement le dimanche.
 - Aperçu Vercel vérifié avant chaque fusion. Revalidation du cache (60 s) à chaque bascule de contenu.
 - Une PR par lot. Mettre à jour « État en cours » à chaque fusion.

@@ -91,11 +91,9 @@ async function Question({ params }: Props) {
           Les sept jours
         </h2>
         <ElementsQuestion elements={question.elements} />
-        {question.mentionSuite ? (
-          <p className="mt-4 text-mute">{question.mentionSuite}</p>
-        ) : question.elements.every((element) => element.etat !== "ouvert") ? (
+        {question.elements.some((element) => element.etat === "ouvert") ? null : (
           <p className="text-mute">Contenu bientôt disponible.</p>
-        ) : null}
+        )}
       </section>
     </article>
   );

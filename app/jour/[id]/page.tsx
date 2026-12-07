@@ -15,7 +15,7 @@ import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licen
 import { liensRenvois } from "@/lib/renvois";
 
 /**
- * Revalidation à 60 s pour qu'un jour paraisse à 6 h.
+ * Revalidation à 60 s. Une ligne de la vue est déjà visible, sans attendre une heure.
  * `expire` reste à 5 min : en dessous, Next.js refuse de précalculer la page.
  * Une erreur de lecture est levée : Next garde alors la dernière page réussie
  * au lieu d'enregistrer « Chargement impossible ».
@@ -146,8 +146,6 @@ async function Jour({ id }: { id: string }) {
         )}
         {element.suivant?.etat === "ouvert" ? (
           <LienVoisin sens="suivant" voisin={element.suivant} bouton />
-        ) : element.mentionSuite ? (
-          <p className="max-w-[18rem] text-mute">{element.mentionSuite}</p>
         ) : (
           <span />
         )}
