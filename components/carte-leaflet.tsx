@@ -832,7 +832,7 @@ export default function CarteInterieure({
           Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
         </p>
       ) : null}
-      <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
+      <div className={`relative min-w-0 overflow-hidden ${curseur ? "min-h-[20rem] flex-1" : "h-[min(22rem,55dvh)] shrink-0"}`}>
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">

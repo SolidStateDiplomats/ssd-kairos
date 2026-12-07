@@ -197,10 +197,10 @@ function Ou({
       {dessine || nil || plan ? (
         <div
           data-carte-jour
-          className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ligne"
+          className="mt-4 flex max-w-full min-w-0 flex-col overflow-x-hidden rounded-2xl border border-ligne"
         >
           <CarteJour
-            className="h-full min-h-0"
+            className="w-full min-h-0"
             annee={cadrage?.annee ?? undefined}
             bbox={cadrage?.bbox}
             curseur={false}
