@@ -41,7 +41,7 @@ test("la page question n'a pas de nœuds", async ({ page }) => {
   await sansDebordement(page);
 });
 
-test("le J1 Mongols n'envoie aucun texte d'un jour futur", async ({ page }) => {
+test("le J1 Mongols montre ses fils publiés, la carte, et ne déborde pas", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /eurasie|cavaliers/i }).click();
   const rangs = await page.locator("a[href^='/jour/'] span.rounded-full").allTextContents();
@@ -58,16 +58,24 @@ test("le J1 Mongols n'envoie aucun texte d'un jour futur", async ({ page }) => {
   expect(html).not.toContain("des jours 1 à 4");
   expect(html).not.toContain("aux jours 1, 3 et 7");
   const fils = page.locator("#fils");
-  if ((await fils.count()) > 0) {
-    const sommaire = page.getByRole("navigation", { name: "Sommaire" });
-    await expect(sommaire.getByRole("link").last()).toHaveText("Les fils");
-    expect(citeJourFerme(await fils.innerText(), publies)).toBe(false);
-  }
+  await expect(fils).toBeVisible();
+  await expect(fils.getByRole("heading", { name: "Les fils qui relient ce jour aux autres" })).toBeVisible();
+  await expect(fils.locator("li")).toHaveCount(12);
+  const sommaire = page.getByRole("navigation", { name: "Sommaire" });
+  await expect(sommaire.getByRole("link").last()).toHaveText("Les fils");
+  const sources = await page.locator("#sources").boundingBox();
+  const boite = await fils.boundingBox();
+  expect(sources && boite && boite.y > sources.y).toBe(true);
+  expect(citeJourFerme(await fils.innerText(), publies)).toBe(false);
+  const marges = await page.evaluate(() => ({
+    ou: getComputedStyle(document.getElementById("ou")!).paddingLeft,
+    quand: getComputedStyle(document.getElementById("quand")!).paddingLeft,
+  }));
+  expect(marges.ou).toBe(marges.quand);
+  expect(marges.ou).not.toBe("0px");
   const qui = page.locator("#qui");
-  if (await qui.count()) {
-    expect(await qui.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-  }
-  await expect(page.locator("#ou")).toBeVisible();
+  await expect(qui).toBeVisible();
+  expect(await qui.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   await expect(page.locator("[data-carte-absente]")).toHaveCount(0);
   await expect(page.locator("#ou .leaflet-container")).toBeVisible();
   await sansDebordement(page);
