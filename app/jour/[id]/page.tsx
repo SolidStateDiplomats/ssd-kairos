@@ -1,22 +1,26 @@
 import { cacheLife, cacheTag } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Comprendre, presenceComprendre } from "@/components/comprendre";
 import { SommaireJour } from "@/components/sommaire-jour";
 import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
-import { formaterDateParution } from "@/lib/annees";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { enonceAffiche } from "@/lib/enonces";
-import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
+import { MESSAGE_CHARGEMENT, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
 
-/** Le récit d'un jour change rarement. Une heure, puis le cache se reconstruit. */
-const REVALIDATE_JOUR_S = 3600;
+/**
+ * Revalidation à 60 s pour qu'un jour paraisse à 6 h.
+ * `expire` reste à 5 min : en dessous, Next.js refuse de précalculer la page.
+ */
+const REVALIDATE_JOUR_S = 60;
+const EXPIRE_JOUR_S = 300;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -33,7 +37,7 @@ export async function generateStaticParams() {
 
 async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "erreur" }>> {
   "use cache";
-  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: REVALIDATE_JOUR_S * 24 });
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
   cacheTag(`lecture-${VERSION_LECTURE}`);
   const element = await lireElement(id);
   if (element.etat === "erreur") throw new Error("chargement");
@@ -45,8 +49,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const { id } = await params;
     const element = await elementEnCache(id);
     if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
-    if (element.etat === "verrouille") return { title: "Ce jour n’est pas encore paru" };
-    return { title: MESSAGE_NON_PUBLIE };
+    return { title: "Introuvable" };
   } catch {
     return { title: "Chargement impossible" };
   }
@@ -64,23 +67,7 @@ async function Jour({ id }: { id: string }) {
   } catch {
     return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
   }
-  if (element.etat === "vide") {
-    return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
-  }
-  if (element.etat === "verrouille") {
-    return (
-      <article className="mx-auto max-w-[70ch] px-4 py-16">
-        <p className="text-sm text-terre">Jour {element.rang}</p>
-        <h1 className="mt-2 font-serif text-4xl">Ce jour paraît le {formaterDateParution(element.datePublication)}.</h1>
-        <p className="mt-4 text-mute">Le texte, les sources et la carte de ce jour restent fermés jusqu’à cette date.</p>
-        <p className="mt-6">
-          <Link href={`/question/${element.questionId}`} className="text-mer underline-offset-2 hover:underline">
-            Retour à la question
-          </Link>
-        </p>
-      </article>
-    );
-  }
+  if (element.etat !== "ouvert") notFound();
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
@@ -153,11 +140,17 @@ async function Jour({ id }: { id: string }) {
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
-        <LienVoisin sens="précédent" voisin={element.precedent} />
+        <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
         <Link href={`/question/${element.questionId}`} className={boutonPlein}>
           La question
         </Link>
-        <LienVoisin sens="suivant" voisin={element.suivant} bouton />
+        {element.suivant?.etat === "ouvert" ? (
+          <LienVoisin sens="suivant" voisin={element.suivant} bouton />
+        ) : element.mentionSuite ? (
+          <p className="max-w-[18rem] text-mute">{element.mentionSuite}</p>
+        ) : (
+          <span />
+        )}
       </nav>
     </article>
   );

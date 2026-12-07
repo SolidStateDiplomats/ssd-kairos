@@ -1,7 +1,8 @@
 import { empriseSaison } from "../config/saison.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 import { civilisationsFictives, friseFictive, noeudsFictifs } from "./mock-kairos.ts";
-import { estParu, semaineEstOuverte } from "./parution.ts";
+import { reponseFixture } from "./fixture-publication.ts";
+import { jourEstVisible, texteJourSuivant } from "./parution.ts";
 
 /**
  * Lectures de la hiérarchie questions → éléments.
@@ -34,7 +35,7 @@ const DELAI_REQUETE_MS = 8000;
 
 const COLONNES = {
   questions:
-    "question_id,saison_code,saison_nom,semaine,intitule,accroche,presentation,illustration_url,illustration_generee,debut_annee,fin_annee,date_debut,est_courante,ouverture_complete",
+    "question_id,saison_code,saison_nom,semaine,intitule,accroche,presentation,illustration_url,illustration_generee,debut_annee,fin_annee,date_debut,est_courante,ouverture_complete,visible_depuis,prochaine_publication",
   elements: "question_id,episode_id,rang,titre,resume,annee,date_publication,annee_sourcee,libelle_date,libelle_date_nature",
   frise: "episode_id,jalon_type,libelle,annee,cible_episode_id,ordre,libelle_date",
   noeuds: "episode_id,noeud_id,libelle,role,description_courte,ordre,couche,role_brut",
@@ -43,7 +44,8 @@ const COLONNES = {
     "episode_id,noeud_id,relation,ordre,source_fait_id,source_enonce,cible_fait_id,cible_enonce,source_libelle",
   couches: "episode_id,couche,phrase,ordre",
   civilisation: "episode_id,civilisation_id,nom,description_courte,entite_ids",
-  accueil: "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee",
+  accueil:
+    "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee,prochaine_publication",
   jours: "id,rang,titre,resume,date_publication,question_id",
   episode: "id,titre,resume,corps,date_publication",
   references:
@@ -82,12 +84,22 @@ export function configurationKairos(): { url: string; cle: string } | null {
   return { url: url.replace(/\/$/, ""), cle };
 }
 
+function mockActif(): boolean {
+  return process.env.NEXT_PUBLIC_KAIROS_MOCK === "1";
+}
+
 export function transportParDefaut(): Transport {
   return {
     env: configurationKairos(),
-    fetch: (url, init) => fetch(url, init),
+    fetch: (url, init) => {
+      if (mockActif()) {
+        const fixe = reponseFixture(url);
+        if (fixe) return Promise.resolve(fixe);
+      }
+      return fetch(url, init);
+    },
     attendre: (ms) => new Promise((resoudre) => setTimeout(resoudre, ms)),
-    mock: process.env.NEXT_PUBLIC_KAIROS_MOCK === "1",
+    mock: mockActif(),
     vols: volsPartages,
   };
 }
@@ -124,7 +136,13 @@ export type ElementCarte =
   | { etat: "verrouille"; rang: number; datePublication: string };
 
 export type QuestionLue =
-  | (QuestionCarte & { etat: "ok"; presentation: string | null; elements: ElementCarte[] })
+  | (QuestionCarte & {
+      etat: "ok";
+      presentation: string | null;
+      elements: ElementCarte[];
+      /** Présente lorsqu'un jour de la série n'est pas encore visible. */
+      mentionSuite: string | null;
+    })
   | { etat: "vide" }
   | { etat: "erreur" };
 
@@ -236,6 +254,7 @@ export type ElementLu =
       references: ReferenceAffiche[];
       precedent: VoisinElement | null;
       suivant: VoisinElement | null;
+      mentionSuite: string | null;
     }
   | {
       etat: "verrouille";
@@ -253,6 +272,8 @@ type QuestionBrute = QuestionCarte & {
   dateDebut: string | null;
   estCourante: boolean;
   ouvertureComplete: boolean | null;
+  visibleDepuis: string | null;
+  prochainePublication: string | null;
 };
 
 type ElementSource = {
@@ -265,6 +286,7 @@ type ElementSource = {
   libelleDate: string | null;
   repereUsuel: boolean;
   datePublication: string;
+  publieLe: string | null;
 };
 
 function dateEpisode(ligne: Ligne): { libelleDate: string | null; repereUsuel: boolean } {
@@ -393,6 +415,8 @@ function mapperQuestion(ligne: Ligne): QuestionBrute | null {
     dateDebut: texte(ligne.date_debut),
     estCourante: booleen(ligne.est_courante) === true,
     ouvertureComplete: booleen(ligne.ouverture_complete),
+    visibleDepuis: texte(ligne.visible_depuis),
+    prochainePublication: texte(ligne.prochaine_publication),
   };
 }
 
@@ -416,29 +440,15 @@ function mapperElement(ligne: Ligne): ElementSource | null {
     annee: nombre(ligne.annee),
     ...dateEpisode(ligne),
     datePublication,
+    publieLe: null,
   };
 }
 
-function semaineOuverte(question: QuestionBrute): boolean {
-  if (question.ouvertureComplete === true) return true;
-  if (question.ouvertureComplete === false) return false;
-  return semaineEstOuverte({
-    saison: question.saisonCode,
-    semaine: question.semaine,
-    intitule: question.intitule,
-    questionId: question.id,
-  });
-}
-
-export function projeterElements(
-  elements: readonly ElementSource[],
-  ouverte: boolean,
-  maintenant: Date,
-): ElementCarte[] {
+export function projeterElements(elements: readonly ElementSource[], maintenant: Date): ElementCarte[] {
   return [...elements]
     .sort((a, b) => a.rang - b.rang)
     .map((element) => {
-      if (ouverte || estParu(element.datePublication, maintenant)) {
+      if (jourEstVisible(element.datePublication, element.publieLe, maintenant)) {
         return {
           etat: "ouvert" as const,
           id: element.id,
@@ -617,11 +627,13 @@ export async function lireQuestion(
   if (question.etat !== "ok") return question;
   const elements = await chargerElements(id, transport);
   if (elements.etat === "erreur") return { etat: "erreur" };
+  const projetes = projeterElements(elements.elements, maintenant);
   return {
     etat: "ok",
     ...versCarte(question.question),
     presentation: question.question.presentation,
-    elements: projeterElements(elements.elements, semaineOuverte(question.question), maintenant),
+    elements: projetes,
+    mentionSuite: texteJourSuivant(question.question.prochainePublication, maintenant),
   };
 }
 
@@ -671,9 +683,10 @@ export function coucheDe(valeur: string | null): Couche | null {
   return null;
 }
 
-function identifiantsVerrouilles(sources: readonly ElementSource[], ouverte: boolean, maintenant: Date): Set<string> {
-  if (ouverte) return new Set();
-  return new Set(sources.filter((element) => !estParu(element.datePublication, maintenant)).map((element) => element.id));
+function identifiantsVerrouilles(sources: readonly ElementSource[], maintenant: Date): Set<string> {
+  return new Set(
+    sources.filter((element) => !jourEstVisible(element.datePublication, element.publieLe, maintenant)).map((element) => element.id),
+  );
 }
 
 export function preparerJalons(
@@ -978,9 +991,9 @@ async function lireLiensCausaux(
   return { etat: "ok", liens };
 }
 
-function voisinDepuis(source: ElementSource | undefined, ouverte: boolean, maintenant: Date): VoisinElement | null {
+function voisinDepuis(source: ElementSource | undefined, maintenant: Date): VoisinElement | null {
   if (!source) return null;
-  if (ouverte || estParu(source.datePublication, maintenant)) {
+  if (jourEstVisible(source.datePublication, source.publieLe, maintenant)) {
     return { etat: "ouvert", id: source.id, rang: source.rang, titre: source.titre };
   }
   return { etat: "verrouille", id: source.id, rang: source.rang };
@@ -994,12 +1007,11 @@ export async function lireElement(
   if (!identifiantSur(id)) return { etat: "vide" };
   const place = await situerElement(id, transport);
   if (place.etat !== "ok") return place;
-  const ouverte = semaineOuverte(place.question);
   const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
   const index = sources.findIndex((element) => element.id === id);
   const source = sources[index];
   if (!source) return { etat: "vide" };
-  if (!(ouverte || estParu(source.datePublication, maintenant))) {
+  if (!jourEstVisible(source.datePublication, source.publieLe, maintenant)) {
     return {
       etat: "verrouille",
       rang: source.rang,
@@ -1009,7 +1021,7 @@ export async function lireElement(
     };
   }
 
-  const verrouilles = identifiantsVerrouilles(sources, ouverte, maintenant);
+  const verrouilles = identifiantsVerrouilles(sources, maintenant);
   const jours = new Map(sources.map((element) => [element.id, element.rang]));
   const dates = new Map(sources.map((element) => [element.id, { repereUsuel: element.repereUsuel }]));
   const [episode, references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
@@ -1061,9 +1073,39 @@ export async function lireElement(
     liensCausaux: liensCausaux.liens,
     civilisations: civilisations.civilisations,
     references: refs,
-    precedent: voisinDepuis(sources[index - 1], ouverte, maintenant),
-    suivant: voisinDepuis(sources[index + 1], ouverte, maintenant),
+    precedent: voisinDepuis(sources[index - 1], maintenant),
+    suivant: voisinDepuis(sources[index + 1], maintenant),
+    mentionSuite:
+      voisinDepuis(sources[index + 1], maintenant)?.etat === "ouvert"
+        ? null
+        : texteJourSuivant(place.question.prochainePublication, maintenant),
   };
+}
+
+function instantVisible(valeur: string | null): number | null {
+  if (!valeur) return null;
+  const instant = new Date(valeur).getTime();
+  return Number.isNaN(instant) ? null : instant;
+}
+
+/** Questions qui ont au moins un jour visible, la plus récente (`visible_depuis`) d'abord. */
+export async function lireQuestionsPubliees(
+  transport: Transport = transportParDefaut(),
+  maintenant: Date = new Date(),
+): Promise<{ etat: "ok"; questions: QuestionCarte[] } | { etat: "vide" } | { etat: "erreur" }> {
+  const questions = await questionsBrutes(transport);
+  if (questions.etat !== "ok") return questions;
+  const visibles: QuestionBrute[] = [];
+  for (const question of questions.questions) {
+    const elements = await chargerElements(question.id, transport);
+    if (elements.etat === "erreur") return { etat: "erreur" };
+    const parus = projeterElements(elements.elements, maintenant).filter((element) => element.etat === "ouvert");
+    if (parus.length === 0) continue;
+    visibles.push(question);
+  }
+  if (visibles.length === 0) return { etat: "vide" };
+  visibles.sort((a, b) => (instantVisible(b.visibleDepuis) ?? Number.NEGATIVE_INFINITY) - (instantVisible(a.visibleDepuis) ?? Number.NEGATIVE_INFINITY));
+  return { etat: "ok", questions: visibles.map(versCarte) };
 }
 
 export async function lireIdsQuestions(transport: Transport = transportParDefaut()): Promise<string[]> {
@@ -1072,13 +1114,15 @@ export async function lireIdsQuestions(transport: Transport = transportParDefaut
   return [accueil.courante.id, ...accueil.precedentes.map((question) => question.id)];
 }
 
-export async function lireIdsElements(transport: Transport = transportParDefaut()): Promise<string[]> {
+export async function lireIdsElements(transport: Transport = transportParDefaut(), maintenant: Date = new Date()): Promise<string[]> {
   const ids = await lireIdsQuestions(transport);
   const trouves: string[] = [];
   for (const id of ids) {
     const elements = await chargerElements(id, transport);
     if (elements.etat !== "ok") continue;
-    for (const element of elements.elements) trouves.push(element.id);
+    for (const element of projeterElements(elements.elements, maintenant)) {
+      if (element.etat === "ouvert") trouves.push(element.id);
+    }
   }
   return trouves;
 }

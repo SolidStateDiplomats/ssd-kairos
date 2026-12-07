@@ -13,12 +13,11 @@ function Cadenas() {
 }
 
 export function ElementsQuestion({ elements }: { elements: readonly ElementCarte[] }) {
-  if (elements.length === 0) {
-    return <p className="text-mute">Contenu bientôt disponible.</p>;
-  }
+  const publies = elements.filter((element) => element.etat === "ouvert");
+  if (publies.length === 0) return null;
   return (
     <ol className="grid gap-3 sm:grid-cols-2">
-      {elements.map((element) =>
+      {publies.map((element) =>
         element.etat === "ouvert" ? (
           <li key={element.id} className="min-w-0">
             <Link
