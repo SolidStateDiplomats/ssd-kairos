@@ -38,12 +38,12 @@ Le `select` de `v_questions` sur `main` est une liste fixe de 16 colonnes. `epoq
 
 Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_lieux`, `v_element_trajet`, `v_element_reperes`, `v_element_personnages`. La frise passe par `v_element_frise`, les peuples par `v_element_civilisation`.
 
-Sur la branche de la PR #25 seulement, `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet`. Sa fonction `lireFaits` interroge en plus la table `fait_brut` pour l'infobulle. Dette : la remplacer par une vue avant un retrait des droits sur la table. En cas d'erreur la carte reste, l'infobulle perd les énoncés.
+`lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
 ## Conventions
 
 - Clé anon seulement (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Aucune clé de rôle service côté client ni dans le dépôt.
-- Lecture par des vues et des fonctions, jamais dans les tables. Seule dette : `fait_brut` dans `lib/lieux.ts` sur la branche de la carte #25.
+- Lecture par des vues et des fonctions, jamais dans les tables.
 - Noms de lieux anciens : `COALESCE(nom_normalise, nom_source)`. Le nom actuel ne sert que de repli. Ne pas coder de forme ancienne en dur.
 - Aucun texte anglais visible.
 - La base fait foi, le front n'ajoute aucun filtre de visibilité. Une ligne de vue s'affiche ; sinon, 404 ou absence. Pas de recalcul de date, d'heure, de jour verrouillé, de semaine ouverte, de nœud visible ni de sommet.
@@ -56,7 +56,7 @@ Sur la branche de la PR #25 seulement, `lib/lieux.ts` lit `v_element_lieux` et `
 Encore ouvertes, à fermer si leur contenu est repris sur `main` :
 
 - #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras.
-- #25 `cursor/carte-a-venir-3b91` (`6dab05b`) : lieux et trajet du jour. `lib/toponymes.ts` force encore `nom_source` sur une liste de fiches. L'anachronisme Égypte J2 reste dans `lib/egypte.ts`. La lecture de `fait_brut` est une dette.
+- #25 `cursor/carte-a-venir-3b91` (`6dab05b`) : ancienne branche carte. Le jour lit maintenant `v_element_lieux` et `v_element_trajet`. À fermer une fois ce contenu en production.
 - #26 `cursor/lieux-trajets-jour-3b91` (`57ce872`), empilée sur #25 : caduque, dépassée par #25.
 
 Prochains lots, envoyés sur `main` :

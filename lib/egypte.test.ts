@@ -12,25 +12,22 @@ import {
 } from "./egypte.ts";
 
 test("un nom identique à la source n'est pas présenté comme un nom français", () => {
-  assert.equal(nomAffiche({ nom_normalise: null, nom_source: "British Africa" }), "British Africa");
+  assert.equal(nomAffiche({ nom_normalise: null, nom_source: "British Africa" }), "Entité sans nom");
   assert.equal(nomAffiche({ nom_normalise: "Ancien Empire", nom_source: "Old Kingdom of Egypt" }), "Ancien Empire");
   assert.equal(nomAffiche({ nom_normalise: "Royaume de Koush", nom_source: "Kingdom of Kush" }), "Royaume de Koush");
-  assert.equal(
-    libelleDansLaSource({ nom_normalise: "Empire ottoman", nom_source: "Ottoman Empire" }),
-    "Empire ottoman (dans la source : Ottoman Empire)",
-  );
-  assert.equal(libelleDansLaSource({ nom_normalise: null, nom_source: "British Africa" }), "British Africa");
+  assert.equal(libelleDansLaSource({ nom_normalise: "Empire ottoman", nom_source: "Ottoman Empire" }), "Empire ottoman");
+  assert.equal(libelleDansLaSource({ nom_normalise: null, nom_source: "British Africa" }), "entité sans nom");
   assert.deepEqual(titreFiche({ nom_normalise: "Civilisation de l'Indus", nom_source: "Indus Valley Civilization" }), {
     titre: "Civilisation de l'Indus",
-    nomSource: "Indus Valley Civilization",
+    nomSource: null,
   });
   assert.deepEqual(titreFiche({ nom_normalise: null, nom_source: "British Africa" }), {
-    titre: "British Africa",
+    titre: "Entité sans nom",
     nomSource: null,
   });
   assert.deepEqual(titreFiche({ nom_normalise: "Ancien Empire", nom_source: "Old Kingdom of Egypt" }), {
     titre: "Ancien Empire",
-    nomSource: "Old Kingdom of Egypt",
+    nomSource: null,
   });
 });
 
@@ -52,19 +49,16 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
   ]);
   assert.equal(
     note,
-    "Ici, l'Égypte fait partie de : Empire achéménide (dans la source : Achaemenid Empire).",
+    "Ici, l'Égypte fait partie de : Empire achéménide.",
   );
   const sansTraduction = noteEgypte([
     feature("empire", "British Africa", { nom_normalise: null, non_distinguee_dans_source: true }),
   ]);
-  assert.equal(
-    sansTraduction,
-    "Ici, l'Égypte fait partie de l'entité nommée British Africa dans la source.",
-  );
+  assert.equal(sansTraduction, null);
   const ottoman = noteEgypte([
     feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
   ]);
-  assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman (dans la source : Ottoman Empire).");
+  assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman.");
 });
 
 test("un État qui contient le Caire couvre l'Égypte, même distingué", () => {
@@ -107,7 +101,7 @@ test("un État qui contient le Caire couvre l'Égypte, même distingué", () => 
   };
   assert.equal(
     noteEgypte([iran, egypte]),
-    "Ici, l'Égypte fait partie de : Royaume lagide (dans la source : Ptolemaic Kingdom).",
+    "Ici, l'Égypte fait partie de : Royaume lagide.",
   );
 });
 

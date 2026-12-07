@@ -7,6 +7,7 @@ import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
 import { libelleLicence } from "@/lib/licences";
 import { AttributionCarte } from "@/components/attribution-carte";
+import { poserLieuxEpisode } from "@/components/dessiner-lieux-episode";
 import "./carte.css";
 import { SelecteurAnnees } from "@/components/selecteur-annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
@@ -188,6 +189,20 @@ function ouvrirSurJour(carte: CarteLeaflet, bbox: PropsCarte["bbox"]) {
   publierZoom(carte, { lat, lng: centreLng });
 }
 
+function cadrerSurBoite(carte: CarteLeaflet, bbox: NonNullable<PropsCarte["bbox"]>) {
+  const conteneur = carte.getContainer();
+  if (conteneur.clientWidth < 40 || conteneur.clientHeight < 40) return;
+  carte.invalidateSize();
+  carte.fitBounds(
+    [
+      [bbox[1], bbox[0]],
+      [bbox[3], bbox[2]],
+    ],
+    { padding: [24, 24], animate: false },
+  );
+  publierZoom(carte);
+}
+
 function demiLatitude(carte: CarteLeaflet, zoom: number): number {
   const hauteur = carte.getContainer().clientHeight;
   const echelle = 256 * 2 ** zoom;
@@ -259,6 +274,9 @@ export default function CarteInterieure({
   synchroniserUrl = false,
   datesInitiales,
   curseur = true,
+  empriseLieux = null,
+  lieuxEpisode = null,
+  referentiels = [],
   className = "",
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
@@ -295,6 +313,7 @@ export default function CarteInterieure({
     ).addTo(carte);
   }
   const lieuxRef = useRef<Layer | null>(null);
+  const coucheLieuxRef = useRef<Layer | null>(null);
   const toponymesRef = useRef<Layer | null>(null);
   const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
   const anneeUrl = useRef(annee ?? SAISON_EN_COURS.anneeParDefaut);
@@ -353,8 +372,9 @@ export default function CarteInterieure({
 
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
-      const cadreJour = !curseur && Boolean(bbox);
-      const [ouest, sud, est, nord] = cadreJour ? empriseDuJour(bbox) : empriseSaison();
+      const cadreJour = !curseur && Boolean(bbox || empriseLieux);
+      const empriseFixe = empriseLieux ?? null;
+      const [ouest, sud, est, nord] = empriseFixe ?? (cadreJour && bbox ? bbox : empriseSaison());
       carte = L.map(conteneur.current, {
         preferCanvas: true,
         attributionControl: false,
@@ -387,8 +407,9 @@ export default function CarteInterieure({
       const lieux = carte.getPane("lieux");
       if (lieux) lieux.style.zIndex = "640";
 
-      appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
-      poserCadre(L, carte, cadreJour ? empriseDuJour(bbox) : bbox, !curseur);
+      if (empriseFixe) cadrerSurBoite(carte, empriseFixe);
+      else appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
+      poserCadre(L, carte, cadreJour && bbox && !empriseFixe ? empriseDuJour(bbox) : bbox, !curseur && !empriseFixe);
       const fond = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
         { maxZoom: 13, updateWhenIdle: false },
@@ -445,10 +466,11 @@ export default function CarteInterieure({
         const { width, height } = element.getBoundingClientRect();
         if (width < 40 || height < 40) return;
         const taille = `${Math.round(width)}x${Math.round(height)}`;
-        if (cadreJour && bbox && taille !== tailleVue) {
+        if (cadreJour && (bbox || empriseLieux) && taille !== tailleVue) {
           tailleVue = taille;
-          ouvrirSurJour(vue, bbox);
-          if (!jourCadre) {
+          if (empriseLieux) cadrerSurBoite(vue, empriseLieux);
+          else if (bbox) ouvrirSurJour(vue, bbox);
+          if (!jourCadre && bbox && !empriseLieux) {
             jourCadre = true;
             poserCadre(L, vue, empriseDuJour(bbox), true);
           }
@@ -482,17 +504,21 @@ export default function CarteInterieure({
   useEffect(() => {
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
-    const jour = !curseur && Boolean(bbox);
-    appliquerVue(carte, bbox, centre, zoom, false, jour);
+    if (empriseLieux) cadrerSurBoite(carte, empriseLieux);
+    else {
+      const jour = !curseur && Boolean(bbox);
+      appliquerVue(carte, bbox, centre, zoom, false, jour);
+    }
     let annule = false;
     void bibliotheque().then((L) => {
-      if (annule || !carteRef.current) return;
+      if (annule || !carteRef.current || empriseLieux) return;
+      const jour = !curseur && Boolean(bbox);
       poserCadre(L, carteRef.current, jour ? empriseDuJour(bbox) : bbox, jour);
     });
     return () => {
       annule = true;
     };
-  }, [cleAppliquee, bbox, centre, zoom, curseur]);
+  }, [cleAppliquee, bbox, centre, zoom, curseur, empriseLieux]);
 
   useEffect(() => {
     if (dates) return;
@@ -624,7 +650,8 @@ export default function CarteInterieure({
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
-        if (!curseur && bbox) ouvrirSurJour(vue, bbox);
+        if (!curseur && empriseLieux) cadrerSurBoite(vue, empriseLieux);
+        else if (!curseur && bbox) ouvrirSurJour(vue, bbox);
       });
 
       const toponymes = toponymesHistoriques(couche.features);
@@ -649,7 +676,26 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant, prete, curseur, bbox]);
+  }, [couche, entitesEnAvant, prete, curseur, bbox, empriseLieux]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !prete) return;
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      if (coucheLieuxRef.current) {
+        carteRef.current.removeLayer(coucheLieuxRef.current);
+        coucheLieuxRef.current = null;
+      }
+      if (!lieuxEpisode) return;
+      coucheLieuxRef.current = poserLieuxEpisode(L, carteRef.current, lieuxEpisode);
+      if (empriseLieux) cadrerSurBoite(carteRef.current, empriseLieux);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [lieuxEpisode, prete, empriseLieux]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -849,7 +895,11 @@ export default function CarteInterieure({
         }}
         />
       ) : null}
-      <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
+      <AttributionCarte
+        sourceLibelle={dateCourante?.sourceLibelle}
+        sourceUrl={dateCourante?.sourceUrl}
+        referentiels={referentiels}
+      />
     </div>
   );
 }

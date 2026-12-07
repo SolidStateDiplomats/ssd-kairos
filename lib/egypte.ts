@@ -46,33 +46,25 @@ function nomsEntite(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source"
   return { francais: normalise || null, source };
 }
 
-function nomsDistincts(francais: string | null, source: string): boolean {
-  return Boolean(francais && source && francais.localeCompare(source, "fr", { sensitivity: "accent" }) !== 0);
-}
-
-/** Nom français s'il existe, sinon le nom de la source. */
+/** Nom français publié. Le nom anglais de la source ne s'affiche pas. */
 export function nomAffiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
-  const { francais, source } = nomsEntite(props);
-  return francais || source || "Entité sans nom";
+  const { francais } = nomsEntite(props);
+  return francais || "Entité sans nom";
 }
 
-/** Titre de la fiche. Le nom de source n'apparaît que s'il existe un nom français différent. */
+/** Titre de la fiche. Le nom anglais de la source n'est pas repris. */
 export function titreFiche(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): {
   titre: string;
   nomSource: string | null;
 } {
-  const { francais, source } = nomsEntite(props);
-  return {
-    titre: francais || source || "Entité sans nom",
-    nomSource: nomsDistincts(francais, source) ? source : null,
-  };
+  const { francais } = nomsEntite(props);
+  return { titre: francais || "Entité sans nom", nomSource: null };
 }
 
-/** Fragment du bandeau : nom français avec la source, ou le nom de source seul. */
+/** Fragment du bandeau : uniquement le nom français. */
 export function libelleDansLaSource(props: Pick<ProprietesEntite, "nom_normalise" | "nom_source">): string {
-  const { francais, source } = nomsEntite(props);
-  if (nomsDistincts(francais, source)) return `${francais} (dans la source : ${source})`;
-  return francais || source || "entité sans nom";
+  const { francais } = nomsEntite(props);
+  return francais || "entité sans nom";
 }
 
 export function cleCouleur(props: ProprietesEntite): string {
@@ -154,24 +146,13 @@ function couvreEgypte(feature: Feature): boolean {
 /** Bandeau calculé uniquement sur la couche de l'année affichée. */
 export function noteEgypte(features: readonly Feature[]): string | null {
   const traduits = new Set<string>();
-  const sources = new Set<string>();
   for (const feature of features) {
-    const props = proprietes(feature);
     if (!couvreEgypte(feature)) continue;
-    const { francais, source } = nomsEntite(props);
-    if (nomsDistincts(francais, source)) traduits.add(`${francais} (dans la source : ${source})`);
-    else if (francais) traduits.add(francais);
-    else if (source) sources.add(source);
+    const { francais } = nomsEntite(proprietes(feature));
+    if (francais) traduits.add(francais);
   }
-  if (traduits.size === 0 && sources.size === 1) {
-    return `Ici, l'Égypte fait partie de l'entité nommée ${[...sources][0]} dans la source.`;
-  }
-  if (traduits.size === 0 && sources.size > 1) {
-    return `Ici, l'Égypte fait partie des entités nommées ${listerNoms([...sources])} dans la source.`;
-  }
-  const mentions = [...traduits, ...[...sources].map((nom) => `l'entité nommée ${nom} dans la source`)];
-  if (mentions.length === 0) return null;
-  return `Ici, l'Égypte fait partie de : ${listerNoms(mentions)}.`;
+  if (traduits.size === 0) return null;
+  return `Ici, l'Égypte fait partie de : ${listerNoms([...traduits])}.`;
 }
 
 export function preparerCouche(collection: FeatureCollection): FeatureCollection {

@@ -431,9 +431,8 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await page.goto("/carte?annee=1900");
     await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1900");
     const bandeau = page.locator("[data-carte] > p[role='status']");
-    await expect(bandeau).toContainText(
-      "Ici, l'Égypte fait partie de : Afrique britannique (dans la source : British Africa).",
-    );
+    await expect(bandeau).toContainText("Ici, l'Égypte fait partie de : Afrique britannique.");
+    await expect(bandeau).not.toContainText("British Africa");
     await expect(bandeau).not.toContainText("«");
     await expect(bandeau).not.toContainText("intégrée à nom dans la source");
     await expect(bandeau).not.toContainText("non distinguée");
@@ -444,13 +443,13 @@ test("captures bureau et mobile", async ({ page }, info) => {
   }
   await page.setViewportSize({ width: 1920, height: 1080 });
   await ouvrirZoneNommee(page, "/carte?annee=-2560", "Période thinite");
-  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Early Dynastic Period of Egypt");
+  await expect(page.locator("[data-fiche]")).not.toContainText("Early Dynastic Period of Egypt");
   await page.screenshot({ path: `${DOSSIER}/carte-2560.png`, fullPage: false });
   await ouvrirZoneNommee(page, "/carte?annee=-2400", "Ancien Empire");
-  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Old Kingdom of Egypt");
+  await expect(page.locator("[data-fiche]")).not.toContainText("Old Kingdom of Egypt");
   await page.screenshot({ path: `${DOSSIER}/carte-2400-ancien-empire.png`, fullPage: false });
   await ouvrirRoyaumeDeNumidie(page);
-  await expect(page.locator("[data-fiche]")).toContainText("nom dans la source : Kingdom of Numidia");
+  await expect(page.locator("[data-fiche]")).not.toContainText("Kingdom of Numidia");
   await expect(page.locator("[data-fiche]").getByRole("heading")).not.toContainText("Jugurtha");
   await page.screenshot({ path: `${DOSSIER}/carte-196-numidie.png`, fullPage: false });
   await page.goto("/carte?annee=1920");

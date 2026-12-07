@@ -8,6 +8,7 @@ import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
+import { lireLieuxEpisode, type CoucheLieux } from "@/lib/lieux";
 import { enonceAffiche } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
@@ -45,6 +46,13 @@ async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "e
   return element;
 }
 
+async function lieuxEnCache(id: string): Promise<CoucheLieux> {
+  "use cache";
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
+  return lireLieuxEpisode(id);
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const element = await elementEnCache(id);
@@ -63,7 +71,8 @@ async function Jour({ id }: { id: string }) {
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
-  const anneeCarte = element.cadrage?.annee;
+  const lieux = await lieuxEnCache(element.id);
+  const anneeCarte = element.cadrage?.annee ?? anneePubliee(element.libelleDate);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       {anneeCarte != null ? (
@@ -85,6 +94,7 @@ async function Jour({ id }: { id: string }) {
               phrases: element.phrases,
               liensCausaux: element.liensCausaux,
               exemples: EXEMPLES,
+              lieux,
             }),
           )
             .filter((entree) => entree[1])
@@ -133,6 +143,8 @@ async function Jour({ id }: { id: string }) {
         phrases={element.phrases}
         liensCausaux={element.liensCausaux}
         exemples={EXEMPLES}
+        lieux={lieux}
+        anneeLieux={anneeCarte}
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
@@ -228,6 +240,11 @@ function References({ references, attribution }: { references: readonly Referenc
         </details>
       </section>
   );
+}
+
+function anneePubliee(libelle: string | null): number | null {
+  const correspondance = /^(-?\d+)$/.exec(libelle?.trim() ?? "");
+  return correspondance ? Number(correspondance[1]) : null;
 }
 
 const boutonPlein =
