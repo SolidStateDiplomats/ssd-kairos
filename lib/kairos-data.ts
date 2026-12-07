@@ -873,7 +873,8 @@ async function lireJalons(
   return { etat: "ok", jalons: [] };
 }
 
-async function lireNoeuds(
+/** Conservée : le rendu des nœuds est masqué, donc cette lecture n'est plus appelée. */
+export async function lireNoeuds(
   id: string,
   transport: Transport,
   verrouilles: ReadonlySet<string>,
@@ -1080,7 +1081,9 @@ async function chargerSections(
   dates: ReadonlyMap<string, { repereUsuel: boolean }>,
   annee: number | null,
 ) {
-  const [references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
+  // Les nœuds ne sont pas affichés : ils citaient des jours pas encore publiés.
+  // `lireNoeuds` reste pour plus tard, sans requête tant que le rendu est masqué.
+  const [references, cadrage, jalons, civilisations, phrases, liensCausaux] = await Promise.all([
     lireVue(
       transport,
       VUES_KAIROS.references,
@@ -1088,7 +1091,6 @@ async function chargerSections(
     ),
     lireCadrage(id, transport, annee),
     lireJalons(id, transport, verrouilles, jours, dates),
-    lireNoeuds(id, transport, verrouilles),
     lireCivilisations(id, transport, annee),
     lirePhrases(id, transport),
     lireLiensCausaux(id, transport),
@@ -1097,7 +1099,7 @@ async function chargerSections(
     jalons: jalons.etat === "ok" ? jalons.jalons : [],
     cadrage: cadrage.etat === "ok" ? cadrage.cadrage : null,
     phrases: phrases.etat === "ok" ? phrases.phrases : [],
-    noeuds: noeuds.etat === "ok" ? noeuds.noeuds : [],
+    noeuds: [],
     liensCausaux: liensCausaux.etat === "ok" ? liensCausaux.liens : [],
     civilisations: civilisations.etat === "ok" ? civilisations.civilisations : [],
     references:

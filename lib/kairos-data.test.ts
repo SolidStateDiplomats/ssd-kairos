@@ -372,8 +372,7 @@ test("une vue absente peut montrer un exemple, et un rôle vide va dans Lié à"
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.jalons.some((jalon) => jalon.fictif), true);
   assert.equal(elementLu.civilisations[0]?.fictif, true);
-  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
-  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
+  assert.deepEqual(elementLu.noeuds, []);
 });
 
 test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal se lit en flèche", async () => {
@@ -420,9 +419,7 @@ test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal
   const elementLu = await lireElement("element-1", transport, MAINTENANT);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
-  assert.equal(elementLu.noeuds[0]?.couche, "quand");
-  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
-  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
+  assert.deepEqual(elementLu.noeuds, []);
   assert.deepEqual(
     elementLu.phrases.map((phrase) => phrase.couche),
     ["quand"],
