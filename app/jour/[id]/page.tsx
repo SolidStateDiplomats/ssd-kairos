@@ -74,11 +74,20 @@ function lieuxOuExemple(couche: CoucheLieux): CoucheLieux {
   return couche;
 }
 
-async function noeudsEnCache(id: string, fermes: readonly { id: string; rang: number }[]): Promise<NoeudAffiche[]> {
+async function noeudsEnCache(
+  id: string,
+  fermes: readonly { id: string; rang: number }[],
+  ouverts: readonly number[],
+): Promise<NoeudAffiche[]> {
   "use cache";
   cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
   cacheTag(`lecture-${VERSION_LECTURE}`);
-  const resultat = await lireNoeuds(id, undefined, new Set(fermes.map((jour) => jour.id)), new Set(fermes.map((jour) => jour.rang)));
+  const resultat = await lireNoeuds(
+    id,
+    undefined,
+    new Set(fermes.map((jour) => jour.id)),
+    new Set(ouverts),
+  );
   return resultat.etat === "ok" ? resultat.noeuds : [];
 }
 
@@ -102,7 +111,7 @@ async function Jour({ id }: { id: string }) {
   const corps = retirerBlocSources(separe.recit);
   const anneeCarte = element.cadrage?.annee;
   const lieux = lieuxOuExemple(await lieuxEnCache(element.id));
-  const noeuds = await noeudsEnCache(element.id, element.joursFermes);
+  const noeuds = await noeudsEnCache(element.id, element.joursFermes, element.rangsOuverts);
   const carte = aDeLaGeometrie(lieux)
     ? "emprise"
     : modeCarte({

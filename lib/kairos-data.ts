@@ -295,6 +295,8 @@ export type ElementLu =
       mentionSuite: string | null;
       /** Jours de la question pas encore visibles. Sert au filtre des fils, sans nouvelle lecture. */
       joursFermes: readonly { id: string; rang: number }[];
+      /** Rangs déjà visibles. Un numéro cité en dehors de cet ensemble masque le nœud. */
+      rangsOuverts: readonly number[];
     }
   | {
       etat: "verrouille";
@@ -895,9 +897,9 @@ export async function lireNoeuds(
   id: string,
   transport: Transport = transportParDefaut(),
   verrouilles: ReadonlySet<string> = new Set(),
-  rangsFermes: ReadonlySet<number> = new Set(),
+  rangsOuverts: ReadonlySet<number> = new Set(),
 ): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
-  return lireNoeudsDesEpisodes([id], transport, verrouilles, rangsFermes);
+  return lireNoeudsDesEpisodes([id], transport, verrouilles, rangsOuverts);
 }
 
 function ligneMajeure(ligne: Ligne): boolean {
@@ -925,7 +927,13 @@ async function lireSyntheseNoeuds(
   if (vue.etat !== "ok") return { etat: "ok", noeuds: [] };
   const majeurs = vue.lignes.filter(ligneMajeure);
   if (majeurs.length === 0) return { etat: "ok", noeuds: [] };
-  const suite = await lireNoeudsDesEpisodes(idsEpisodes, transport, new Set(), new Set(), rangsEpisodes);
+  const suite = await lireNoeudsDesEpisodes(
+    idsEpisodes,
+    transport,
+    new Set(),
+    new Set(rangsEpisodes.values()),
+    rangsEpisodes,
+  );
   if (suite.etat !== "ok") return { etat: "ok", noeuds: [] };
   const gardes = new Set(majeurs.flatMap((ligne) => {
     const id = texte(ligne.noeud_id);
@@ -939,7 +947,7 @@ export async function lireNoeudsDesEpisodes(
   episodeIds: readonly string[],
   transport: Transport,
   verrouilles: ReadonlySet<string>,
-  rangsFermes: ReadonlySet<number> = new Set(),
+  rangsOuverts: ReadonlySet<number> = new Set(),
   rangsEpisodes: ReadonlyMap<string, number> = new Map(),
 ): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
   const idsEpisodes = episodeIds.filter((id) => id.length > 0);
@@ -959,7 +967,7 @@ export async function lireNoeudsDesEpisodes(
       description_courte: noeud.descriptionCourte,
       ordre: noeud.ordre,
     }));
-    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], episode, verrouilles, true, rangsFermes) };
+    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], episode, verrouilles, true, rangsOuverts) };
   }
   if (vue.etat !== "ok" || vue.lignes.length === 0) return { etat: "ok", noeuds: [] };
   const lignes = [...vue.lignes].sort((a, b) => {
@@ -982,7 +990,7 @@ export async function lireNoeudsDesEpisodes(
     if (lus.etat === "erreur") return { etat: "erreur" };
     if (lus.etat === "ok") liens = lus.lignes;
   }
-  return { etat: "ok", noeuds: noeudsDepuis(lignes, liens, idsEpisodes[0] ?? "", verrouilles, false, rangsFermes) };
+  return { etat: "ok", noeuds: noeudsDepuis(lignes, liens, idsEpisodes[0] ?? "", verrouilles, false, rangsOuverts) };
 }
 
 /** Numéros de jour cités : « au jour 4 », « des jours 1 à 4 », « J6 ». Pas « trois jours ». */
@@ -1007,19 +1015,19 @@ function noeudToucheJourFerme(
   libelle: string,
   description: string | null,
   liens: readonly Ligne[],
-  fermes: ReadonlySet<number>,
+  ouverts: ReadonlySet<number>,
   verrouilles: ReadonlySet<string>,
 ): boolean {
-  const cite = (valeur: string) => rangsCites(valeur).some((rang) => fermes.has(rang));
-  if (cite(libelle) || (description != null && cite(description))) return true;
+  const citeFerme = (valeur: string) => rangsCites(valeur).some((rang) => !ouverts.has(rang));
+  if (citeFerme(libelle) || (description != null && citeFerme(description))) return true;
   return liens.some((lien) => {
     const cible = texte(lien.cible_id);
     const type = texte(lien.cible_type);
     if (type === "element" && cible && verrouilles.has(cible)) return true;
     const rang = nombre(lien.cible_rang);
-    if (rang != null && fermes.has(rang)) return true;
+    if (rang != null && !ouverts.has(rang)) return true;
     const titre = texte(lien.cible_titre);
-    return titre != null && cite(titre);
+    return titre != null && citeFerme(titre);
   });
 }
 
@@ -1029,7 +1037,7 @@ function noeudsDepuis(
   episodeId: string,
   verrouilles: ReadonlySet<string>,
   fictif: boolean,
-  rangsFermes: ReadonlySet<number>,
+  rangsOuverts: ReadonlySet<number>,
 ): NoeudAffiche[] {
   return lignes.flatMap((ligne) => {
     const libelle = texte(ligne.libelle);
@@ -1037,7 +1045,7 @@ function noeudsDepuis(
     if (!libelle || !id) return [];
     const description = texte(ligne.description_courte);
     const duNoeud = liens.filter((lien) => texte(lien.noeud_id) === id);
-    if (noeudToucheJourFerme(libelle, description, duNoeud, rangsFermes, verrouilles)) return [];
+    if (noeudToucheJourFerme(libelle, description, duNoeud, rangsOuverts, verrouilles)) return [];
     const noeud: NoeudAffiche = {
       id,
       libelle,
@@ -1184,6 +1192,7 @@ export function elementFictifSansCarte(id: string): Extract<ElementLu, { etat: "
     suivant: null,
     mentionSuite: null,
     joursFermes: [],
+    rangsOuverts: [],
   };
 }
 
@@ -1209,7 +1218,7 @@ async function chargerSections(
           id,
           transport,
           verrouilles,
-          new Set([...jours.entries()].filter(([idJour]) => verrouilles.has(idJour)).map(([, rang]) => rang)),
+          new Set([...jours.entries()].filter(([idJour]) => !verrouilles.has(idJour)).map(([, rang]) => rang)),
         )
       : Promise.resolve({ etat: "ok" as const, noeuds: [] as NoeudAffiche[] }),
     lireCivilisations(id, transport, annee),
@@ -1272,6 +1281,7 @@ export async function lireElement(
       suivant: null,
       mentionSuite: null,
       joursFermes: [],
+      rangsOuverts: [],
     };
   }
   const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
@@ -1321,6 +1331,9 @@ export async function lireElement(
     joursFermes: sources
       .filter((element) => !jourEstVisible(element.datePublication, element.publieLe, maintenant))
       .map((element) => ({ id: element.id, rang: element.rang })),
+    rangsOuverts: sources
+      .filter((element) => jourEstVisible(element.datePublication, element.publieLe, maintenant))
+      .map((element) => element.rang),
   };
 }
 

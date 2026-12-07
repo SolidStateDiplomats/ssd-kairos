@@ -712,7 +712,7 @@ test("un nœud qui cite un jour fermé est entièrement masqué", async () => {
     },
     v_noeud_liens: { statut: 200, corps: [] },
   });
-  const lus = await lireNoeuds("element-1", transport, new Set(), new Set([4]));
+  const lus = await lireNoeuds("element-1", transport, new Set(), new Set([1]));
   assert.equal(lus.etat, "ok");
   if (lus.etat !== "ok") return;
   assert.deepEqual(lus.noeuds.map((noeud) => noeud.id), ["seul"]);
