@@ -9,7 +9,7 @@ import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { lireLieuxEpisode, type CoucheLieux } from "@/lib/lieux";
-import { enonceAffiche } from "@/lib/enonces";
+import { enonceAffiche, titreSourceVisible } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
@@ -183,7 +183,7 @@ function References({ references, attribution }: { references: readonly Referenc
           {[...sources.values()].map((source) => {
             const lien = source.sourceUrl ? libelleLienCourt(source.sourceUrl) : null;
             const titreLisible =
-              source.sourceTitre && !/^https?:\/\//i.test(source.sourceTitre) ? source.sourceTitre : lien?.libelle;
+              titreSourceVisible(source.sourceTitre, source.sourceLibelle) ?? lien?.libelle;
             return (
               <li
                 key={source.sourceId ?? source.ordre}
@@ -196,11 +196,11 @@ function References({ references, attribution }: { references: readonly Referenc
                       {titreLisible}
                     </a>
                   ) : (
-                    source.sourceTitre
+                    titreSourceVisible(source.sourceTitre, source.sourceLibelle)
                   )}
                   {source.sourceAuteur ? ` — ${source.sourceAuteur}` : ""}
                 </p>
-                {source.sourceAttribution ? (
+                {source.sourceAttribution && !/Gazetteer|Pleiades contributors|types\s*:/i.test(source.sourceAttribution) ? (
                   <p className="mt-1 text-mute">
                     <TexteSource texte={source.sourceAttribution} />
                   </p>
@@ -229,7 +229,7 @@ function References({ references, attribution }: { references: readonly Referenc
                   {ancre ? (
                     <p className="mt-2">
                       <a className="text-mer underline-offset-2 hover:underline" href={`#${ancre}`}>
-                        {reference.sourceTitre || "Source"}
+                        {titreSourceVisible(reference.sourceTitre, reference.sourceLibelle) || "Source"}
                       </a>
                     </p>
                   ) : null}

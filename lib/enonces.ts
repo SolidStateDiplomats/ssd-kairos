@@ -6,8 +6,28 @@ const LIBELLE_CONGRES = "L'étude de la Bibliothèque du Congrès";
  * Prépare un énoncé pour l'écran. `libelleSource` sera le libellé d'affichage
  * d'une source, s'il est un jour publié ; il ne remplace pas le titre bibliographique.
  */
+/** Retire une notice de catalogue anglaise (Pleiades, « types : river »). */
+export function sansNoticeAnglaise(texte: string): string {
+  return texte
+    .replace(/\s*\(place\s+\d+,\s*types\s*:[^)]*\)/gi, "")
+    .replace(/\s*\((?:river|urban|settlement)(?:\s*,\s*(?:river|urban|settlement))*\)/gi, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+export function titreSourceVisible(titre: string | null, libelle: string | null): string | null {
+  if (titre && !titreAnglais(titre)) return titre;
+  return libelle?.trim() || null;
+}
+
+function titreAnglais(titre: string | null): boolean {
+  if (!titre) return false;
+  return /^(?:The|A|An)\s/.test(titre) || /Pleiades|Gazetteer/i.test(titre);
+}
+
 export function enonceAffiche(enonce: string, libelleSource?: string | null): string {
-  if (!enonce.startsWith(NOM_COUNTRY)) return enonce;
+  const propre = sansNoticeAnglaise(enonce);
+  if (!propre.startsWith(NOM_COUNTRY)) return propre;
   const suite = enonce.slice(NOM_COUNTRY.length);
   if (!suite.startsWith(FORMULE)) return enonce;
   const libelle = libelleSource?.trim();

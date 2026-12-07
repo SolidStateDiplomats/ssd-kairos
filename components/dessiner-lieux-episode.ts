@@ -38,7 +38,8 @@ function dessinerLieu(L: Leaflet, lieu: LieuEpisode): Layer | null {
   const trace = geometrieVersCouche(L, lieu.geometrie, options);
   if (!trace) return null;
   if (lieu.typeGeo !== "ligne") {
-    trace.bindTooltip(echapper(lieu.nom), { permanent: true, direction: "top", className: "lieu-episode-label" });
+    const etiquette = lieu.approximatif ? `${echapper(lieu.nom)}<br>emplacement approximatif` : echapper(lieu.nom);
+    trace.bindTooltip(etiquette, { permanent: true, direction: "top", className: "lieu-episode-label" });
   }
   const lignes = [`<strong>${echapper(lieu.nom)}</strong>`];
   if (lieu.approximatif) lignes.push("<p>emplacement approximatif</p>");
