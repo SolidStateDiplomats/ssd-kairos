@@ -2,13 +2,17 @@ import type { Geometry } from "geojson";
 import { empriseSaison } from "../config/saison.ts";
 import { formaterAnnee } from "./annees.ts";
 import { lireCadreExplicite, normaliserEmprise, resoudreCadrage } from "./cadrage.ts";
+import { lireDimensionPrincipale, lireDimensions } from "./dimensions.ts";
 import type { CoucheLieux } from "./lieux.ts";
 
 export type EvenementQuand = {
   id: string;
   ordre: number;
   titre: string;
+  description: string | null;
   dateLibelle: string | null;
+  dimensions: string[];
+  dimensionPrincipale: string | null;
   debutAnnee: number | null;
   finAnnee: number | null;
   lieuNom: string | null;
@@ -73,7 +77,7 @@ type Lecture = { etat: "ok"; lignes: Ligne[] } | { etat: "vide" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLONNES_QUAND =
-  "episode_id,evenement_id,titre,date_libelle,debut_annee,fin_annee,lieu_nom,source_libelle,source_url,fiabilite,ordre";
+  "episode_id,evenement_id,titre,description,date_libelle,debut_annee,fin_annee,lieu_nom,source_libelle,source_url,fiabilite,ordre,dimensions,dimension_principale";
 const COLONNES_QUI =
   "episode_id,entite_id,nom,type,date_libelle,debut_annee,fin_annee,role_ligne,membre_de_nom,source_libelle,source_url,fiabilite,ordre";
 const COLONNES_OU = "episode_id,nom,latitude,longitude,geometrie,situe_dans_nom,source_libelle,source_url,fiabilite,ordre";
@@ -193,7 +197,10 @@ function evenementsDepuis(lignes: readonly Ligne[]): EvenementQuand[] {
           id: texte(ligne.evenement_id) ?? titre,
           ordre: entier(ligne.ordre) ?? 0,
           titre,
+          description: texte(ligne.description),
           dateLibelle: texte(ligne.date_libelle),
+          dimensions: lireDimensions(ligne.dimensions),
+          dimensionPrincipale: lireDimensionPrincipale(ligne.dimension_principale),
           debutAnnee: entier(ligne.debut_annee),
           finAnnee: entier(ligne.fin_annee),
           lieuNom: texte(ligne.lieu_nom),

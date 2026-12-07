@@ -1,3 +1,5 @@
+import { correspondDimension, dimensionsDemandees, lireDimensionPrincipale, lireDimensions } from "./dimensions.ts";
+
 export type Theme = {
   id: string;
   intitule: string;
@@ -32,6 +34,7 @@ export type EntiteLiee = {
 export type EvenementTheme = {
   id: string;
   titre: string;
+  description: string | null;
   dateLibelle: string | null;
   debutAnnee: number | null;
   finAnnee: number | null;
@@ -41,6 +44,8 @@ export type EvenementTheme = {
   sourceUrl: string | null;
   fiabilite: string | null;
   entites: EntiteLiee[];
+  dimensions: string[];
+  dimensionPrincipale: string | null;
   themes: Theme[];
 };
 
@@ -82,6 +87,7 @@ export type FiltresEvenements = {
   entite: string | null;
   evenement: string | null;
   connexion: string | null;
+  dimensions: string[];
 };
 
 export type FiltresConnexions = {
@@ -170,6 +176,7 @@ export function lireFiltresEvenements(params: Record<string, string | string[] |
     entite: premier(params.entite),
     evenement: premier(params.evenement),
     connexion: connexion && (TYPES_CONNEXION as readonly string[]).includes(connexion) ? connexion : null,
+    dimensions: dimensionsDemandees(params.dimension),
   };
 }
 
@@ -209,7 +216,8 @@ export function filtrerEvenements(
   const retenus = evenements.filter((evenement) => {
     if (filtres.theme && !evenement.themes.some((theme) => theme.id === filtres.theme)) return false;
     if (filtres.fiabilite && evenement.fiabilite !== filtres.fiabilite) return false;
-    if (cherche && !normaliser(evenement.titre).includes(cherche)) return false;
+    if (cherche && !normaliser(`${evenement.titre}\n${evenement.description ?? ""}`).includes(cherche)) return false;
+    if (!correspondDimension(evenement.dimensions, evenement.dimensionPrincipale, filtres.dimensions)) return false;
     if (filtres.evenement && evenement.id !== filtres.evenement) return false;
     if (filtres.entite && !evenementLie(evenement, filtres.entite)) return false;
     if (!chevauche(evenement.debutAnnee, evenement.finAnnee, filtres.debut, filtres.fin)) return false;
@@ -262,7 +270,7 @@ export async function lireCorpusThemes(lire: (chemin: string) => Promise<Lecture
       `/rest/v1/v_theme_entite?select=theme_id,entite_id,type,nom,date_libelle,debut_annee,fin_annee,role_ligne,fiabilite,source_libelle,source_url&limit=${LIMITE}`,
     ),
     lire(
-      `/rest/v1/v_theme_evenement?select=theme_id,evenement_id,titre,date_libelle,debut_annee,fin_annee,lieu_id,lieu_nom,source_libelle,source_url,fiabilite,entites&limit=${LIMITE}`,
+      `/rest/v1/v_theme_evenement?select=theme_id,evenement_id,titre,description,date_libelle,debut_annee,fin_annee,lieu_id,lieu_nom,source_libelle,source_url,fiabilite,entites,dimensions,dimension_principale&limit=${LIMITE}`,
     ),
     lire(
       `/rest/v1/v_theme_connexion?select=theme_id,connexion_id,type,de_id,de_nom,vers_id,vers_nom,source_libelle,fiabilite&limit=${LIMITE}`,
@@ -320,6 +328,11 @@ function regrouperEvenements(lignes: readonly Ligne[], themes: ReadonlyMap<strin
     const existant = groupes.get(id);
     if (existant) {
       if (theme && !existant.themes.some((connu) => connu.id === theme.id)) existant.themes.push(theme);
+      for (const code of lireDimensions(ligne.dimensions)) {
+        if (!existant.dimensions.includes(code)) existant.dimensions.push(code);
+      }
+      existant.dimensionPrincipale = existant.dimensionPrincipale ?? lireDimensionPrincipale(ligne.dimension_principale);
+      existant.description = existant.description ?? texte(ligne.description);
       continue;
     }
     groupes.set(id, {
@@ -334,6 +347,9 @@ function regrouperEvenements(lignes: readonly Ligne[], themes: ReadonlyMap<strin
       sourceUrl: texte(ligne.source_url),
       fiabilite: texte(ligne.fiabilite),
       entites: entitesLiees(ligne.entites),
+      description: texte(ligne.description),
+      dimensions: lireDimensions(ligne.dimensions),
+      dimensionPrincipale: lireDimensionPrincipale(ligne.dimension_principale),
       themes: theme ? [theme] : [],
     });
   }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { EtiquettesDimensions } from "@/components/catalogue-themes";
 import type { EntiteQui, EvenementQuand } from "@/lib/modele-simple";
 
 export function LiensDuJour({ qui, quand }: { qui: readonly EntiteQui[]; quand: readonly EvenementQuand[] }) {
@@ -43,6 +44,8 @@ export function LiensDuJour({ qui, quand }: { qui: readonly EntiteQui[]; quand: 
                 >
                   {evenement.titre}
                 </Link>
+                {evenement.description ? <span className="mt-0.5 block leading-relaxed">{evenement.description}</span> : null}
+                <EtiquettesDimensions dimensions={evenement.dimensions} principale={evenement.dimensionPrincipale} />
                 {evenement.dateLibelle ? <span className="text-mute"> · {evenement.dateLibelle}</span> : null}
                 {evenement.lieuNom ? <span className="mt-0.5 block text-mute">{evenement.lieuNom}</span> : null}
               </li>

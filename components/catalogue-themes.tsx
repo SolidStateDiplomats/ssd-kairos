@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { libelleLienCourt } from "@/lib/licences";
 import { fiabiliteASignaler } from "@/lib/modele-simple";
+import { DIMENSIONS, libelleDimension } from "@/lib/dimensions";
 import {
   FIABILITES,
   TYPES_CONNEXION,
@@ -135,6 +136,22 @@ export function FiltresEvenements({
         Titre
         <input name="q" type="search" defaultValue={filtres.q ?? ""} className={`${champ} mt-1`} />
       </label>
+      <fieldset className="block text-sm sm:col-span-2">
+        <legend>Dimension</legend>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+          {DIMENSIONS.map((dimension) => (
+            <label key={dimension.code} className="inline-flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                name="dimension"
+                value={dimension.code}
+                defaultChecked={filtres.dimensions.includes(dimension.code)}
+              />
+              {dimension.libelle}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {filtres.evenement ? <input type="hidden" name="evenement" value={filtres.evenement} /> : null}
       <label className="block text-sm sm:col-span-2">
         Type de connexion
@@ -248,6 +265,8 @@ export function LigneEvenement({ evenement }: { evenement: EvenementTheme }) {
   return (
     <li className="min-w-0 rounded-xl border border-ligne bg-ciel px-4 py-3 break-words">
       <p className="font-serif text-lg leading-snug">{evenement.titre}</p>
+      {evenement.description ? <p className="mt-1 text-sm leading-relaxed">{evenement.description}</p> : null}
+      <EtiquettesDimensions dimensions={evenement.dimensions} principale={evenement.dimensionPrincipale} />
       {evenement.dateLibelle ? <p className="mt-1 text-sm text-terre">{evenement.dateLibelle}</p> : null}
       {evenement.themes.length > 0 ? (
         <p className="mt-1 text-sm text-mute">{evenement.themes.map((theme) => theme.intitule).join(" · ")}</p>
@@ -317,6 +336,40 @@ function Source({ libelle, url }: { libelle: string | null; url: string | null }
         libelle
       )}
     </p>
+  );
+}
+
+export function EtiquettesDimensions({
+  dimensions,
+  principale,
+}: {
+  dimensions: readonly string[];
+  principale: string | null;
+}) {
+  const codes = [...dimensions];
+  if (principale && !codes.includes(principale)) codes.push(principale);
+  if (codes.length === 0) return null;
+  const ordre = new Map<string, number>(DIMENSIONS.map((dimension, index) => [dimension.code, index]));
+  const tries = [...codes].sort((a, b) => {
+    if (a === principale) return -1;
+    if (b === principale) return 1;
+    return (ordre.get(a) ?? 99) - (ordre.get(b) ?? 99);
+  });
+  return (
+    <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Dimensions">
+      {tries.map((code) => (
+        <li
+          key={code}
+          className={
+            code === principale
+              ? "rounded-full bg-terre px-2 py-0.5 text-xs font-medium text-white"
+              : "rounded-full border border-ligne bg-papier px-2 py-0.5 text-xs text-encre"
+          }
+        >
+          {libelleDimension(code)}
+        </li>
+      ))}
+    </ul>
   );
 }
 
