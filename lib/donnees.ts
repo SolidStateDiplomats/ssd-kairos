@@ -137,9 +137,7 @@ export type DetailZone = {
   wikipedia: string | null;
 };
 
-export type VoisinJour =
-  | { etat: "ouvert"; id: string; rang: number; titre: string }
-  | { etat: "verrouille"; id: string; rang: number };
+export type VoisinJour = { etat: "ouvert"; id: string; rang: number; titre: string };
 
 export type EpisodeOuvert = {
   etat: "ouvert";
@@ -154,15 +152,8 @@ export type EpisodeOuvert = {
   suivant: VoisinJour | null;
 };
 
-export type EpisodeVerrouille = {
-  etat: "verrouille";
-  rang: number;
-  datePublication: string;
-};
-
 export type EpisodeLu =
   | EpisodeOuvert
-  | EpisodeVerrouille
   | { etat: "vide" }
   | { etat: "erreur" };
 

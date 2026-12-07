@@ -50,7 +50,7 @@ Les pages d'accueil, de question et de jour sont régénérées au plus toutes l
 
 ## Parution des jours
 
-Une ligne présente dans la vue est visible tout de suite, quelle que soit sa date. Le site n'ajoute aucun filtre de date ni d'heure. Un épisode absent de la vue répond 404.
+La base fait foi : le front n'ajoute aucun filtre de visibilité. Une ligne de vue s'affiche, quelle que soit sa date ; un épisode absent de la vue répond 404.
 
 ## Carte
 

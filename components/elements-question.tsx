@@ -3,11 +3,10 @@ import { MentionDate } from "@/components/mention-date";
 import type { ElementCarte } from "@/lib/kairos-data";
 
 export function ElementsQuestion({ elements }: { elements: readonly ElementCarte[] }) {
-  const publies = elements.filter((element) => element.etat === "ouvert");
-  if (publies.length === 0) return null;
+  if (elements.length === 0) return null;
   return (
     <ol className="grid gap-3 sm:grid-cols-2">
-      {publies.map((element) => (
+      {elements.map((element) => (
         <li key={element.id} className="min-w-0">
           <Link
             href={`/jour/${element.id}`}

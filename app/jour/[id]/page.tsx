@@ -136,7 +136,7 @@ async function Jour({ id }: { id: string }) {
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
-        <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
+        <LienVoisin sens="précédent" voisin={element.precedent} />
         {element.questionId ? (
           <Link href={`/question/${element.questionId}`} className={boutonPlein}>
             La question
@@ -144,11 +144,7 @@ async function Jour({ id }: { id: string }) {
         ) : (
           <span />
         )}
-        {element.suivant?.etat === "ouvert" ? (
-          <LienVoisin sens="suivant" voisin={element.suivant} bouton />
-        ) : (
-          <span />
-        )}
+        {element.suivant ? <LienVoisin sens="suivant" voisin={element.suivant} bouton /> : <span />}
       </nav>
     </article>
   );
@@ -247,7 +243,7 @@ function LienVoisin({
   bouton?: boolean;
 }) {
   if (!voisin) return <span />;
-  const libelle = voisin.etat === "ouvert" ? `Jour ${sens} : ${voisin.titre}` : `Jour ${sens}`;
+  const libelle = `Jour ${sens} : ${voisin.titre}`;
   return (
     <Link
       href={`/jour/${voisin.id}`}

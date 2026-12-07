@@ -91,9 +91,7 @@ async function Question({ params }: Props) {
           Les sept jours
         </h2>
         <ElementsQuestion elements={question.elements} />
-        {question.elements.some((element) => element.etat === "ouvert") ? null : (
-          <p className="text-mute">Contenu bientôt disponible.</p>
-        )}
+        {question.elements.length === 0 ? <p className="text-mute">Contenu bientôt disponible.</p> : null}
       </section>
     </article>
   );

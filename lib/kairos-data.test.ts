@@ -16,8 +16,6 @@ import {
   type Transport,
 } from "./kairos-data.ts";
 
-const MAINTENANT = new Date("2026-12-06T12:00:00+01:00");
-
 type Table = { statut: number; corps: unknown };
 
 function json(statut: number, corps: unknown): ReponseTransport {
@@ -97,7 +95,7 @@ test("une accroche vide reprend la description déjà publiée", async () => {
   assert.equal(accueil.courante.illustrationUrl, null);
   assert.equal(accueil.courante.illustrationGeneree, false);
   assert.deepEqual(accueil.precedentes, []);
-  const page = await lireQuestion("question-a", transport, MAINTENANT);
+  const page = await lireQuestion("question-a", transport);
   assert.equal(page.etat, "ok");
   if (page.etat !== "ok") return;
   assert.equal(page.presentation, null);
@@ -217,7 +215,7 @@ test("un jour à date future présent dans la vue est ouvert", () => {
     datePublication: rang === 1 ? "2026-12-06" : "2099-01-01",
     publieLe: null,
   }));
-  const ouverts = projeterElements(sources, MAINTENANT);
+  const ouverts = projeterElements(sources);
   assert.equal(ouverts[1].etat, "ouvert");
   if (ouverts[1].etat !== "ouvert") return;
   assert.equal(ouverts[1].id, "element-2");
@@ -248,7 +246,7 @@ test("une question sans jour dans la vue n'entre pas dans l'accueil", async () =
         ? { statut: 200, corps: [] }
         : { statut: 200, corps: [element(1, "2026-12-06")] },
   });
-  const accueil = await lireQuestionsPubliees(transport, MAINTENANT);
+  const accueil = await lireQuestionsPubliees(transport);
   assert.equal(accueil.etat, "ok");
   if (accueil.etat !== "ok") return;
   assert.deepEqual(accueil.questions.map((question) => question.intitule), ["Avec un jour"]);
@@ -268,7 +266,7 @@ test("un épisode publié à date future est lu", async () => {
     v_element_noeuds: { statut: 200, corps: [] },
     v_element_civilisation: { statut: 200, corps: [] },
   });
-  const elementLu = await lireElement("element-2", transport, MAINTENANT);
+  const elementLu = await lireElement("element-2", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.titre, "Titre 2");
@@ -277,6 +275,62 @@ test("un épisode publié à date future est lu", async () => {
   assert.equal(elementLu.suivant, null);
   assert.equal(elementLu.precedent?.etat, "ouvert");
   assert.ok(appels.some((url) => url.includes("v_episode_publie")));
+});
+
+test("un lien de nœud présent dans la vue est affiché", async () => {
+  const { transport } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06"), element(2, "2099-01-01")] },
+    v_questions: { statut: 200, corps: [question({ accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ corps: "Récit." }] },
+    v_episode_references: { statut: 200, corps: [] },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: {
+      statut: 200,
+      corps: [
+        {
+          jalon_type: "element_question",
+          libelle: "Jour futur",
+          annee: 1206,
+          cible_episode_id: "element-2",
+          ordre: 2,
+        },
+      ],
+    },
+    v_element_noeuds: {
+      statut: 200,
+      corps: [
+        {
+          episode_id: "element-1",
+          noeud_id: "noeud-a",
+          libelle: "Lien publié",
+          role: null,
+          description_courte: null,
+          ordre: 1,
+          couche: "qui",
+        },
+      ],
+    },
+    v_noeud_liens: {
+      statut: 200,
+      corps: [
+        {
+          noeud_id: "noeud-a",
+          cible_type: "element",
+          cible_id: "element-2",
+          cible_titre: "Titre 2",
+          cible_question_id: "question-a",
+          cible_rang: 2,
+        },
+      ],
+    },
+    v_element_civilisation: { statut: 200, corps: [] },
+  });
+  const elementLu = await lireElement("element-1", transport);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.jalons[0]?.libelle, "Jour futur");
+  assert.equal(elementLu.jalons[0]?.href, "/jour/element-2");
+  assert.equal(elementLu.noeuds[0]?.liens[0]?.href, "/jour/element-2");
 });
 
 test("un timeout de vue masque la section et n'est relancé qu'une fois", async () => {
@@ -293,7 +347,7 @@ test("un timeout de vue masque la section et n'est relancé qu'une fois", async 
     v_element_noeuds: { statut: 200, corps: [] },
     v_element_civilisation: { statut: 200, corps: [] },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.corps, "Récit.");
@@ -310,7 +364,7 @@ test("l'épisode illisible est la seule erreur de page", async () => {
     v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
     v_episode_publie: { statut: 500, corps: { code: "57014", message: "canceling statement due to statement timeout" } },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "erreur");
   assert.equal(appels.filter((url) => url.includes("v_episode_publie")).length, ESSAIS_MAX);
 });
@@ -320,7 +374,7 @@ test("une situation illisible laisse le récit quand l'épisode se lit", async (
     v_question_elements: { statut: 503, corps: { message: "panne" } },
     v_episode_publie: { statut: 200, corps: [{ id: "element-1", titre: "Titre sauvé", resume: "Résumé", corps: "Récit." }] },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.titre, "Titre sauvé");
@@ -343,7 +397,7 @@ test("zéro ligne masque la couche, même si les exemples sont autorisés", asyn
     },
     { mock: true },
   );
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.deepEqual(elementLu.jalons, []);
@@ -375,7 +429,7 @@ test("une vue absente peut montrer un exemple, et un rôle vide va dans Lié à"
     },
     { mock: true },
   );
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.jalons.some((jalon) => jalon.fictif), true);
@@ -425,7 +479,7 @@ test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal
       ],
     },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.noeuds[0]?.couche, "quand");
@@ -453,7 +507,7 @@ test("sans l'interrupteur, une vue absente reste masquée", async () => {
     v_element_noeuds: { statut: 404, corps: { code: "42P01" } },
     v_element_civilisation: { statut: 404, corps: { code: "42P01" } },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.deepEqual(elementLu.jalons, []);
@@ -507,7 +561,7 @@ test("la frise prend le numéro de jour dans la question, pas l'ordre de la lign
     v_element_noeuds: { statut: 200, corps: [] },
     v_element_civilisation: { statut: 200, corps: [] },
   });
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   const parLibelle = new Map(elementLu.jalons.map((jalon) => [jalon.libelle, jalon.jour]));
@@ -518,7 +572,6 @@ test("la frise prend le numéro de jour dans la question, pas l'ordre de la lign
   const prepares = preparerJalons(
     [{ jalon_type: "element_question", libelle: "Seul", annee: -3000, cible_episode_id: "element-1", ordre: 8 }],
     "element-1",
-    new Set(),
     false,
     new Map([["element-1", 1]]),
   );
@@ -586,7 +639,7 @@ test("le libellé de date s'affiche tel quel, et un libellé vide ne montre pas 
     v_element_noeuds: { statut: 200, corps: [] },
     v_element_civilisation: { statut: 200, corps: [] },
   });
-  const page = await lireQuestion("question-a", transport, MAINTENANT);
+  const page = await lireQuestion("question-a", transport);
   assert.equal(page.etat, "ok");
   if (page.etat !== "ok") return;
   const premier = page.elements.find((entree) => entree.etat === "ouvert" && entree.rang === 1);
@@ -608,7 +661,7 @@ test("le libellé de date s'affiche tel quel, et un libellé vide ne montre pas 
   assert.equal(sans.libelleDate, null);
   assert.equal(sans.annee, -2560);
 
-  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  const elementLu = await lireElement("element-1", transport);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.libelleDate, "vers 3000 av. J.-C.");

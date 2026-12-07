@@ -2,13 +2,12 @@ import Link from "next/link";
 import type { JourAffiche } from "@/lib/parution";
 
 export function JoursSemaine({ jours }: { jours: readonly JourAffiche[] }) {
-  const ouverts = jours.filter((jour) => jour.etat === "ouvert");
-  if (ouverts.length === 0) {
+  if (jours.length === 0) {
     return <EtatJours />;
   }
   return (
     <ol className="grid gap-3 sm:grid-cols-2">
-      {ouverts.map((jour) => (
+      {jours.map((jour) => (
         <li key={jour.id}>
           <Link
             href={`/jour/${jour.id}`}

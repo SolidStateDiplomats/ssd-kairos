@@ -1,8 +1,8 @@
 # Kairos
 
-Contexte permanent du front. Le lire au début de chaque tâche, avant d'explorer le dépôt. Dépôt public : aucun secret, aucune clé, aucune valeur d'environnement dans le code, les commits, les PR ou les commentaires. Ne rien fusionner ici : la fusion suit la vérification de l'aperçu Vercel.
+Contexte permanent du front. Le lire au début de chaque tâche, avant d'explorer le dépôt. Dépôt public : aucun secret, aucune clé, aucune valeur d'environnement dans le code, les commits ou les commentaires.
 
-`main` au 7 décembre 2026 : `3d3fef2`. Production : https://ssd-kairos.vercel.app. Next.js (App Router), lectures Supabase, hébergement Vercel. Pas de workflow GitHub Actions : le check visible est le déploiement Vercel.
+Production : https://ssd-kairos.vercel.app. Next.js (App Router), lectures Supabase, hébergement Vercel. Pas de workflow GitHub Actions : le déploiement Vercel de `main` est la production.
 
 ## Structure
 
@@ -46,22 +46,21 @@ Sur la branche de la PR #25 seulement, `lib/lieux.ts` lit `v_element_lieux` et `
 - Lecture par des vues et des fonctions, jamais dans les tables. Seule dette : `fait_brut` dans `lib/lieux.ts` sur la branche de la carte #25.
 - Noms de lieux anciens : `COALESCE(nom_normalise, nom_source)`. Le nom actuel ne sert que de repli. Ne pas coder de forme ancienne en dur.
 - Aucun texte anglais visible.
-- Une ligne présente dans une vue est visible tout de suite, quelle que soit sa date. Le front n'ajoute aucun filtre de date ni d'heure.
+- La base fait foi, le front n'ajoute aucun filtre de visibilité. Une ligne de vue s'affiche ; sinon, 404 ou absence. Pas de recalcul de date, d'heure, de jour verrouillé, de semaine ouverte, de nœud visible ni de sommet.
 - Visuel : grande illustration pleine largeur, sans aucun libellé « Illustration générée » ; époque et région sous le titre, depuis `epoque_libelle` et `region_libelle` (sans valeur, rien, pas même un tiret) ; couleurs méditerranéennes vives (`app/globals.css`) ; nœuds en bas des pages jour, avec un en-tête, et sur la page question seulement le dimanche.
-- Aperçu Vercel vérifié avant chaque fusion. Revalidation du cache (60 s) à chaque bascule de contenu.
-- Une PR par lot. Mettre à jour « État en cours » à chaque fusion.
+- Avant chaque envoi sur `main` : typecheck, tests unitaires et build local. L'envoi se fait directement sur `main`, sans pull request. Vercel déploie la production. Si `main` refuse l'envoi, ouvrir une PR et le signaler.
+- Revalidation du cache (60 s) à chaque bascule de contenu. Mettre à jour « État en cours » après chaque envoi sur `main`.
 
 ## État en cours
 
-Ouvertes, non fusionnées :
+Encore ouvertes, à fermer si leur contenu est repris sur `main` :
 
-- #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras. Hors lot du jour.
-- #25 `cursor/carte-a-venir-3b91` (`6dab05b`) : lieux et trajet du jour. Base encore `d0aa7e1`, un commit derrière `main` (#30). `lib/toponymes.ts` force encore `nom_source` sur une liste de fiches, au lieu du `COALESCE` ci-dessus. L'anachronisme Égypte J2 reste : `lib/egypte.ts` peut montrer un libellé anglais de la source.
-- #26 `cursor/lieux-trajets-jour-3b91` (`57ce872`), empilée sur #25 : probablement caduque, dépassée par #25. Ne pas la fusionner telle quelle.
-- #31 `cursor/illustration-epoque-d6e0` : illustration pleine largeur, retrait de « Illustration générée », époque et région sous le titre.
+- #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras.
+- #25 `cursor/carte-a-venir-3b91` (`6dab05b`) : lieux et trajet du jour. `lib/toponymes.ts` force encore `nom_source` sur une liste de fiches. L'anachronisme Égypte J2 reste dans `lib/egypte.ts`. La lecture de `fait_brut` est une dette.
+- #26 `cursor/lieux-trajets-jour-3b91` (`57ce872`), empilée sur #25 : caduque, dépassée par #25.
 
-Prochains lots, une PR chacun :
+Prochains lots, envoyés sur `main` :
 
 - Carte #25 : recaler sur `main`, noms anciens selon le `COALESCE`, anachronisme Égypte J2 (snapshot selon l'année de l'élément, plus de libellé anglais).
-- Nœuds, depuis `main` à jour après #25. Page jour : en bas, après Sources, sous « Les fils qui relient ce jour aux autres », seulement si tous les jours liés sont publiés (`kairos_noeud_visible`, et un filtre serveur). Page question : seulement le dimanche, lecture exclusive de `v_question_noeuds` (`affichage_rang`, blocs `qui`, `quand`, `fait`). Pas de repli si la vue manque. Ne pas ressortir l'essai retiré de #25.
+- Nœuds, depuis `main` à jour après #25. Page jour : en bas, après Sources, sous « Les fils qui relient ce jour aux autres ». La vue décide quels nœuds existent ; le front ne les filtre pas. Page question : seulement le dimanche, lecture exclusive de `v_question_noeuds` (`affichage_rang`, blocs `qui`, `quand`, `fait`). Pas de repli si la vue manque. Ne pas ressortir l'essai retiré de #25.
 - Bascule vers `kairos_page_jour` le 8 décembre vers 14:00. La fonction ne porte ni les points de carte ni les colonnes d'affichage des nœuds. Garder les lectures de vues actuelles en repli. Fichiers probables : `lib/kairos-data.ts`, éventuellement `app/jour/[id]/page.tsx`.

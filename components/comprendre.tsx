@@ -133,9 +133,7 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
                   </>
                 ) : null}
               </p>
-              {jalon.verrouille ? (
-                <p className="mt-1 text-mute">À venir</p>
-              ) : jalon.href && jalon.libelle ? (
+              {jalon.href && jalon.libelle ? (
                 <Link href={jalon.href} className="mt-1 block font-serif text-lg leading-snug break-words text-encre underline-offset-2 hover:underline">
                   {jalon.libelle}
                 </Link>
