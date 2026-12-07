@@ -683,11 +683,7 @@ export async function lireQuestion(
   const visibles = elements.elements.filter((element) => jourEstVisible(element.datePublication, element.publieLe, maintenant));
   let noeuds: NoeudAffiche[] = [];
   if (visibles.length >= 7) {
-    noeuds = await lireSyntheseNoeuds(
-      id,
-      transport,
-      new Set(visibles.map((element) => element.rang)),
-    );
+    noeuds = await lireSyntheseNoeuds(id, transport);
   }
   return {
     etat: "ok",
@@ -911,11 +907,7 @@ function blocSynthese(valeur: unknown): "qui" | "quand" | "fait" | null {
  * Vue absente (404, 42P01, PGRST205) : aucun nœud, sans repli vers `v_element_noeuds`.
  * Le texte de carte vient d'une seule lecture groupée de `description_courte`.
  */
-async function lireSyntheseNoeuds(
-  questionId: string,
-  transport: Transport,
-  rangsOuverts: ReadonlySet<number>,
-): Promise<NoeudAffiche[]> {
+async function lireSyntheseNoeuds(questionId: string, transport: Transport): Promise<NoeudAffiche[]> {
   const vue = await lireVue(
     transport,
     "v_question_noeuds",
@@ -927,7 +919,6 @@ async function lireSyntheseNoeuds(
     const id = texte(ligne.noeud_id);
     const rang = nombre(ligne.affichage_rang);
     if (!libelle || !id || rang == null) return [];
-    if (noeudToucheJourFerme(libelle, null, [], rangsOuverts, new Set())) return [];
     return [{ id, libelle, rang, bloc: blocSynthese(ligne.affichage_groupe) }];
   });
   if (brouillon.length === 0) return [];
@@ -935,7 +926,6 @@ async function lireSyntheseNoeuds(
   return brouillon
     .flatMap((noeud) => {
       const description = descriptions.get(noeud.id) ?? null;
-      if (noeudToucheJourFerme(noeud.libelle, description, [], rangsOuverts, new Set())) return [];
       return [
         {
           id: noeud.id,

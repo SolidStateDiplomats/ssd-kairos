@@ -391,7 +391,7 @@ export function FilsJour({
           const part = liste.filter((noeud) => noeud.bloc === cle);
           if (part.length === 0) return null;
           return (
-            <div key={cle} className="mt-4 min-w-0">
+            <div key={cle} className="mt-4 min-w-0" data-bloc={cle}>
               <h3 className="font-serif text-xl break-words">{libelle}</h3>
               <ul className="mt-3 space-y-3">
                 {part.map((noeud) => (

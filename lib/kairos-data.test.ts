@@ -679,7 +679,7 @@ test("la synthèse lit v_question_noeuds seulement quand les sept jours sont vis
       statut: 200,
       corps: [
         { noeud_id: "b", libelle: "Ensuite", affichage_rang: 12, affichage_groupe: "quand", couche: "quand" },
-        { noeud_id: "a", libelle: "D'abord", affichage_rang: 2, affichage_groupe: "qui", couche: "qui" },
+        { noeud_id: "a", libelle: "D'abord", affichage_rang: 2, affichage_groupe: "qui", couche: "fait" },
         { noeud_id: "vide", libelle: "Sans rang", affichage_rang: null, affichage_groupe: "fait" },
       ],
     },

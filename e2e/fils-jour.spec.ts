@@ -1,4 +1,18 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+
+function variableLocale(nom: string): string | null {
+  const directe = process.env[nom]?.trim();
+  if (directe) return directe;
+  try {
+    const ligne = readFileSync(".env.local", "utf8")
+      .split("\n")
+      .find((entree) => entree.startsWith(`${nom}=`));
+    return ligne?.slice(nom.length + 1).trim().replace(/^"|"$/g, "") || null;
+  } catch {
+    return null;
+  }
+}
 
 test.beforeEach(({ }, info) => {
   info.skip(info.project.name !== "mobile", "Le contrôle se fait à 390 px.");
@@ -44,6 +58,28 @@ test("la page question Mongols n'a aucun nœud, ni dans le HTML ni dans le paylo
   expect(html).not.toContain("Qui sont-ils ?");
   expect(html).not.toContain('id="fils-semaine"');
   for (const titre of NOEUDS_MONGOLS_VUE) expect(html).not.toContain(titre);
+  await sansDebordement(page);
+});
+
+test("la page question Égypte aligne ses blocs sur la vue", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: /fleuve qui fit un État/i }).click();
+  await expect(page).toHaveURL(/\/question\/[0-9a-f-]{36}/);
+  const questionId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const blocs = page.locator("#fils-semaine [data-bloc]");
+  await expect(blocs).toHaveCount(3);
+  await expect(blocs.locator("h3")).toHaveText(["Qui sont-ils ?", "Quand ?", "Ce qu'ils ont fait"]);
+  for (const bloc of await blocs.all()) await expect(bloc.locator("li")).not.toHaveCount(0);
+  const url = variableLocale("NEXT_PUBLIC_SUPABASE_URL")?.replace(/\/$/, "");
+  const cle = variableLocale("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  expect(url && cle).toBeTruthy();
+  const reponse = await page.request.get(
+    `${url}/rest/v1/v_question_noeuds?select=noeud_id&question_id=eq.${questionId}&affichage_rang=not.is.null`,
+    { headers: { apikey: cle!, Authorization: `Bearer ${cle}`, Accept: "application/json" } },
+  );
+  expect(reponse.ok()).toBeTruthy();
+  const lignes = (await reponse.json()) as unknown[];
+  await expect(page.locator("#fils-semaine li")).toHaveCount(lignes.length);
   await sansDebordement(page);
 });
 
