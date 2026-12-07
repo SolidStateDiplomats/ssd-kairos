@@ -59,7 +59,7 @@ Encore ouverte :
 
 #25 et #26 sont fermées : leur carte est sur `main` (`v_element_lieux`, `v_element_trajet`, noms `nom_source`, attribution GeoNames).
 
-Le snapshot d'Égypte au J2 (`p_annee` -2560) renvoie encore « Période thinite ». Le front ne le remplace pas.
+Le crédit de catalogue « Pleiades contributors » ne s'affiche plus. Le snapshot d'Égypte au J2 (`carte_couche`, `p_annee` -2560) renvoie encore « Période thinite » (`from_year` -2700, `to_year` -2501). « Ancien Empire » n'est renvoyé qu'à -2400. La fonction n'a pas de paramètre snapshot. Le front ne substitue pas l'année.
 
 Prochains lots, envoyés sur `main` :
 

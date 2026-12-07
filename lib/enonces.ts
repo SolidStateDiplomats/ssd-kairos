@@ -25,6 +25,13 @@ function titreAnglais(titre: string | null): boolean {
   return /^(?:The|A|An)\s/.test(titre) || /Pleiades|Gazetteer/i.test(titre);
 }
 
+/** Un crédit de catalogue anglais ne s'affiche pas. Un auteur nommé reste. */
+export function auteurSourceVisible(auteur: string | null): string | null {
+  const texte = auteur?.trim() ?? "";
+  if (!texte || /Pleiades contributors|Institute for the Study|Gazetteer|types\s*:/i.test(texte)) return null;
+  return texte;
+}
+
 export function enonceAffiche(enonce: string, libelleSource?: string | null): string {
   const propre = sansNoticeAnglaise(enonce);
   if (!propre.startsWith(NOM_COUNTRY)) return propre;

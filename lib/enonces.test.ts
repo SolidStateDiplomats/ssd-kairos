@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { enonceAffiche, sansNoticeAnglaise, titreSourceVisible } from "./enonces.ts";
+import { auteurSourceVisible, enonceAffiche, sansNoticeAnglaise, titreSourceVisible } from "./enonces.ts";
 
 test("le préfixe Country Study devient le libellé du Congrès, le reste est intact", () => {
   assert.equal(
@@ -23,6 +23,13 @@ test("une notice Pleiades en anglais quitte l'énoncé, le nom ancien reste", ()
     "Pleiades décrit « Tanais », objet cité sous le nom « Tanais ».",
   );
   assert.equal(titreSourceVisible("Pleiades: A Gazetteer of Past Places", "la base Pleiades"), "la base Pleiades");
+  assert.equal(
+    auteurSourceVisible(
+      "Pleiades contributors (Institute for the Study of the Ancient World, New York University)",
+    ),
+    null,
+  );
+  assert.equal(auteurSourceVisible("Guillaume de Rubrouck"), "Guillaume de Rubrouck");
   assert.equal(titreSourceVisible("le récit de Rubrouck", null), "le récit de Rubrouck");
 });
 

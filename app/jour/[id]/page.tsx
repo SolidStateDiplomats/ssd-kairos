@@ -9,7 +9,7 @@ import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { lireLieuxEpisode, type CoucheLieux } from "@/lib/lieux";
-import { enonceAffiche, titreSourceVisible } from "@/lib/enonces";
+import { auteurSourceVisible, enonceAffiche, titreSourceVisible } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
@@ -184,6 +184,7 @@ function References({ references, attribution }: { references: readonly Referenc
             const lien = source.sourceUrl ? libelleLienCourt(source.sourceUrl) : null;
             const titreLisible =
               titreSourceVisible(source.sourceTitre, source.sourceLibelle) ?? lien?.libelle;
+            const auteurLisible = auteurSourceVisible(source.sourceAuteur);
             return (
               <li
                 key={source.sourceId ?? source.ordre}
@@ -198,7 +199,7 @@ function References({ references, attribution }: { references: readonly Referenc
                   ) : (
                     titreSourceVisible(source.sourceTitre, source.sourceLibelle)
                   )}
-                  {source.sourceAuteur ? ` — ${source.sourceAuteur}` : ""}
+                  {auteurLisible ? ` — ${auteurLisible}` : ""}
                 </p>
                 {source.sourceAttribution && !/Gazetteer|Pleiades contributors|types\s*:/i.test(source.sourceAttribution) ? (
                   <p className="mt-1 text-mute">
