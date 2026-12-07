@@ -4,13 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Comprendre, presenceComprendre } from "@/components/comprendre";
 import { SommaireJour } from "@/components/sommaire-jour";
-import { EtatVide } from "@/components/etat-vide";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { enonceAffiche } from "@/lib/enonces";
-import { MESSAGE_CHARGEMENT, VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
+import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
 import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licences";
 import { liensRenvois } from "@/lib/renvois";
@@ -18,6 +17,8 @@ import { liensRenvois } from "@/lib/renvois";
 /**
  * Revalidation à 60 s pour qu'un jour paraisse à 6 h.
  * `expire` reste à 5 min : en dessous, Next.js refuse de précalculer la page.
+ * Une erreur de lecture est levée : Next garde alors la dernière page réussie
+ * au lieu d'enregistrer « Chargement impossible ».
  */
 const REVALIDATE_JOUR_S = 60;
 const EXPIRE_JOUR_S = 300;
@@ -45,14 +46,10 @@ async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "e
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  try {
-    const { id } = await params;
-    const element = await elementEnCache(id);
-    if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
-    return { title: "Introuvable" };
-  } catch {
-    return { title: "Chargement impossible" };
-  }
+  const { id } = await params;
+  const element = await elementEnCache(id);
+  if (element.etat === "ouvert") return { title: element.titre, description: element.resume || undefined };
+  return { title: "Introuvable" };
 }
 
 export default async function PageJour({ params }: Props) {
@@ -61,12 +58,7 @@ export default async function PageJour({ params }: Props) {
 }
 
 async function Jour({ id }: { id: string }) {
-  let element: Exclude<ElementLu, { etat: "erreur" }>;
-  try {
-    element = await elementEnCache(id);
-  } catch {
-    return <EtatVide titre="Chargement impossible" detail={MESSAGE_CHARGEMENT} />;
-  }
+  const element = await elementEnCache(id);
   if (element.etat !== "ouvert") notFound();
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
@@ -100,21 +92,25 @@ async function Jour({ id }: { id: string }) {
           { id: "sources", libelle: "Sources" },
         ].filter((entree): entree is { id: string; libelle: string } => entree != null)}
       />
-      <p>
-        <Link href={`/question/${element.questionId}`} className="text-sm text-mer underline-offset-2 hover:underline">
-          {element.questionTitre}
-        </Link>
-      </p>
-      <div className="mx-auto mt-4 max-w-[70ch]">
-        <p className="text-sm text-terre">
-          Jour {element.rang}
-          {element.libelleDate ? (
-            <>
-              {" · "}
-              <MentionDate libelle={element.libelleDate} repereUsuel={element.repereUsuel} />
-            </>
-          ) : null}
+      {element.questionId ? (
+        <p>
+          <Link href={`/question/${element.questionId}`} className="text-sm text-mer underline-offset-2 hover:underline">
+            {element.questionTitre}
+          </Link>
         </p>
+      ) : null}
+      <div className="mx-auto mt-4 max-w-[70ch]">
+        {element.rang > 0 || element.libelleDate ? (
+          <p className="text-sm text-terre">
+            {element.rang > 0 ? <>Jour {element.rang}</> : null}
+            {element.libelleDate ? (
+              <>
+                {element.rang > 0 ? " · " : null}
+                <MentionDate libelle={element.libelleDate} repereUsuel={element.repereUsuel} />
+              </>
+            ) : null}
+          </p>
+        ) : null}
         <h1 className="mt-2 font-serif text-4xl leading-tight">{element.titre}</h1>
         {element.resume ? <p className="mt-4 text-lg text-mute">{element.resume}</p> : null}
         {corps ? (
@@ -141,9 +137,13 @@ async function Jour({ id }: { id: string }) {
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
-        <Link href={`/question/${element.questionId}`} className={boutonPlein}>
-          La question
-        </Link>
+        {element.questionId ? (
+          <Link href={`/question/${element.questionId}`} className={boutonPlein}>
+            La question
+          </Link>
+        ) : (
+          <span />
+        )}
         {element.suivant?.etat === "ouvert" ? (
           <LienVoisin sens="suivant" voisin={element.suivant} bouton />
         ) : element.mentionSuite ? (
