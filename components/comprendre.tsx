@@ -5,6 +5,7 @@ import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { aDeLaGeometrie, empriseLieux, libelleEtapes, LIEUX_VIDES, type CoucheLieux } from "@/lib/lieux";
 import type { PersonnageEpisode } from "@/lib/personnages";
+import { libellePeriode, type EntiteQui, type EvenementQuand, type LieuSimple, type ModeleSimple } from "@/lib/modele-simple";
 import type { NatureMarquee } from "@/lib/phrases-marquees";
 import { TexteMarque } from "@/components/icone-phrase";
 import { verbeLiaison } from "@/lib/relations";
@@ -37,6 +38,7 @@ export function presenceComprendre(entree: {
   exemples: boolean;
   lieux?: CoucheLieux;
   personnages?: readonly PersonnageEpisode[];
+  modele?: ModeleSimple | null;
 }): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
   const frise = garder(entree.jalons, entree.exemples);
   const tous = garder(entree.noeuds, entree.exemples);
@@ -44,6 +46,15 @@ export function presenceComprendre(entree: {
   const fleches = garder(entree.liensCausaux, entree.exemples);
   const de = (couche: Couche) => tous.filter((noeud) => noeud.couche === couche);
   const sansCouche = tous.filter((noeud) => noeud.couche == null);
+  if (entree.modele?.actif) {
+    return {
+      quand: entree.modele.quand.length > 0,
+      ou: entree.modele.ou.length > 0 || entree.modele.cadrage != null,
+      pourquoi:
+        Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
+      qui: entree.modele.qui.length > 0,
+    };
+  }
   return {
     quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0 || de("quand").length > 0,
     ou:
@@ -73,6 +84,7 @@ export function Comprendre({
   anneeLieux = null,
   personnages = [],
   marques = new Map(),
+  modele = null,
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -85,6 +97,7 @@ export function Comprendre({
   anneeLieux?: number | null;
   personnages?: readonly PersonnageEpisode[];
   marques?: ReadonlyMap<string, NatureMarquee>;
+  modele?: ModeleSimple | null;
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -106,6 +119,7 @@ export function Comprendre({
     exemples,
     lieux,
     personnages,
+    modele,
   });
   if (!montreQuand && !montreOu && !montrePourquoi && !montreQui) return null;
   return (
@@ -113,15 +127,33 @@ export function Comprendre({
       <h2 id="comprendre-titre" className="font-serif text-3xl">
         Comprendre
       </h2>
-      {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} marques={marques} /> : null}
+      {montreQuand ? (
+        modele?.actif ? (
+          <QuandSimple evenements={modele.quand} />
+        ) : (
+          <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} marques={marques} />
+        )
+      ) : null}
       {montreOu ? (
-        <Ou phrase={ouPhrase} cadrage={cadrage} lieux={lieux} anneeLieux={anneeLieux} noeuds={de("ou")} marques={marques} />
+        <Ou
+          phrase={modele?.actif ? null : ouPhrase}
+          cadrage={cadrage}
+          lieux={lieux}
+          anneeLieux={anneeLieux}
+          noeuds={modele?.actif ? [] : de("ou")}
+          marques={marques}
+          lieuxSimples={modele?.actif ? modele.ou : null}
+        />
       ) : null}
       {montrePourquoi ? (
         <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} marques={marques} />
       ) : null}
       {montreQui ? (
-        <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} personnages={personnages} marques={marques} />
+        modele?.actif ? (
+          <QuiSimple entites={modele.qui} />
+        ) : (
+          <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} personnages={personnages} marques={marques} />
+        )
       ) : null}
     </section>
   );
@@ -133,6 +165,28 @@ function Phrase({ texte, marques }: { texte: string | null; marques: ReadonlyMap
     <p className="mt-3 max-w-[70ch] text-lg leading-relaxed break-words">
       <TexteMarque texte={texte} marques={marques} rendre={(partie) => partie} />
     </p>
+  );
+}
+
+function QuandSimple({ evenements }: { evenements: readonly EvenementQuand[] }) {
+  return (
+    <section id="quand" className="ancre-jour mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
+      <h3 id="quand-titre" className="font-serif text-2xl">
+        Quand
+      </h3>
+      <ol className="mt-4 max-w-[70ch] space-y-4">
+        {evenements.map((evenement) => {
+          const periode = libellePeriode(evenement.dateLibelle, evenement.debutAnnee, evenement.finAnnee);
+          return (
+            <li key={`${evenement.ordre}-${evenement.id}`} className="min-w-0 break-words">
+              {periode ? <p className="text-sm text-terre">{periode}</p> : null}
+              <p className="font-serif text-lg leading-snug">{evenement.titre}</p>
+              {evenement.lieuNom ? <p className="text-sm text-mute">{evenement.lieuNom}</p> : null}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -199,6 +253,7 @@ function Ou({
   anneeLieux,
   noeuds,
   marques,
+  lieuxSimples = null,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
@@ -206,6 +261,7 @@ function Ou({
   anneeLieux: number | null;
   noeuds: readonly NoeudAffiche[];
   marques: ReadonlyMap<string, NatureMarquee>;
+  lieuxSimples?: readonly LieuSimple[] | null;
 }) {
   const emprise = empriseLieux(lieux);
   const dessine = aDeLaGeometrie(lieux) || cadrage != null;
@@ -245,7 +301,16 @@ function Ou({
           ))}
         </ol>
       ) : null}
-      {sansPosition.length > 0 ? (
+      {lieuxSimples ? (
+        <ul className="mt-4 max-w-[70ch] space-y-2" data-lieux-simples>
+          {lieuxSimples.map((lieu) => (
+            <li key={`${lieu.ordre}-${lieu.nom}`} className="min-w-0 break-words">
+              <span className="font-serif font-bold">{lieu.nom}</span>
+              {lieu.situeDans ? <span className="text-sm text-mute"> · {lieu.situeDans}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : sansPosition.length > 0 ? (
         <div className="mt-3 max-w-[70ch]" data-lieux-sans-position>
           <h4 className="font-serif text-lg">Lieux cités sans position connue</h4>
           <ul className="mt-2 list-disc pl-5 text-sm">
@@ -366,6 +431,32 @@ function BoiteFait({ fait }: { fait: FaitGroupe }) {
     <li className="rounded-xl border border-terre bg-terre-clair px-3 py-2.5 font-serif text-base leading-snug break-words text-encre">
       {enonceAffiche(fait.enonce, fait.libelleSource)}
     </li>
+  );
+}
+
+function QuiSimple({ entites }: { entites: readonly EntiteQui[] }) {
+  return (
+    <section id="qui" className="ancre-jour mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
+      <h3 id="qui-titre" className="font-serif text-2xl">
+        Qui
+      </h3>
+      <ul className="mt-4 max-w-[70ch] space-y-4" data-personnages>
+        {entites.map((entite) => {
+          const periode = libellePeriode(entite.dateLibelle, entite.debutAnnee, entite.finAnnee);
+          return (
+            <li key={`${entite.ordre}-${entite.nom}`} className="min-w-0">
+              <p className="font-serif text-lg leading-snug break-words">
+                <span className="font-bold">{entite.nom}</span>
+                {entite.type ? <span className="font-sans text-sm font-normal text-mute"> · {entite.type}</span> : null}
+                {periode ? <span className="font-sans text-sm font-normal text-mute"> · {periode}</span> : null}
+              </p>
+              {entite.role ? <p className="mt-1 text-sm leading-relaxed break-words">{entite.role}</p> : null}
+              {entite.membreDe ? <p className="mt-1 text-sm text-mute">Membre de {entite.membreDe}</p> : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

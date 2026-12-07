@@ -6,6 +6,7 @@ import { Comprendre, presenceComprendre } from "@/components/comprendre";
 import { SommaireJour } from "@/components/sommaire-jour";
 import { TexteLong } from "@/components/texte-long";
 import { LegendePhrases } from "@/components/icone-phrase";
+import { SourcesCitees } from "@/components/sources-citees";
 import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
@@ -18,6 +19,7 @@ import {
   naturesTrouvees,
   type MarquePhrase,
 } from "@/lib/phrases-marquees";
+import { citationsDuModele, lieuxDepuisOu, lireModeleSimple, MODELE_INACTIF, type ModeleSimple } from "@/lib/modele-simple";
 import { auteurSourceVisible, enonceAffiche, titreSourceVisible } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
@@ -69,6 +71,13 @@ async function personnagesEnCache(id: string): Promise<PersonnageEpisode[]> {
   return lirePersonnagesEpisode(id);
 }
 
+async function modeleEnCache(id: string): Promise<ModeleSimple> {
+  "use cache";
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
+  return lireModeleSimple(id);
+}
+
 async function marquesEnCache(id: string): Promise<MarquePhrase[]> {
   "use cache";
   cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
@@ -94,22 +103,27 @@ async function Jour({ id }: { id: string }) {
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
-  const [lieux, personnages, marquesLues] = await Promise.all([
+  const [lieux, personnages, marquesLues, modeleLu] = await Promise.all([
     lieuxEnCache(element.id),
     personnagesEnCache(element.id),
     marquesEnCache(element.id),
+    modeleEnCache(element.id),
   ]);
+  const modele = modeleLu ?? MODELE_INACTIF;
+  const lieuxCarte = modele.actif ? lieuxDepuisOu(modele.ou) : lieux;
+  const cadrageCarte = modele.actif ? modele.cadrage : element.cadrage;
+  const citations = modele.actif ? citationsDuModele(modele) : [];
   const marques = indexMarques(marquesLues);
   const phraseCouche = (couche: string) => element.phrases.find((phrase) => phrase.couche === couche)?.phrase;
   const textesMarques = [
     ...extraitsAffiches(corps),
-    phraseCouche("quand"),
-    phraseCouche("ou"),
     phraseCouche("pourquoi"),
-    personnages.length === 0 ? phraseCouche("qui") : null,
+    modele.actif ? null : phraseCouche("quand"),
+    modele.actif ? null : phraseCouche("ou"),
+    modele.actif || personnages.length > 0 ? null : phraseCouche("qui"),
   ].filter((texte): texte is string => Boolean(texte));
   const naturesMarquees = naturesTrouvees(textesMarques, marques);
-  const anneeCarte = element.cadrage?.annee ?? anneePubliee(element.libelleDate);
+  const anneeCarte = cadrageCarte?.annee ?? anneePubliee(element.libelleDate);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       {anneeCarte != null ? (
@@ -125,14 +139,15 @@ async function Jour({ id }: { id: string }) {
           ...Object.entries(
             presenceComprendre({
               jalons: element.jalons,
-              cadrage: element.cadrage,
+              cadrage: cadrageCarte,
               noeuds: element.noeuds,
               civilisations: element.civilisations,
               phrases: element.phrases,
               liensCausaux: element.liensCausaux,
               exemples: EXEMPLES,
-              lieux,
+              lieux: lieuxCarte,
               personnages,
+              modele,
             }),
           )
             .filter((entree) => entree[1])
@@ -173,21 +188,27 @@ async function Jour({ id }: { id: string }) {
             />
           </div>
         ) : null}
+        <SourcesCitees citations={citations} />
       </div>
       <Comprendre
         jalons={element.jalons}
-        cadrage={element.cadrage}
+        cadrage={cadrageCarte}
         noeuds={element.noeuds}
         civilisations={element.civilisations}
         phrases={element.phrases}
         liensCausaux={element.liensCausaux}
         exemples={EXEMPLES}
-        lieux={lieux}
+        lieux={lieuxCarte}
         anneeLieux={anneeCarte}
         personnages={personnages}
         marques={marques}
+        modele={modele}
       />
-      <References references={element.references} attribution={separe.attribution} />
+      <References
+        references={element.references}
+        attribution={separe.attribution}
+        ancre={citations.length > 0 ? "bibliographie" : "sources"}
+      />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent} />
         {element.questionId ? (
@@ -209,7 +230,15 @@ function Attribution({ texte }: { texte: string | null }) {
   return <p className="mt-6 text-sm leading-relaxed text-mute not-italic">{texte}</p>;
 }
 
-function References({ references, attribution }: { references: readonly ReferenceAffiche[]; attribution: string | null }) {
+function References({
+  references,
+  attribution,
+  ancre = "sources",
+}: {
+  references: readonly ReferenceAffiche[];
+  attribution: string | null;
+  ancre?: string;
+}) {
   if (references.length === 0) return null;
   const sources = new Map<string, ReferenceAffiche>();
   for (const reference of references) {
@@ -217,8 +246,8 @@ function References({ references, attribution }: { references: readonly Referenc
     if (!sources.has(cle)) sources.set(cle, reference);
   }
   return (
-    <section className="ancre-jour mx-auto mt-10 max-w-[70ch]" id="sources" aria-labelledby="sources-titre">
-        <h2 id="sources-titre" className="font-serif text-2xl">
+    <section className="ancre-jour mx-auto mt-10 max-w-[70ch]" id={ancre} aria-labelledby={`${ancre}-titre`}>
+        <h2 id={`${ancre}-titre`} className="font-serif text-2xl">
           Sources
         </h2>
         <ul className="mt-4 space-y-4">

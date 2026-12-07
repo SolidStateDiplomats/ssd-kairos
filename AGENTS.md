@@ -42,6 +42,8 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 `lib/phrases-marquees.ts` lit `v_episode_phrases` (`phrase`, `nature`) et `v_element_couches.phrases_nature`. Une nature `interpretation` ou `non_sourcee` pose une icône après la phrase trouvée telle quelle dans le récit ou dans une couche. Une phrase absente de la page est ignorée. `fait` ne porte pas d'icône.
 
+`lib/modele-simple.ts` lit `v_episode_quand`, `v_episode_qui`, `v_episode_ou` et `v_episode_cadrage`. Une ligne dans l'une des trois premières bascule l'épisode : Quand, Qui et Où viennent de ces vues, le cadrage de `v_episode_cadrage`, les points de `geometrie` ou de la latitude et de la longitude. Les sources citées (`source_libelle`, lien si `source_url`) s'ajoutent en fin de récit ; la fiabilité n'est écrite que si elle est incertaine ou contestée. Sans ligne, l'affichage actuel reste, y compris `v_episode_position` et `v_element_personnages`.
+
 `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
 ## Conventions
@@ -68,6 +70,8 @@ Le crédit de catalogue « Pleiades contributors » ne s'affiche plus. Le snapsh
 La section Qui du jour liste les fiches de `v_element_personnages` dès qu'il y en a une. Le bloc de texte de la couche ne s'affiche plus dans ce cas.
 
 Les phrases `interpretation` et `non_sourcee` portent une icône dans le récit et les couches. Au 7 décembre, `v_episode_phrases` et `phrases_nature` sont encore vides.
+
+Le modèle simplifié (`v_episode_quand`, `v_episode_qui`, `v_episode_ou`, `v_episode_cadrage`) est lu. Aucun épisode n'a encore de ligne : Mongols et Égypte restent sur l'affichage actuel.
 
 Prochains lots, envoyés sur `main` :
 
