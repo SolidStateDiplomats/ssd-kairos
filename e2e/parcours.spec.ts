@@ -44,6 +44,7 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   const quand = page.getByRole("region", { name: "Quand" });
   await expect(quand.locator("[aria-current='step']")).toContainText("Jour 1");
   await expect(quand.locator("[aria-current='step']")).toContainText("vers 3000 av. J.-C.");
+  await expect(quand.locator("[aria-current='step']").getByText("vers 3000 av. J.-C.")).toHaveCSS("font-weight", "700");
   await expect(quand.locator("[aria-current='step']")).toContainText("repère usuel");
   const numeros = await quand.innerText().then((texte) => [...texte.matchAll(/Jour\s+(\d+)/g)].map((correspondance) => Number(correspondance[1])));
   expect([...new Set(numeros)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7]);
