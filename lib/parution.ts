@@ -15,6 +15,8 @@ export type JourSource = {
   titre: string;
   resume: string;
   datePublication: string;
+  /** Horodatage `publie_le` lorsqu'il est connu. Absent : la date seule décide. */
+  publieLe?: string | null;
 };
 
 export type JourOuvert = {
@@ -66,6 +68,46 @@ export function estParu(datePublication: string, maintenant: Date): boolean {
   return publication <= aujourdhui;
 }
 
+const FUSEAU_PARUTION = "Europe/Luxembourg";
+
+function calendrierLuxembourg(instant: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: FUSEAU_PARUTION,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+}
+
+/**
+ * Un jour présent dans les vues n'est affiché que si sa date de publication
+ * est atteinte. Les jours pas encore visibles n'y ont aucune ligne.
+ */
+export function jourEstVisible(
+  datePublication: string,
+  publieLe: string | null | undefined,
+  maintenant: Date,
+): boolean {
+  if (!estParu(datePublication, maintenant)) return false;
+  if (!publieLe) return true;
+  const instant = new Date(publieLe);
+  if (Number.isNaN(instant.getTime())) return true;
+  return instant.getTime() <= maintenant.getTime();
+}
+
+/**
+ * Mention tirée de `prochaine_publication`. Rien si la colonne est nulle
+ * ou si l'instant est déjà passé.
+ */
+export function texteJourSuivant(prochaine: string | null | undefined, maintenant: Date): string | null {
+  if (!prochaine) return null;
+  const instant = new Date(prochaine);
+  if (Number.isNaN(instant.getTime()) || instant.getTime() <= maintenant.getTime()) return null;
+  const jour = calendrierLuxembourg(instant);
+  const aujourdhui = calendrierLuxembourg(maintenant);
+  return jour === aujourdhui ? "Jour suivant aujourd’hui à 6h" : "Jour suivant demain à 6h";
+}
+
 function normaliserTexte(valeur: string | null | undefined): string {
   return (valeur ?? "")
     .trim()
@@ -102,11 +144,11 @@ export function projeterJours(
   cle: CleSemaine,
   maintenant: Date,
 ): JourAffiche[] {
-  const ouverte = semaineEstOuverte(cle);
+  void cle;
   return [...jours]
     .sort((a, b) => a.rang - b.rang)
     .map((jour) => {
-      const visible = ouverte || estParu(jour.datePublication, maintenant);
+      const visible = jourEstVisible(jour.datePublication, jour.publieLe, maintenant);
       if (!visible) {
         return {
           etat: "verrouille",
