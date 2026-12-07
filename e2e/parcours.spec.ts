@@ -54,6 +54,13 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   const ou = page.getByRole("region", { name: "Où" });
   const pourquoi = page.getByRole("region", { name: "Pourquoi" });
   const qui = page.getByRole("region", { name: "Qui" });
+  if (page.viewportSize()?.width === 390) {
+    const paddingGauche = await page.evaluate(() => {
+      const gauche = (id: string) => getComputedStyle(document.getElementById(id)!).paddingLeft;
+      return { ou: gauche("ou"), quand: gauche("quand") };
+    });
+    expect(paddingGauche.ou).toBe(paddingGauche.quand);
+  }
   await expect(ou.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(pourquoi.getByText("Ouvrir", { exact: true })).toHaveCount(0);
   await expect(qui.getByText("Ouvrir", { exact: true })).toHaveCount(0);

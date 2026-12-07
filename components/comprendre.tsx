@@ -162,7 +162,7 @@ function Ou({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre">
+    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="ou-titre">
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
