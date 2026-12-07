@@ -148,9 +148,9 @@ export type QuestionCarte = {
   illustrationGeneree: boolean;
   debutAnnee: number | null;
   finAnnee: number | null;
-  /** Colonne optionnelle. Null : l'époque se déduit des années. */
+  /** Colonne optionnelle. Vide : rien ne s'affiche pour l'époque. */
   epoqueLibelle: string | null;
-  /** Colonne optionnelle. Null : la ligne n'affiche pas de région. */
+  /** Colonne optionnelle. Vide : rien ne s'affiche pour la région. */
   regionLibelle: string | null;
 };
 

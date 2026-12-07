@@ -45,10 +45,10 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   const egypte = page.getByRole("link", { name: /fleuve qui fit un État/i });
   await expect(egypte).toBeVisible();
   await expect(page.getByText("Illustration générée")).toHaveCount(0);
+  await expect(page.locator("[alt*='Illustration générée'], [aria-label*='Illustration générée'], [title*='Illustration générée']")).toHaveCount(0);
   const cartes = page.locator("article a[href^='/question/']");
   await expect(page.locator("article [data-epoque]")).toHaveCount(await cartes.count());
-  await expect(egypte).toContainText("De 3000 av. J.-C. à nos jours");
-  await expect(egypte).toContainText("Vallée du Nil");
+  await expect(egypte.locator("[data-epoque]")).toHaveText("Vallée du Nil");
   await sansDebordement(page);
   await page.screenshot({ path: `${dossier}/accueil-${nom}.png`, fullPage: true });
 
@@ -56,8 +56,8 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await expect(page).toHaveURL(/\/question\//);
   const epoqueQuestion = page.locator("article p[data-epoque]");
   await expect(page.getByText("Illustration générée")).toHaveCount(0);
-  await expect(epoqueQuestion).toContainText("De 3000 av. J.-C. à nos jours");
-  await expect(epoqueQuestion).toContainText("Vallée du Nil");
+  await expect(page.locator("[alt*='Illustration générée'], [aria-label*='Illustration générée'], [title*='Illustration générée']")).toHaveCount(0);
+  await expect(epoqueQuestion).toHaveText("Vallée du Nil");
   await expect(epoqueQuestion.locator("sup")).toHaveCount(0);
   await expect(page.locator("img[fetchpriority='high']")).toHaveAttribute("alt", /Illustration de « Le fleuve qui fit un État »/);
   await imageAussiLargeQueLeTitre(page);
@@ -140,14 +140,14 @@ test("accueil, question et élément, sans défilement horizontal", async ({ pag
   await page.screenshot({ path: `${dossier}/element-${nom}.png`, fullPage: true });
 });
 
-test("question des steppes : XIIIe siècle, image large, sans défilement", async ({ page }) => {
+test("question des steppes : région seule, image large, sans défilement", async ({ page }) => {
   await page.goto("/question/a435ff74-6ea7-4d86-89bd-e3a6e1514363");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Eurasie");
   const epoque = page.locator("[data-epoque]");
-  await expect(epoque).toContainText("XIIIe siècle");
-  await expect(epoque).toContainText("Steppes d'Eurasie");
-  await expect(epoque.locator("sup")).toHaveText("e");
+  await expect(epoque).toHaveText("Steppes d'Eurasie");
+  await expect(epoque.locator("sup")).toHaveCount(0);
   await expect(page.getByText("Illustration générée")).toHaveCount(0);
+  await expect(page.locator("[alt*='Illustration générée'], [aria-label*='Illustration générée'], [title*='Illustration générée']")).toHaveCount(0);
   await expect(page.locator("img[fetchpriority='high']")).toHaveAttribute("alt", /Illustration de «/);
   await imageAussiLargeQueLeTitre(page);
   await sansDebordement(page);
