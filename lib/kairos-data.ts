@@ -374,6 +374,9 @@ async function executer(transport: Transport, chemin: string): Promise<Lecture> 
       }
       const code = await lireCode(reponse);
       if (vueAbsente(reponse.status, code)) return { etat: "absente" };
+      // 57014 : la vue a dépassé statement_timeout. Relancer trois fois
+      // bloque le précalcul (« use cache » trop long) sans changer le résultat.
+      if (code === "57014") return { etat: "erreur", statut: reponse.status };
       const transitoire = reponse.status === 0 || reponse.status === 408 || reponse.status === 429 || reponse.status >= 500;
       if (!transitoire) return { etat: "erreur", statut: reponse.status };
     } catch {
@@ -1038,17 +1041,6 @@ export async function lireElement(
     lirePhrases(id, transport),
     lireLiensCausaux(id, transport),
   ]);
-  if (episode.etat === "erreur" || references.etat === "erreur") return { etat: "erreur" };
-  if (
-    cadrage.etat === "erreur" ||
-    jalons.etat === "erreur" ||
-    noeuds.etat === "erreur" ||
-    civilisations.etat === "erreur" ||
-    phrases.etat === "erreur" ||
-    liensCausaux.etat === "erreur"
-  ) {
-    return { etat: "erreur" };
-  }
   const ligne = episode.etat === "ok" ? episode.lignes[0] : undefined;
   const refs = references.etat === "ok" ? references.lignes.flatMap((entree) => {
     const reference = mapperReference(entree);
@@ -1066,12 +1058,12 @@ export async function lireElement(
     corps: texte(ligne?.corps) ?? "",
     questionId: place.question.id,
     questionTitre: place.question.intitule,
-    jalons: jalons.jalons,
-    cadrage: cadrage.cadrage,
-    phrases: phrases.phrases,
-    noeuds: noeuds.noeuds,
-    liensCausaux: liensCausaux.liens,
-    civilisations: civilisations.civilisations,
+    jalons: jalons.etat === "ok" ? jalons.jalons : [],
+    cadrage: cadrage.etat === "ok" ? cadrage.cadrage : null,
+    phrases: phrases.etat === "ok" ? phrases.phrases : [],
+    noeuds: noeuds.etat === "ok" ? noeuds.noeuds : [],
+    liensCausaux: liensCausaux.etat === "ok" ? liensCausaux.liens : [],
+    civilisations: civilisations.etat === "ok" ? civilisations.civilisations : [],
     references: refs,
     precedent: voisinDepuis(sources[index - 1], maintenant),
     suivant: voisinDepuis(sources[index + 1], maintenant),

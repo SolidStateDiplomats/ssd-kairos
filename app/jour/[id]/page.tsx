@@ -162,15 +162,7 @@ function Attribution({ texte }: { texte: string | null }) {
 }
 
 function References({ references, attribution }: { references: readonly ReferenceAffiche[]; attribution: string | null }) {
-  if (references.length === 0) {
-    return (
-      <section className="ancre-jour mx-auto mt-10 max-w-[70ch]" id="sources">
-        <h2 className="font-serif text-2xl">Sources</h2>
-        <p className="mt-3 text-mute">Aucune source n’est publiée pour ce jour.</p>
-        <Attribution texte={attribution} />
-      </section>
-    );
-  }
+  if (references.length === 0) return null;
   const sources = new Map<string, ReferenceAffiche>();
   for (const reference of references) {
     const cle = reference.sourceId ?? reference.sourceTitre ?? String(reference.ordre);

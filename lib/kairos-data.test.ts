@@ -245,6 +245,30 @@ test("un jour verrouillé ne déclenche pas la lecture du récit", async () => {
   assert.equal(appels.some((url) => url.includes("v_episode_publie")), false);
 });
 
+test("un timeout de vue masque la section et n'est pas relancé", async () => {
+  const { transport, appels } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ id: "element-1", titre: "Titre 1", resume: "Résumé 1", corps: "Récit." }] },
+    v_episode_references: {
+      statut: 500,
+      corps: { code: "57014", message: "canceling statement due to statement timeout" },
+    },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: { statut: 500, corps: { code: "57014", message: "canceling statement due to statement timeout" } },
+    v_element_noeuds: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.corps, "Récit.");
+  assert.deepEqual(elementLu.references, []);
+  assert.deepEqual(elementLu.jalons, []);
+  assert.equal(appels.filter((url) => url.includes("v_episode_references")).length, 1);
+  assert.equal(appels.filter((url) => url.includes("v_element_frise")).length, 1);
+});
+
 test("zéro ligne masque la couche, même si les exemples sont autorisés", async () => {
   const { transport } = transportDe(
     {
