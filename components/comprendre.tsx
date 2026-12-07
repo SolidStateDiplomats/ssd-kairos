@@ -4,6 +4,7 @@ import { MentionDate } from "@/components/mention-date";
 import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { aDeLaGeometrie, empriseLieux, libelleEtapes, LIEUX_VIDES, type CoucheLieux } from "@/lib/lieux";
+import type { PersonnageEpisode } from "@/lib/personnages";
 import { verbeLiaison } from "@/lib/relations";
 import type {
   CadrageElement,
@@ -33,6 +34,7 @@ export function presenceComprendre(entree: {
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
   lieux?: CoucheLieux;
+  personnages?: readonly PersonnageEpisode[];
 }): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
   const frise = garder(entree.jalons, entree.exemples);
   const tous = garder(entree.noeuds, entree.exemples);
@@ -49,7 +51,11 @@ export function presenceComprendre(entree: {
       de("ou").length > 0,
     pourquoi:
       Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
-    qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0 || de("qui").length > 0,
+    qui:
+      (entree.personnages?.length ?? 0) > 0 ||
+      Boolean(phraseDe(entree.phrases, "qui")) ||
+      peuples.length > 0 ||
+      de("qui").length > 0,
   };
 }
 
@@ -63,6 +69,7 @@ export function Comprendre({
   exemples,
   lieux = LIEUX_VIDES,
   anneeLieux = null,
+  personnages = [],
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -73,6 +80,7 @@ export function Comprendre({
   exemples: boolean;
   lieux?: CoucheLieux;
   anneeLieux?: number | null;
+  personnages?: readonly PersonnageEpisode[];
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -93,6 +101,7 @@ export function Comprendre({
     liensCausaux,
     exemples,
     lieux,
+    personnages,
   });
   if (!montreQuand && !montreOu && !montrePourquoi && !montreQui) return null;
   return (
@@ -105,7 +114,9 @@ export function Comprendre({
       {montrePourquoi ? (
         <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
       ) : null}
-      {montreQui ? <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} /> : null}
+      {montreQui ? (
+        <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} personnages={personnages} />
+      ) : null}
     </section>
   );
 }
@@ -338,18 +349,21 @@ function Qui({
   phrase,
   civilisations,
   noeuds,
+  personnages,
 }: {
   phrase: string | null;
   civilisations: readonly CivilisationAffiche[];
   noeuds: readonly NoeudAffiche[];
+  personnages: readonly PersonnageEpisode[];
 }) {
+  const fiches = personnages.length > 0;
   return (
     <section id="qui" className="ancre-jour mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
       <h3 id="qui-titre" className="font-serif text-2xl">
         Qui
       </h3>
-      <Phrase texte={phrase} />
-      {civilisations.length > 0 ? (
+      {fiches ? <ListePersonnages personnages={personnages} /> : <Phrase texte={phrase} />}
+      {!fiches && civilisations.length > 0 ? (
         <ul className="mt-4 max-w-[70ch] space-y-3">
           {civilisations.map((civilisation, index) => (
             <li key={`${civilisation.id}-${index}`} className="font-serif text-xl break-words">
@@ -361,6 +375,22 @@ function Qui({
       ) : null}
       <Noeuds noeuds={noeuds} enLien />
     </section>
+  );
+}
+
+function ListePersonnages({ personnages }: { personnages: readonly PersonnageEpisode[] }) {
+  return (
+    <ul className="mt-4 max-w-[70ch] space-y-4" data-personnages>
+      {personnages.map((personnage) => (
+        <li key={`${personnage.ordre}-${personnage.nom}`} className="min-w-0">
+          <p className="font-serif text-lg leading-snug break-words">
+            <span className="font-bold">{personnage.nom}</span>
+            {personnage.epoque ? <span className="font-sans text-sm font-normal text-mute"> · {personnage.epoque}</span> : null}
+          </p>
+          {personnage.role ? <p className="mt-1 text-sm leading-relaxed break-words">{personnage.role}</p> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 

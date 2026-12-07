@@ -36,7 +36,9 @@ Le `select` de `v_questions` sur `main` est une liste fixe de 16 colonnes. `epoq
 
 `lib/donnees.ts` relit les vues d'accueil, de jours, d'épisode et de position, plus `v_carte_dates`, et appelle les fonctions `carte_couche` et `carte_zone_detail`. L'accueil public passe par `lireQuestionsPubliees()` (`v_questions`), pas seulement par `v_accueil_semaine`.
 
-Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_lieux`, `v_element_trajet`, `v_element_reperes`, `v_element_personnages`. La frise passe par `v_element_frise`, les peuples par `v_element_civilisation`.
+Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_reperes`. La frise passe par `v_element_frise`, les peuples par `v_element_civilisation`.
+
+`lib/personnages.ts` lit `v_element_personnages` (anon), filtré sur `episode_id`, trié par `ordre`. Champs affichés : `nom`, `role_ligne`, `epoque_libelle`. Sans fiche, la section Qui garde la phrase de `v_element_couches`.
 
 `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
@@ -60,6 +62,8 @@ Encore ouverte :
 #25 et #26 sont fermées : leur carte est sur `main` (`v_element_lieux`, `v_element_trajet`, noms `nom_source`, attribution GeoNames).
 
 Le crédit de catalogue « Pleiades contributors » ne s'affiche plus. Le snapshot d'Égypte au J2 (`carte_couche`, `p_annee` -2560) renvoie encore « Période thinite » (`from_year` -2700, `to_year` -2501). « Ancien Empire » n'est renvoyé qu'à -2400. La fonction n'a pas de paramètre snapshot. Le front ne substitue pas l'année.
+
+La section Qui du jour liste les fiches de `v_element_personnages` dès qu'il y en a une. Le bloc de texte de la couche ne s'affiche plus dans ce cas.
 
 Prochains lots, envoyés sur `main` :
 
