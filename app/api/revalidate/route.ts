@@ -23,5 +23,8 @@ export async function POST(requete: Request) {
   revalidatePath("/");
   revalidatePath("/question", "layout");
   revalidatePath("/jour", "layout");
+  revalidatePath("/entites");
+  revalidatePath("/evenements");
+  revalidatePath("/carte");
   return NextResponse.json({ ok: true }, { headers: SANS_CACHE });
 }

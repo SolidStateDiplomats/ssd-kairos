@@ -2,12 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Feature } from "geojson";
 import {
-  empriseVoitEgypte,
   extraireCollection,
   libelleDansLaSource,
   nomAffiche,
   titreFiche,
-  noteEgypte,
   preparerCouche,
   toponymesHistoriques,
 } from "./egypte.ts";
@@ -42,74 +40,6 @@ test("les sous-zones dérivées ne sont pas dessinées", () => {
   });
   assert.equal(couche.features.length, 1);
   assert.equal(couche.features[0].properties?.nom_source, "Royaume lagide");
-});
-
-test("l'Égypte non distinguée produit la note d'intégration", () => {
-  const note = noteEgypte([
-    feature("empire", "Achaemenid Empire", { nom_normalise: "Empire achéménide", non_distinguee_dans_source: true }),
-  ]);
-  assert.equal(
-    note,
-    "Ici, l'Égypte fait partie de : Empire achéménide.",
-  );
-  const sansTraduction = noteEgypte([
-    feature("empire", "British Africa", { nom_normalise: null, non_distinguee_dans_source: true }),
-  ]);
-  assert.equal(sansTraduction, null);
-  const ottoman = noteEgypte([
-    feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
-  ]);
-  assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman.");
-});
-
-test("le bandeau Égypte se tait quand l'emprise est ailleurs", () => {
-  assert.equal(empriseVoitEgypte(null), true);
-  assert.equal(empriseVoitEgypte([25, 22, 35, 32]), true);
-  assert.equal(empriseVoitEgypte([90, 42, 110, 52]), false);
-});
-
-test("un État qui contient le Caire couvre l'Égypte, même distingué", () => {
-  const egypte: Feature = {
-    type: "Feature",
-    properties: {
-      type_entite: "etat",
-      nom_normalise: "Royaume lagide",
-      nom_source: "Ptolemaic Kingdom",
-      non_distinguee_dans_source: false,
-    },
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [30, 29],
-          [33, 29],
-          [33, 31.5],
-          [30, 31.5],
-          [30, 29],
-        ],
-      ],
-    },
-  };
-  const iran: Feature = {
-    type: "Feature",
-    properties: { type_entite: "etat", nom_normalise: "Élam", nom_source: "Elam", non_distinguee_dans_source: false },
-    geometry: {
-      type: "Polygon",
-      coordinates: [
-        [
-          [47, 31],
-          [50, 31],
-          [50, 33],
-          [47, 33],
-          [47, 31],
-        ],
-      ],
-    },
-  };
-  assert.equal(
-    noteEgypte([iran, egypte]),
-    "Ici, l'Égypte fait partie de : Royaume lagide.",
-  );
 });
 
 test("l'ordre des clés du JSON n'est pas requis", () => {

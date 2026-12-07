@@ -135,19 +135,6 @@ test("la carte de −196 dessine des frontières sans déborder", async ({ page 
   await sansDebordement(page);
 });
 
-test("le bandeau nomme l'État ou l'empire qui contient l'Égypte", async ({ page }) => {
-  const bandeau = page.locator("[data-carte] > p[role='status']");
-  await page.goto("/carte?annee=-196");
-  await expect(bandeau).toContainText("Royaume lagide");
-  await expect(bandeau).toContainText("Ptolemaic Kingdom");
-  await page.goto("/carte?annee=1900");
-  await expect(bandeau).toContainText("Afrique britannique");
-  await expect(bandeau).toContainText("British Africa");
-  await page.goto("/carte?annee=1920");
-  await expect(bandeau).toContainText("Afrique britannique");
-  await expect(bandeau).toContainText("British Africa");
-});
-
 test("1920 affiche ses frontières", async ({ page }) => {
   await page.goto("/carte?annee=1920");
   await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1920");
@@ -430,12 +417,7 @@ test("captures bureau et mobile", async ({ page }, info) => {
     await page.screenshot({ path: `${DOSSIER}/jour-7${vue.suffixe}.png`, fullPage: true });
     await page.goto("/carte?annee=1900");
     await expect(page.locator("[data-selecteur] [aria-live='polite']")).toHaveText("1900");
-    const bandeau = page.locator("[data-carte] > p[role='status']");
-    await expect(bandeau).toContainText("Ici, l'Égypte fait partie de : Afrique britannique.");
-    await expect(bandeau).not.toContainText("British Africa");
-    await expect(bandeau).not.toContainText("«");
-    await expect(bandeau).not.toContainText("intégrée à nom dans la source");
-    await expect(bandeau).not.toContainText("non distinguée");
+    await expect(page.locator("[data-carte]")).not.toContainText("Ici, l'Égypte fait partie de");
     await carteDessinee(page);
     await expect(page.getByText("Chargement des frontières")).toHaveCount(0);
     await sansDebordement(page);

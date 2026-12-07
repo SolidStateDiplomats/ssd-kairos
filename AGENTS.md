@@ -46,6 +46,8 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
+`lib/themes.ts` lit `v_theme`, `v_theme_entite`, `v_theme_evenement` et `v_theme_connexion`. Les pages `/entites` et `/evenements` filtrent ces lignes selon l'URL. Une entité présente dans plusieurs thèmes reste une seule ligne. Le tag `lecture-2` et `POST /api/revalidate` purgent aussi ces pages.
+
 ## Conventions
 
 - Clé anon seulement (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Aucune clé de rôle service côté client ni dans le dépôt.
@@ -72,6 +74,8 @@ La section Qui du jour liste les fiches de `v_element_personnages` dès qu'il y 
 Les phrases `interpretation` et `non_sourcee` portent une icône dans le récit et les couches. Au 7 décembre, `v_episode_phrases` et `phrases_nature` sont encore vides.
 
 Le modèle simplifié (`v_episode_quand`, `v_episode_qui`, `v_episode_ou`, `v_episode_cadrage`) est lu. Aucun épisode n'a encore de ligne : Mongols et Égypte restent sur l'affichage actuel.
+
+`/entites` et `/evenements` lisent les vues par thème. Au 7 décembre : 206 entités (104 Égypte, 102 Mongols), aucun événement, aucune connexion.
 
 Prochains lots, envoyés sur `main` :
 

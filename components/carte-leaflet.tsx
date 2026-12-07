@@ -18,8 +18,6 @@ import {
   libellePrecision,
   libelleType,
   nomAffiche,
-  empriseVoitEgypte,
-  noteEgypte,
   titreFiche,
   proprietes,
   toponymesHistoriques,
@@ -781,11 +779,7 @@ export default function CarteInterieure({
     return () => window.removeEventListener("keydown", surClavier);
   }, [dates, anneeChoisie]);
 
-  const coucheVisible = couchePrete === cleCouche ? couche : null;
-  const banniere =
-    (coucheEchouee === cleCouche ? erreurCouche : null) ||
-    raisonDates ||
-    (coucheVisible && empriseVoitEgypte(empriseLieux) ? noteEgypte(coucheVisible.features) : null);
+  const banniere = (coucheEchouee === cleCouche ? erreurCouche : null) || raisonDates;
   const detailEnCours = Boolean(selection?.id && detailPour !== selection.id);
   const detailCourant = detailPour === selection?.id ? detail : null;
   const wiki = lienWikipedia(detailCourant?.wikipedia ?? selection?.wikipedia);
@@ -804,11 +798,7 @@ export default function CarteInterieure({
 
   return (
     <div className={`flex min-h-0 max-w-full flex-col overflow-hidden bg-papier ${className}`} data-carte>
-      {banniere ? (
-        <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre" role="status">
-          {banniere}
-        </p>
-      ) : null}
+      {banniere ? <p className="border-b border-[#fed7aa] bg-[#fff7ed] px-3 py-2 text-sm text-encre">{banniere}</p> : null}
       {anneeReportee != null ? (
         <p className="px-3 py-1 text-xs text-mute" data-annee-proche>
           Frontières de {formaterAnnee(anneeChoisie)}, la plus proche disponible.
