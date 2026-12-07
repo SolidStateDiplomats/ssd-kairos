@@ -210,6 +210,8 @@ export type NoeudAffiche = {
   description: string | null;
   groupe: GroupeNoeud;
   couche: Couche | null;
+  /** Bloc de la synthèse, lorsque `v_question_noeuds` expose une colonne de groupe. */
+  bloc?: "qui" | "quand" | "fait" | null;
   liens: LienAffiche[];
   ordre: number;
   fictif: boolean;
@@ -681,12 +683,11 @@ export async function lireQuestion(
   const visibles = elements.elements.filter((element) => jourEstVisible(element.datePublication, element.publieLe, maintenant));
   let noeuds: NoeudAffiche[] = [];
   if (visibles.length >= 7) {
-    const lus = await lireSyntheseNoeuds(
-      visibles.map((element) => element.id),
+    noeuds = await lireSyntheseNoeuds(
+      id,
       transport,
-      new Map(visibles.map((element) => [element.id, element.rang])),
+      new Set(visibles.map((element) => element.rang)),
     );
-    noeuds = lus.noeuds;
   }
   return {
     etat: "ok",
@@ -890,9 +891,6 @@ async function lireJalons(
   return { etat: "ok", jalons: [] };
 }
 
-/** Colonne attendue sur `v_element_noeuds` pour la synthèse du dimanche. Absente aujourd'hui. */
-export const COLONNE_NOEUD_MAJEUR = "majeur";
-
 export async function lireNoeuds(
   id: string,
   transport: Transport = transportParDefaut(),
@@ -902,44 +900,59 @@ export async function lireNoeuds(
   return lireNoeudsDesEpisodes([id], transport, verrouilles, rangsOuverts);
 }
 
-function ligneMajeure(ligne: Ligne): boolean {
-  if (!(COLONNE_NOEUD_MAJEUR in ligne)) return false;
-  const valeur = ligne[COLONNE_NOEUD_MAJEUR];
-  return valeur === true || valeur === "true" || valeur === "t" || valeur === 1;
+const COLONNES_GROUPE_SYNTHESE = ["groupe", "bloc", "groupe_affichage", "rubrique", "famille"] as const;
+
+function blocSynthese(ligne: Ligne, colonne: string | null): "qui" | "quand" | "fait" | null {
+  if (!colonne) return null;
+  const valeur = texte(ligne[colonne]);
+  if (!valeur) return null;
+  const brut = valeur
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "");
+  if (brut.includes("qui") || brut.includes("personne")) return "qui";
+  if (brut.includes("quand") || brut === "temps") return "quand";
+  if (brut.includes("fait") || brut.includes("acte") || brut.includes("action")) return "fait";
+  return null;
 }
 
 /**
- * Synthèse de la question. Sans la colonne `majeur`, rien n'est affiché :
- * la vue anon ne la porte pas encore, et une liste complète serait illisible.
+ * Synthèse du dimanche. Uniquement `v_question_noeuds`.
+ * Vue absente (404, 42P01) : aucun nœud, la page question reste affichée.
  */
 async function lireSyntheseNoeuds(
-  episodeIds: readonly string[],
+  questionId: string,
   transport: Transport,
-  rangsEpisodes: ReadonlyMap<string, number>,
-): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] }> {
-  const idsEpisodes = episodeIds.filter((id) => id.length > 0);
-  if (idsEpisodes.length === 0) return { etat: "ok", noeuds: [] };
+  rangsOuverts: ReadonlySet<number>,
+): Promise<NoeudAffiche[]> {
   const vue = await lireVue(
     transport,
-    VUES_KAIROS.noeuds,
-    `select=${COLONNES.noeuds},${COLONNE_NOEUD_MAJEUR}&episode_id=in.(${idsEpisodes.map(encodeURIComponent).join(",")})&order=ordre.asc`,
+    "v_question_noeuds",
+    `select=*&question_id=eq.${encodeURIComponent(questionId)}&affichage_rang=not.is.null&order=affichage_rang.asc`,
   );
-  if (vue.etat !== "ok") return { etat: "ok", noeuds: [] };
-  const majeurs = vue.lignes.filter(ligneMajeure);
-  if (majeurs.length === 0) return { etat: "ok", noeuds: [] };
-  const suite = await lireNoeudsDesEpisodes(
-    idsEpisodes,
-    transport,
-    new Set(),
-    new Set(rangsEpisodes.values()),
-    rangsEpisodes,
-  );
-  if (suite.etat !== "ok") return { etat: "ok", noeuds: [] };
-  const gardes = new Set(majeurs.flatMap((ligne) => {
-    const id = texte(ligne.noeud_id);
-    return id ? [id] : [];
-  }));
-  return { etat: "ok", noeuds: suite.noeuds.filter((noeud) => gardes.has(noeud.id)) };
+  if (vue.etat !== "ok") return [];
+  const colonne = COLONNES_GROUPE_SYNTHESE.find((nom) => vue.lignes.some((ligne) => nom in ligne)) ?? null;
+  return vue.lignes.flatMap((ligne) => {
+    const libelle = texte(ligne.libelle) ?? texte(ligne.titre);
+    const id = texte(ligne.noeud_id) ?? texte(ligne.id);
+    const rang = nombre(ligne.affichage_rang);
+    if (!libelle || !id || rang == null) return [];
+    const description = texte(ligne.description_courte) ?? texte(ligne.description);
+    if (noeudToucheJourFerme(libelle, description, [], rangsOuverts, new Set())) return [];
+    return [
+      {
+        id,
+        libelle,
+        description,
+        groupe: "lie" as const,
+        couche: null,
+        bloc: blocSynthese(ligne, colonne),
+        liens: [],
+        ordre: rang,
+        fictif: false,
+      },
+    ];
+  }).sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
 }
 
 /** Une lecture des nœuds de plusieurs épisodes, puis une lecture de leurs liens. */

@@ -643,46 +643,57 @@ test("un identifiant inconnu ne devient un jour sans carte que dans les exemples
   }
 });
 
-test("la synthèse attend sept jours visibles et la colonne majeur", async () => {
-  const noeud = {
-    episode_id: "element-1",
-    noeud_id: "noeud-semaine",
-    libelle: "Un fil de la semaine",
-    role: null,
-    description_courte: null,
-    ordre: 1,
-  };
+test("la synthèse lit v_question_noeuds seulement quand les sept jours sont visibles", async () => {
   const jours = [1, 2, 3, 4, 5, 6, 7].map((rang) => element(rang, "2026-12-06"));
-  const tables = {
+  const commun = {
     v_questions: { statut: 200, corps: [question({ accroche: "Déjà écrite" })] },
-    v_question_elements: { statut: 200, corps: jours },
-    v_element_noeuds: { statut: 200, corps: [noeud] },
-    v_noeud_liens: { statut: 200, corps: [] },
+    v_element_noeuds: { statut: 200, corps: [{ libelle: "Ne pas utiliser" }] },
   };
   const incomplet = transportDe({
-    ...tables,
-    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06"), element(7, "2026-12-13")] },
+    ...commun,
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_question_noeuds: { statut: 200, corps: [{ noeud_id: "n", libelle: "Trop tôt", affichage_rang: 1 }] },
   });
   const sansSept = await lireQuestion("question-a", incomplet.transport, MAINTENANT);
   assert.equal(sansSept.etat, "ok");
   if (sansSept.etat !== "ok") return;
   assert.deepEqual(sansSept.noeuds, []);
+  assert.equal(incomplet.appels.some((url) => url.includes("v_question_noeuds")), false);
   assert.equal(incomplet.appels.some((url) => url.includes("v_element_noeuds")), false);
 
-  const sansMarqueur = transportDe(tables);
-  const complet = await lireQuestion("question-a", sansMarqueur.transport, MAINTENANT);
-  assert.equal(complet.etat, "ok");
-  if (complet.etat !== "ok") return;
-  assert.deepEqual(complet.noeuds, []);
-
-  const marque = transportDe({
-    ...tables,
-    v_element_noeuds: { statut: 200, corps: [{ ...noeud, majeur: true }] },
+  const absente = transportDe({
+    ...commun,
+    v_question_elements: { statut: 200, corps: jours },
+    v_question_noeuds: { statut: 404, corps: { code: "42P01" } },
   });
-  const avecMarqueur = await lireQuestion("question-a", marque.transport, MAINTENANT);
-  assert.equal(avecMarqueur.etat, "ok");
-  if (avecMarqueur.etat !== "ok") return;
-  assert.equal(avecMarqueur.noeuds[0]?.libelle, "Un fil de la semaine");
+  const sansVue = await lireQuestion("question-a", absente.transport, MAINTENANT);
+  assert.equal(sansVue.etat, "ok");
+  if (sansVue.etat !== "ok") return;
+  assert.deepEqual(sansVue.noeuds, []);
+  assert.equal(absente.appels.some((url) => url.includes("v_element_noeuds")), false);
+
+  const presente = transportDe({
+    ...commun,
+    v_question_elements: { statut: 200, corps: jours },
+    v_question_noeuds: {
+      statut: 200,
+      corps: [
+        { noeud_id: "b", libelle: "Ensuite", affichage_rang: 2, groupe: "quand" },
+        { noeud_id: "a", libelle: "D'abord", affichage_rang: 1, groupe: "qui" },
+        { noeud_id: "vide", libelle: "Sans rang", affichage_rang: null },
+      ],
+    },
+  });
+  const avecVue = await lireQuestion("question-a", presente.transport, MAINTENANT);
+  assert.equal(avecVue.etat, "ok");
+  if (avecVue.etat !== "ok") return;
+  assert.deepEqual(
+    avecVue.noeuds.map((noeud) => [noeud.ordre, noeud.libelle, noeud.bloc]),
+    [
+      [1, "D'abord", "qui"],
+      [2, "Ensuite", "quand"],
+    ],
+  );
 });
 
 test("un nœud qui cite un jour fermé est entièrement masqué", async () => {

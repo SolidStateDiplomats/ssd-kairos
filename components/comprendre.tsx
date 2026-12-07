@@ -374,17 +374,40 @@ export function FilsJour({
   id?: string;
 }) {
   if (noeuds.length === 0) return null;
-  const liste = [...noeuds].sort((a, b) => a.ordre - b.ordre);
+  const liste = [...noeuds].sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
+  const blocs = [
+    ["qui", "Qui sont-ils"],
+    ["quand", "Quand"],
+    ["fait", "Ce qu'ils ont fait"],
+  ] as const;
+  const groupes = liste.some((noeud) => noeud.bloc);
   return (
     <section id={id} className={`ancre-jour mx-auto mt-10 min-w-0 max-w-[70ch] overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby={`${id}-titre`}>
       <h2 id={`${id}-titre`} className="font-serif text-2xl break-words">
         {titre}
       </h2>
-      <ul className="mt-4 space-y-3">
-        {liste.map((noeud) => (
-          <NoeudLien key={noeud.id} noeud={noeud} />
-        ))}
-      </ul>
+      {groupes ? (
+        blocs.map(([cle, libelle]) => {
+          const part = liste.filter((noeud) => noeud.bloc === cle);
+          if (part.length === 0) return null;
+          return (
+            <div key={cle} className="mt-4 min-w-0">
+              <h3 className="font-serif text-xl break-words">{libelle}</h3>
+              <ul className="mt-3 space-y-3">
+                {part.map((noeud) => (
+                  <NoeudLien key={noeud.id} noeud={noeud} />
+                ))}
+              </ul>
+            </div>
+          );
+        })
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {liste.map((noeud) => (
+            <NoeudLien key={noeud.id} noeud={noeud} />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
