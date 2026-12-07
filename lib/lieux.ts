@@ -334,8 +334,8 @@ async function lireParDefaut(chemin: string): Promise<LectureLieux> {
       fetch(`${url}${chemin}`, {
         headers: { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json" },
         signal: AbortSignal.timeout(8000),
-        cache: "no-store",
-      }),
+        next: { revalidate: 60 },
+      } as RequestInit),
     );
     if (!reponse.ok) return { etat: "vide" };
     const json: unknown = await reponse.json();

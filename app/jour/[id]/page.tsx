@@ -9,7 +9,7 @@ import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { modeCarte, saisonDuNil } from "@/lib/carte-episode";
 import { exemplesActifs } from "@/lib/exemples";
-import { aDeLaGeometrie, lireLieuxEpisode } from "@/lib/lieux";
+import { aDeLaGeometrie, lireLieuxEpisode, lieuxFictifs, type CoucheLieux } from "@/lib/lieux";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { enonceAffiche } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
@@ -60,6 +60,18 @@ function avecExemple(id: string, element: Exclude<ElementLu, { etat: "erreur" }>
   return element;
 }
 
+async function lieuxEnCache(id: string): Promise<CoucheLieux> {
+  "use cache";
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
+  return lireLieuxEpisode(id, undefined, false);
+}
+
+function lieuxOuExemple(couche: CoucheLieux): CoucheLieux {
+  if (couche.lieux.length === 0 && couche.trajets.length === 0 && exemplesActifs()) return lieuxFictifs();
+  return couche;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const element = avecExemple(id, await elementEnCache(id));
@@ -79,7 +91,7 @@ async function Jour({ id }: { id: string }) {
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
   const anneeCarte = element.cadrage?.annee;
-  const lieux = await lireLieuxEpisode(element.id);
+  const lieux = lieuxOuExemple(await lieuxEnCache(element.id));
   const carte = aDeLaGeometrie(lieux)
     ? "emprise"
     : modeCarte({
