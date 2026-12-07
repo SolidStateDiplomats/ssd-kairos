@@ -3,11 +3,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AttenteContenu } from "@/components/attente-contenu";
-import { BandeauQuestion } from "@/components/bandeau-question";
+import { altIllustration, BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
 import { EtatVide } from "@/components/etat-vide";
+import { LigneSituation } from "@/components/ligne-situation";
 import { TexteLong } from "@/components/texte-long";
 import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
+import { ligneEpoqueRegion } from "@/lib/epoque";
 import { lireIdsQuestions, lireQuestion, type QuestionLue } from "@/lib/kairos-data";
 
 const REVALIDATE_S = 60;
@@ -64,6 +66,7 @@ async function Question({ params }: Props) {
   if (question.etat === "vide") {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
   }
+  const ligne = ligneEpoqueRegion(question);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
       <p>
@@ -71,18 +74,13 @@ async function Question({ params }: Props) {
           Toutes les questions
         </Link>
       </p>
-      <div className="mt-4 max-w-xs">
-        <BandeauQuestion
-          taille="petit"
-          url={question.illustrationUrl}
-          generee={question.illustrationGeneree}
-          alt={question.intitule}
-          saisonNom={question.saisonNom}
-          debutAnnee={question.debutAnnee}
-          finAnnee={question.finAnnee}
-        />
-      </div>
+      {question.illustrationUrl ? (
+        <div className="mt-4">
+          <BandeauQuestion url={question.illustrationUrl} alt={altIllustration(question.intitule)} />
+        </div>
+      ) : null}
       <h1 className="mt-6 max-w-[70ch] font-serif text-4xl leading-tight">{question.intitule}</h1>
+      {ligne ? <LigneSituation texte={ligne} variante="page" /> : null}
       {question.presentation ? (
         <div className="mt-6 max-w-[70ch]">
           <TexteLong texte={question.presentation} />
