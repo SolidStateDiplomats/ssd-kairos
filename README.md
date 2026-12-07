@@ -46,13 +46,11 @@ Si `accroche` est vide, le texte vient de `description` dans `v_accueil_semaine`
 
 `carte_couche` est appelée avec `p_leger: true`. Le détail (note de méthode, source, licence, années, Wikipédia) est chargé au clic via `carte_zone_detail`, et mis en cache par identifiant. Si la signature allégée est refusée, un appel sans `p_leger` reste possible. Une erreur 500 ne déclenche qu'un seul nouvel essai, puis le message « Couche indisponible pour cette date. » : le fond de carte reste utilisable.
 
-Les pages d'accueil, de question et de jour sont régénérées au plus toutes les 60 secondes. Un jour paraît donc peu après minuit, heure de Paris. Une erreur de chargement n'est pas mise en cache. Une lecture ratée est relancée au plus trois fois, après 1 s, 2 s puis 4 s. Une vue absente n'est pas relancée.
+Les pages d'accueil, de question et de jour sont régénérées au plus toutes les 60 secondes. Une erreur de chargement n'est pas mise en cache. Une lecture ratée est relancée au plus trois fois, après 1 s, 2 s puis 4 s. Une vue absente n'est pas relancée.
 
 ## Parution des jours
 
-Par défaut, un jour est ouvert si `date_publication` est antérieure ou égale à aujourd'hui en heure de Paris. Les jours suivants restent visibles, verrouillés, sans titre, sans résumé et sans lien. Leur texte n'est pas envoyé au navigateur.
-
-Si `ouverture_complete` vaut vrai, les sept éléments sont ouverts. Quand la colonne est vide, la semaine Égypte listée dans `config/semaines-ouvertes.ts` reste ouverte pour le test du 6 décembre 2026.
+La base fait foi : le front n'ajoute aucun filtre de visibilité. Une ligne de vue s'affiche, quelle que soit sa date ; un épisode absent de la vue répond 404.
 
 ## Carte
 

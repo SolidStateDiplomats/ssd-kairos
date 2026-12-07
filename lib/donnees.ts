@@ -4,14 +4,7 @@ import { empriseSaison } from "../config/saison.ts";
 import { anneeChronologiqueLaPlusProche } from "./annees.ts";
 import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
-import {
-  estParu,
-  projeterJours,
-  semaineEstOuverte,
-  type CleSemaine,
-  type JourAffiche,
-  type JourSource,
-} from "./parution.ts";
+import { projeterJours, type JourAffiche, type JourSource } from "./parution.ts";
 
 /**
  * Seul endroit où les noms des vues Supabase sont écrits.
@@ -144,9 +137,7 @@ export type DetailZone = {
   wikipedia: string | null;
 };
 
-export type VoisinJour =
-  | { etat: "ouvert"; id: string; rang: number; titre: string }
-  | { etat: "verrouille"; id: string; rang: number };
+export type VoisinJour = { etat: "ouvert"; id: string; rang: number; titre: string };
 
 export type EpisodeOuvert = {
   etat: "ouvert";
@@ -161,15 +152,8 @@ export type EpisodeOuvert = {
   suivant: VoisinJour | null;
 };
 
-export type EpisodeVerrouille = {
-  etat: "verrouille";
-  rang: number;
-  datePublication: string;
-};
-
 export type EpisodeLu =
   | EpisodeOuvert
-  | EpisodeVerrouille
   | { etat: "vide" }
   | { etat: "erreur" };
 
@@ -305,15 +289,6 @@ function entier(valeur: unknown): number | null {
   return null;
 }
 
-function cleSemaine(ligne: Ligne | null, intitule: string | null): CleSemaine {
-  return {
-    saison: texte(ligne?.saison_code),
-    semaine: entier(ligne?.semaine),
-    intitule,
-    questionId: texte(ligne?.question_id),
-  };
-}
-
 function mapperJour(ligne: Ligne): JourSource | null {
   const id = texte(ligne.episode_id) ?? texte(ligne.id);
   const rang = entier(ligne.rang);
@@ -328,7 +303,7 @@ function mapperJour(ligne: Ligne): JourSource | null {
   };
 }
 
-export async function lireAccueil(maintenant = new Date()): Promise<Resultat<Accueil>> {
+export async function lireAccueil(): Promise<Resultat<Accueil>> {
   const [accueil, jours] = await Promise.all([
     appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`, undefined, LECTURE_FRAICHE),
     appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`, undefined, LECTURE_FRAICHE),
@@ -363,9 +338,9 @@ export async function lireAccueil(maintenant = new Date()): Promise<Resultat<Acc
         id: texte(ligne.sommet_id),
         titre: texte(ligne.sommet_titre),
         resume: texte(ligne.sommet_resume),
-        corps: sommetVisible(ligne, maintenant) ? texte(ligne.sommet_corps) : null,
+        corps: texte(ligne.sommet_corps),
       },
-      jours: projeterJours(joursSources, cleSemaine(ligne, intitule), maintenant),
+      jours: projeterJours(joursSources),
     },
   };
 }
@@ -374,12 +349,6 @@ function lignesDeLaQuestion(lignes: Ligne[], questionId: string | null): Ligne[]
   if (!questionId) return lignes;
   const filtre = lignes.filter((ligne) => texte(ligne.question_id) === questionId);
   return filtre.length > 0 ? filtre : lignes;
-}
-
-function sommetVisible(ligne: Ligne, maintenant: Date): boolean {
-  const ouverte = semaineEstOuverte(cleSemaine(ligne, texte(ligne.intitule)));
-  const date = texte(ligne.sommet_date_publication);
-  return ouverte || !date || estParu(date, maintenant);
 }
 
 function mapperReference(ligne: Ligne): ReferenceEpisode | null {
@@ -444,16 +413,11 @@ async function lirePositionEpisode(id: string) {
   return avecCadre;
 }
 
-function voisinDepuis(jour: JourAffiche, idSiVerrouille: string | null): VoisinJour | null {
-  if (!idSiVerrouille && jour.etat === "verrouille") return null;
-  if (jour.etat === "ouvert") {
-    return { etat: "ouvert", id: jour.id, rang: jour.rang, titre: jour.titre };
-  }
-  if (!idSiVerrouille) return null;
-  return { etat: "verrouille", id: idSiVerrouille, rang: jour.rang };
+function voisinDepuis(jour: JourAffiche): VoisinJour {
+  return { etat: "ouvert", id: jour.id, rang: jour.rang, titre: jour.titre };
 }
 
-async function lireJourInterne(id: string, maintenant = new Date()): Promise<EpisodeLu> {
+async function lireJourInterne(id: string): Promise<EpisodeLu> {
   if (!identifiantSur(id)) return { etat: "vide" };
 
   const [accueil, jours] = await Promise.all([
@@ -469,15 +433,12 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
     const jour = mapperJour(ligne);
     return jour ? [jour] : [];
   });
-  const intitule = texte(ligneAccueil?.intitule);
-  const affiches = projeterJours(sources, cleSemaine(ligneAccueil ?? null, intitule), maintenant);
+  const affiches = projeterJours(sources);
   const index = sources.findIndex((jour) => jour.id === id);
   if (index < 0) return accueil.ok ? { etat: "vide" } : { etat: "erreur" };
 
   const affiche = affiches[index];
-  if (affiche.etat === "verrouille") {
-    return { etat: "verrouille", rang: affiche.rang, datePublication: affiche.datePublication };
-  }
+  if (!affiche) return { etat: "vide" };
 
   const [episode, references, position] = await Promise.all([
     appeler(
@@ -524,8 +485,8 @@ async function lireJourInterne(id: string, maintenant = new Date()): Promise<Epi
     corps,
     references: refs,
     cadrage,
-    precedent: precedentSource ? voisinDepuis(affiches[index - 1], precedentSource.id) : null,
-    suivant: suivantSource ? voisinDepuis(affiches[index + 1], suivantSource.id) : null,
+    precedent: precedentSource && affiches[index - 1] ? voisinDepuis(affiches[index - 1]) : null,
+    suivant: suivantSource && affiches[index + 1] ? voisinDepuis(affiches[index + 1]) : null,
   };
 }
 
@@ -537,7 +498,7 @@ async function cadrageSaison(debutAnnee: number | null): Promise<CadrageJour> {
   return { annee, bbox: empriseSaison(), repriseSaison: true };
 }
 
-/** Une lecture par requête : le corps d'un jour verrouillé n'est pas relu ni renvoyé. */
+/** Une lecture par requête. Le corps n'est lu que si l'épisode est dans la vue. */
 export const lireJour = cache(lireJourInterne);
 
 export async function lireDatesCarte(): Promise<Resultat<DateCarte[]>> {

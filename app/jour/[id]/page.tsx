@@ -15,7 +15,7 @@ import { libelleLicence, libelleLienCourt, licenceDejaEcrite } from "@/lib/licen
 import { liensRenvois } from "@/lib/renvois";
 
 /**
- * Revalidation à 60 s pour qu'un jour paraisse à 6 h.
+ * Revalidation à 60 s. Une ligne de la vue est déjà visible, sans attendre une heure.
  * `expire` reste à 5 min : en dessous, Next.js refuse de précalculer la page.
  * Une erreur de lecture est levée : Next garde alors la dernière page réussie
  * au lieu d'enregistrer « Chargement impossible ».
@@ -136,7 +136,7 @@ async function Jour({ id }: { id: string }) {
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
-        <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
+        <LienVoisin sens="précédent" voisin={element.precedent} />
         {element.questionId ? (
           <Link href={`/question/${element.questionId}`} className={boutonPlein}>
             La question
@@ -144,13 +144,7 @@ async function Jour({ id }: { id: string }) {
         ) : (
           <span />
         )}
-        {element.suivant?.etat === "ouvert" ? (
-          <LienVoisin sens="suivant" voisin={element.suivant} bouton />
-        ) : element.mentionSuite ? (
-          <p className="max-w-[18rem] text-mute">{element.mentionSuite}</p>
-        ) : (
-          <span />
-        )}
+        {element.suivant ? <LienVoisin sens="suivant" voisin={element.suivant} bouton /> : <span />}
       </nav>
     </article>
   );
@@ -249,7 +243,7 @@ function LienVoisin({
   bouton?: boolean;
 }) {
   if (!voisin) return <span />;
-  const libelle = voisin.etat === "ouvert" ? `Jour ${sens} : ${voisin.titre}` : `Jour ${sens}`;
+  const libelle = `Jour ${sens} : ${voisin.titre}`;
   return (
     <Link
       href={`/jour/${voisin.id}`}
