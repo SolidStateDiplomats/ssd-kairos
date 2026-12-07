@@ -376,8 +376,8 @@ export function FilsJour({
   if (noeuds.length === 0) return null;
   const liste = [...noeuds].sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
   const blocs = [
-    ["qui", "Qui sont-ils"],
-    ["quand", "Quand"],
+    ["qui", "Qui sont-ils ?"],
+    ["quand", "Quand ?"],
     ["fait", "Ce qu'ils ont fait"],
   ] as const;
   const groupes = liste.some((noeud) => noeud.bloc);

@@ -28,16 +28,22 @@ async function sansDebordement(page: Page) {
   expect(debord).toBeLessThanOrEqual(1);
 }
 
-test("la page question n'a pas de nœuds", async ({ page }) => {
+const NOEUDS_MONGOLS_VUE = [
+  "Des demeures rondes en feutre, parfois sur chariot",
+  "Un camp qui ressemble à une ville",
+  "Qui fait quoi : les femmes et les hommes",
+  "Baatu, Scatay, Sartach : épouses, chariots, troupeaux",
+];
+
+test("la page question Mongols n'a aucun nœud, ni dans le HTML ni dans le payload", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: /eurasie|cavaliers/i }).click();
-  await expect(page.getByRole("heading", { name: "Les fils qui relient ce jour aux autres" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Les fils de la semaine" })).toHaveCount(0);
-  await expect(page.locator("#fils, #fils-semaine")).toHaveCount(0);
-  const texte = await page.locator("article").innerText();
-  expect(texte).not.toMatch(/Au jour \d/i);
-  expect(texte).not.toMatch(/des jours \d/i);
-  expect(texte).not.toContain("Verrouillé");
+  await expect(page).toHaveURL(/\/question\//);
+  const html = await page.content();
+  expect(html).not.toContain("Les fils de la semaine");
+  expect(html).not.toContain("Qui sont-ils ?");
+  expect(html).not.toContain('id="fils-semaine"');
+  for (const titre of NOEUDS_MONGOLS_VUE) expect(html).not.toContain(titre);
   await sansDebordement(page);
 });
 

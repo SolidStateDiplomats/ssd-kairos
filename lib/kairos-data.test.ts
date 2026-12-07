@@ -678,9 +678,17 @@ test("la synthèse lit v_question_noeuds seulement quand les sept jours sont vis
     v_question_noeuds: {
       statut: 200,
       corps: [
-        { noeud_id: "b", libelle: "Ensuite", affichage_rang: 2, groupe: "quand" },
-        { noeud_id: "a", libelle: "D'abord", affichage_rang: 1, groupe: "qui" },
-        { noeud_id: "vide", libelle: "Sans rang", affichage_rang: null },
+        { noeud_id: "b", libelle: "Ensuite", affichage_rang: 12, affichage_groupe: "quand", couche: "quand" },
+        { noeud_id: "a", libelle: "D'abord", affichage_rang: 2, affichage_groupe: "qui", couche: "qui" },
+        { noeud_id: "vide", libelle: "Sans rang", affichage_rang: null, affichage_groupe: "fait" },
+      ],
+    },
+    v_element_noeuds: {
+      statut: 200,
+      corps: [
+        { noeud_id: "b", description_courte: "Texte de B" },
+        { noeud_id: "a", description_courte: "Texte de A" },
+        { noeud_id: "a", description_courte: "Doublon ignoré" },
       ],
     },
   });
@@ -688,12 +696,15 @@ test("la synthèse lit v_question_noeuds seulement quand les sept jours sont vis
   assert.equal(avecVue.etat, "ok");
   if (avecVue.etat !== "ok") return;
   assert.deepEqual(
-    avecVue.noeuds.map((noeud) => [noeud.ordre, noeud.libelle, noeud.bloc]),
+    avecVue.noeuds.map((noeud) => [noeud.ordre, noeud.libelle, noeud.bloc, noeud.description]),
     [
-      [1, "D'abord", "qui"],
-      [2, "Ensuite", "quand"],
+      [2, "D'abord", "qui", "Texte de A"],
+      [12, "Ensuite", "quand", "Texte de B"],
     ],
   );
+  const lecturesDescriptions = presente.appels.filter((url) => url.includes("v_element_noeuds"));
+  assert.equal(lecturesDescriptions.length, 1);
+  assert.equal(lecturesDescriptions[0]?.includes("noeud_id=in."), true);
 });
 
 test("un nœud qui cite un jour fermé est entièrement masqué", async () => {

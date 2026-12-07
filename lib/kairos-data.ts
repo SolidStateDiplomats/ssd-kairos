@@ -900,25 +900,16 @@ export async function lireNoeuds(
   return lireNoeudsDesEpisodes([id], transport, verrouilles, rangsOuverts);
 }
 
-const COLONNES_GROUPE_SYNTHESE = ["groupe", "bloc", "groupe_affichage", "rubrique", "famille"] as const;
-
-function blocSynthese(ligne: Ligne, colonne: string | null): "qui" | "quand" | "fait" | null {
-  if (!colonne) return null;
-  const valeur = texte(ligne[colonne]);
-  if (!valeur) return null;
-  const brut = valeur
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "");
-  if (brut.includes("qui") || brut.includes("personne")) return "qui";
-  if (brut.includes("quand") || brut === "temps") return "quand";
-  if (brut.includes("fait") || brut.includes("acte") || brut.includes("action")) return "fait";
+function blocSynthese(valeur: unknown): "qui" | "quand" | "fait" | null {
+  const brut = texte(valeur);
+  if (brut === "qui" || brut === "quand" || brut === "fait") return brut;
   return null;
 }
 
 /**
- * Synthèse du dimanche. Uniquement `v_question_noeuds`.
- * Vue absente (404, 42P01) : aucun nœud, la page question reste affichée.
+ * Synthèse du dimanche. Uniquement `v_question_noeuds`, triée par `affichage_rang`.
+ * Vue absente (404, 42P01, PGRST205) : aucun nœud, sans repli vers `v_element_noeuds`.
+ * Le texte de carte vient d'une seule lecture groupée de `description_courte`.
  */
 async function lireSyntheseNoeuds(
   questionId: string,
@@ -928,31 +919,56 @@ async function lireSyntheseNoeuds(
   const vue = await lireVue(
     transport,
     "v_question_noeuds",
-    `select=*&question_id=eq.${encodeURIComponent(questionId)}&affichage_rang=not.is.null&order=affichage_rang.asc`,
+    `select=question_id,noeud_id,libelle,couche,affichage_groupe,affichage_rang&question_id=eq.${encodeURIComponent(questionId)}&affichage_rang=not.is.null&order=affichage_rang.asc`,
   );
   if (vue.etat !== "ok") return [];
-  const colonne = COLONNES_GROUPE_SYNTHESE.find((nom) => vue.lignes.some((ligne) => nom in ligne)) ?? null;
-  return vue.lignes.flatMap((ligne) => {
-    const libelle = texte(ligne.libelle) ?? texte(ligne.titre);
-    const id = texte(ligne.noeud_id) ?? texte(ligne.id);
+  const brouillon = vue.lignes.flatMap((ligne) => {
+    const libelle = texte(ligne.libelle);
+    const id = texte(ligne.noeud_id);
     const rang = nombre(ligne.affichage_rang);
     if (!libelle || !id || rang == null) return [];
-    const description = texte(ligne.description_courte) ?? texte(ligne.description);
-    if (noeudToucheJourFerme(libelle, description, [], rangsOuverts, new Set())) return [];
-    return [
-      {
-        id,
-        libelle,
-        description,
-        groupe: "lie" as const,
-        couche: null,
-        bloc: blocSynthese(ligne, colonne),
-        liens: [],
-        ordre: rang,
-        fictif: false,
-      },
-    ];
-  }).sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
+    if (noeudToucheJourFerme(libelle, null, [], rangsOuverts, new Set())) return [];
+    return [{ id, libelle, rang, bloc: blocSynthese(ligne.affichage_groupe) }];
+  });
+  if (brouillon.length === 0) return [];
+  const descriptions = await lireDescriptionsNoeuds(brouillon.map((noeud) => noeud.id), transport);
+  return brouillon
+    .flatMap((noeud) => {
+      const description = descriptions.get(noeud.id) ?? null;
+      if (noeudToucheJourFerme(noeud.libelle, description, [], rangsOuverts, new Set())) return [];
+      return [
+        {
+          id: noeud.id,
+          libelle: noeud.libelle,
+          description,
+          groupe: "lie" as const,
+          couche: null,
+          bloc: noeud.bloc,
+          liens: [] as LienAffiche[],
+          ordre: noeud.rang,
+          fictif: false,
+        },
+      ];
+    })
+    .sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
+}
+
+async function lireDescriptionsNoeuds(ids: readonly string[], transport: Transport): Promise<Map<string, string>> {
+  const descriptions = new Map<string, string>();
+  const uniques = [...new Set(ids)].filter((id) => id.length > 0);
+  if (uniques.length === 0) return descriptions;
+  const vue = await lireVue(
+    transport,
+    VUES_KAIROS.noeuds,
+    `select=noeud_id,description_courte&noeud_id=in.(${uniques.map(encodeURIComponent).join(",")})`,
+  );
+  if (vue.etat !== "ok") return descriptions;
+  for (const ligne of vue.lignes) {
+    const id = texte(ligne.noeud_id);
+    const description = texte(ligne.description_courte);
+    if (id && description && !descriptions.has(id)) descriptions.set(id, description);
+  }
+  return descriptions;
 }
 
 /** Une lecture des nœuds de plusieurs épisodes, puis une lecture de leurs liens. */
