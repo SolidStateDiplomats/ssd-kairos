@@ -1,9 +1,11 @@
 export function AttributionCarte({
   sourceLibelle,
   sourceUrl,
+  referentiels = [],
 }: {
   sourceLibelle?: string | null;
   sourceUrl?: string | null;
+  referentiels?: readonly { attribution: string; licence: string | null; url: string | null }[];
 }) {
   return (
     <p className="m-0 shrink-0 px-3 py-2 text-[0.72rem] leading-snug text-mute" data-attribution>
@@ -28,6 +30,19 @@ export function AttributionCarte({
           .
         </>
       ) : null}
+      {referentiels.map((referentiel) => (
+        <span key={`${referentiel.attribution}|${referentiel.url ?? ""}`}>
+          {" "}
+          {referentiel.url ? (
+            <a className="text-brique underline-offset-2 hover:underline" href={referentiel.url} target="_blank" rel="noreferrer">
+              {referentiel.attribution}
+            </a>
+          ) : (
+            referentiel.attribution
+          )}
+          {referentiel.licence ? ` (${referentiel.licence})` : ""}.
+        </span>
+      ))}
     </p>
   );
 }

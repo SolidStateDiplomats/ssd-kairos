@@ -5,6 +5,7 @@ import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { verbeLiaison } from "@/lib/relations";
 import type { ModeCarte } from "@/lib/carte-episode";
+import { aDeLaGeometrie, empriseLieux, libelleEtapes, LIEUX_VIDES, type CoucheLieux } from "@/lib/lieux";
 import type {
   CadrageElement,
   CivilisationAffiche,
@@ -33,6 +34,7 @@ export function presenceComprendre(entree: {
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
   carte?: ModeCarte;
+  lieux?: boolean;
 }): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
   const frise = garder(entree.jalons, entree.exemples);
   const tous = garder(entree.noeuds, entree.exemples);
@@ -42,7 +44,12 @@ export function presenceComprendre(entree: {
   const sansCouche = tous.filter((noeud) => noeud.couche == null);
   return {
     quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0 || de("quand").length > 0,
-    ou: Boolean(phraseDe(entree.phrases, "ou")) || entree.cadrage != null || de("ou").length > 0 || entree.carte === "absente",
+    ou:
+      Boolean(phraseDe(entree.phrases, "ou")) ||
+      entree.cadrage != null ||
+      de("ou").length > 0 ||
+      entree.carte === "absente" ||
+      entree.lieux === true,
     pourquoi:
       Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
     qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0 || de("qui").length > 0,
@@ -58,6 +65,7 @@ export function Comprendre({
   liensCausaux,
   exemples,
   carte = "nil",
+  lieux = LIEUX_VIDES,
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -67,6 +75,7 @@ export function Comprendre({
   liensCausaux: readonly LienCausal[];
   exemples: boolean;
   carte?: ModeCarte;
+  lieux?: CoucheLieux;
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -95,7 +104,7 @@ export function Comprendre({
         Comprendre
       </h2>
       {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} /> : null}
-      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} /> : null}
+      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} lieux={lieux} /> : null}
       {montrePourquoi ? (
         <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
       ) : null}
@@ -104,14 +113,17 @@ export function Comprendre({
   );
 }
 
+/** Même marge intérieure pour Quand, Où, Pourquoi et Qui. */
+const margeSection = "px-4 py-5 sm:px-6";
+
 function Phrase({ texte }: { texte: string | null }) {
   if (!texte) return null;
-  return <p className="mt-3 max-w-[70ch] text-lg leading-relaxed">{texte}</p>;
+  return <p className="mt-3 max-w-[70ch] text-lg leading-relaxed break-words">{texte}</p>;
 }
 
 function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: readonly JalonAffiche[]; noeuds: readonly NoeudAffiche[] }) {
   return (
-    <section id="quand" className="ancre-jour mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
+    <section id="quand" className={`ancre-jour mt-8 min-w-0 overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby="quand-titre">
       <h3 id="quand-titre" className="font-serif text-2xl">
         Quand
       </h3>
@@ -162,25 +174,37 @@ function Ou({
   cadrage,
   noeuds,
   carte,
+  lieux,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
   noeuds: readonly NoeudAffiche[];
   carte: ModeCarte;
+  lieux: CoucheLieux;
 }) {
-  const plan = carte === "emprise" && cadrage != null && !cadrage.repriseSaison;
-  const nil = carte === "nil" && cadrage != null;
+  const couche = lieux;
+  const emprise = empriseLieux(couche);
+  const dessine = aDeLaGeometrie(couche);
+  const aucunLieu = couche.lieux.length === 0 && couche.trajets.length === 0;
+  const nil = !emprise && carte === "nil" && cadrage != null;
+  const plan = !emprise && carte === "emprise" && cadrage != null && !cadrage.repriseSaison;
+  const sansPosition = couche.lieux.filter((lieu) => lieu.typeGeo === "non_localisable");
   return (
-    <section id="ou" className="ancre-jour mt-6 rounded-2xl bg-ciel" aria-labelledby="ou-titre" data-ou>
+    <section
+      id="ou"
+      className={`ancre-jour mt-6 min-w-0 max-w-full overflow-x-hidden rounded-2xl bg-ciel break-words ${margeSection}`}
+      aria-labelledby="ou-titre"
+      data-ou
+    >
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
       <Phrase texte={phrase} />
-      {nil && cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
-      {nil || plan ? (
+      {nil && cadrage?.repriseSaison ? <p className="mt-2 text-sm text-mute break-words">Cadrée sur l’Égypte de la saison.</p> : null}
+      {dessine || nil || plan ? (
         <div
           data-carte-jour
-          className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full flex-col overflow-hidden rounded-2xl border border-ligne"
+          className="mt-4 flex h-[min(32rem,calc(100dvh-12rem))] min-h-[18rem] max-w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-ligne"
         >
           <CarteJour
             className="h-full min-h-0"
@@ -188,13 +212,33 @@ function Ou({
             bbox={cadrage?.bbox}
             curseur={false}
             cadrageNil={nil}
+            empriseLieux={emprise}
+            lieuxEpisode={couche}
+            referentiels={couche.attributions}
           />
         </div>
-      ) : (
-        <p className="mt-4 rounded-2xl border border-ligne bg-papier px-4 py-6 text-mute" data-carte-absente>
+      ) : aucunLieu ? (
+        <p className="mt-4 rounded-2xl border border-ligne bg-papier px-4 py-6 text-mute break-words" data-carte-absente>
           Carte à venir
         </p>
-      )}
+      ) : null}
+      {couche.trajets.length > 0 ? (
+        <ol className="mt-3 max-w-[70ch] space-y-1 text-sm break-words" data-legende-trajet>
+          {couche.trajets.map((trajet) => (
+            <li key={`${trajet.nom}-${trajet.ordre}`}>{libelleEtapes(trajet)}</li>
+          ))}
+        </ol>
+      ) : null}
+      {sansPosition.length > 0 ? (
+        <div className="mt-3 max-w-[70ch]" data-lieux-sans-position>
+          <h4 className="font-serif text-lg">Lieux cités sans position connue</h4>
+          <ul className="mt-2 list-disc pl-5 text-sm break-words">
+            {sansPosition.map((lieu) => (
+              <li key={lieu.id}>{lieu.nom}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <Noeuds noeuds={noeuds} enLien />
     </section>
   );
@@ -210,7 +254,7 @@ function Pourquoi({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section id="pourquoi" className="ancre-jour mt-6 rounded-2xl bg-terre-clair px-4 py-5 sm:px-6" aria-labelledby="pourquoi-titre">
+    <section id="pourquoi" className={`ancre-jour mt-6 min-w-0 overflow-x-hidden rounded-2xl bg-terre-clair ${margeSection}`} aria-labelledby="pourquoi-titre">
       <h3 id="pourquoi-titre" className="font-serif text-2xl">
         Pourquoi
       </h3>
@@ -317,7 +361,7 @@ function Qui({
   noeuds: readonly NoeudAffiche[];
 }) {
   return (
-    <section id="qui" className="ancre-jour mt-6 rounded-2xl bg-olivier-clair px-4 py-5 sm:px-6" aria-labelledby="qui-titre">
+    <section id="qui" className={`ancre-jour mt-6 min-w-0 overflow-x-hidden rounded-2xl bg-olivier-clair ${margeSection}`} aria-labelledby="qui-titre">
       <h3 id="qui-titre" className="font-serif text-2xl">
         Qui
       </h3>

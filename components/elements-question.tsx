@@ -22,6 +22,7 @@ export function ElementsQuestion({ elements }: { elements: readonly ElementCarte
           <li key={element.id} className="min-w-0">
             <Link
               href={`/jour/${element.id}`}
+              prefetch={false}
               className="flex h-full min-w-0 gap-4 rounded-2xl border border-ligne border-l-4 border-l-terre bg-ciel p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-terre font-serif text-xl text-white">

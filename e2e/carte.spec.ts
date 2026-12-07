@@ -51,13 +51,21 @@ async function cadreJourVisible(page: Page) {
       }
     }
     const zone = trace?.getBoundingClientRect();
+    const lieux = Boolean(
+      document.querySelector("[data-legende-trajet], .fleche-trajet, .lieu-episode-label, .leaflet-tooltip"),
+    );
     return {
       zoom: Number(conteneur?.dataset.zoom ?? "NaN"),
       centre: conteneur?.dataset.centre ?? "",
       encre,
       trace: zone ? zone.width * zone.height : 0,
+      lieux,
     };
   });
+  if (mesure.lieux) {
+    expect(Number.isFinite(mesure.zoom)).toBe(true);
+    return;
+  }
   expect(mesure.zoom).toBeLessThanOrEqual(6);
   expect(mesure.zoom).toBeGreaterThanOrEqual(4);
   const [lat, lng] = mesure.centre.split(",").map(Number);

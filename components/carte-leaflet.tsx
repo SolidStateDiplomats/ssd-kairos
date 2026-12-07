@@ -7,6 +7,7 @@ import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
 import { libelleLicence } from "@/lib/licences";
 import { AttributionCarte } from "@/components/attribution-carte";
+import { poserLieuxEpisode } from "@/components/dessiner-lieux-episode";
 import "./carte.css";
 import { SelecteurAnnees } from "@/components/selecteur-annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
@@ -275,6 +276,9 @@ export default function CarteInterieure({
   datesInitiales,
   curseur = true,
   cadrageNil = true,
+  empriseLieux = null,
+  lieuxEpisode = null,
+  referentiels = [],
   className = "",
 }: PropsCarte) {
   const conteneur = useRef<HTMLDivElement>(null);
@@ -312,6 +316,7 @@ export default function CarteInterieure({
   }
   const lieuxRef = useRef<Layer | null>(null);
   const empriseCoucheRef = useRef<PropsCarte["bbox"] | null>(null);
+  const coucheLieuxRef = useRef<Layer | null>(null);
   const toponymesRef = useRef<Layer | null>(null);
   const choisirRef = useRef<(props: ProprietesEntite) => void>(() => {});
   const anneeUrl = useRef(annee ?? SAISON_EN_COURS.anneeParDefaut);
@@ -371,7 +376,8 @@ export default function CarteInterieure({
     void bibliotheque().then((L) => {
       if (detruite || !conteneur.current) return;
       const cadreJour = !curseur && Boolean(bbox);
-      const nil = cadreJour && cadrageNil;
+      const empriseFixe = empriseLieux ?? null;
+      const nil = cadreJour && cadrageNil && !empriseFixe;
       const [ouest, sud, est, nord] = nil ? empriseDuJour(bbox) : cadreJour && bbox ? bbox : empriseSaison();
       carte = L.map(conteneur.current, {
         preferCanvas: true,
@@ -405,7 +411,8 @@ export default function CarteInterieure({
       const lieux = carte.getPane("lieux");
       if (lieux) lieux.style.zIndex = "640";
 
-      appliquerVue(carte, bbox, centre, zoom, true, nil);
+      if (empriseFixe) cadrerSurBoite(carte, empriseFixe);
+      else appliquerVue(carte, bbox, centre, zoom, true, nil);
       poserCadre(L, carte, nil ? empriseDuJour(bbox) : bbox, !curseur);
       const fond = L.tileLayer(
         "https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}",
@@ -463,10 +470,11 @@ export default function CarteInterieure({
         const { width, height } = element.getBoundingClientRect();
         if (width < 40 || height < 40) return;
         const taille = `${Math.round(width)}x${Math.round(height)}`;
-        if (cadreJour && bbox && taille !== tailleVue) {
+        if (cadreJour && (bbox || empriseFixe) && taille !== tailleVue) {
           tailleVue = taille;
-          if (nil) ouvrirSurJour(vue, bbox);
-          else cadrerSurBoite(vue, empriseCoucheRef.current ?? bbox);
+          if (empriseFixe) cadrerSurBoite(vue, empriseFixe);
+          else if (nil) ouvrirSurJour(vue, bbox);
+          else if (bbox) cadrerSurBoite(vue, empriseCoucheRef.current ?? bbox);
           if (!jourCadre) {
             jourCadre = true;
             poserCadre(L, vue, nil ? empriseDuJour(bbox) : bbox, true);
@@ -501,9 +509,11 @@ export default function CarteInterieure({
   useEffect(() => {
     const carte = carteRef.current;
     if (!carte || !vueInitiale.current) return;
+    const fixe = empriseLieux ?? null;
     const jour = !curseur && Boolean(bbox);
-    const nil = jour && cadrageNil;
-    appliquerVue(carte, bbox, centre, zoom, false, nil);
+    const nil = jour && cadrageNil && !fixe;
+    if (fixe) cadrerSurBoite(carte, fixe);
+    else appliquerVue(carte, bbox, centre, zoom, false, nil);
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
@@ -512,7 +522,7 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [cleAppliquee, bbox, centre, zoom, curseur, cadrageNil]);
+  }, [cleAppliquee, bbox, centre, zoom, curseur, cadrageNil, empriseLieux]);
 
   useEffect(() => {
     if (dates) return;
@@ -644,9 +654,11 @@ export default function CarteInterieure({
         const vue = carteRef.current;
         if (!vue) return;
         vue.invalidateSize();
-        if (!curseur && bbox) {
-          if (cadrageNil) ouvrirSurJour(vue, bbox);
-          else {
+        if (!curseur && (bbox || empriseLieux)) {
+          const fixe = empriseLieux;
+          if (fixe) cadrerSurBoite(vue, fixe);
+          else if (cadrageNil) ouvrirSurJour(vue, bbox);
+          else if (bbox) {
             const zones = features.flatMap((feature) => {
               const boite = boiteGeometrie(feature.geometry);
               if (!boite) return [];
@@ -682,7 +694,27 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant, prete, curseur, bbox, cadrageNil]);
+  }, [couche, entitesEnAvant, prete, curseur, bbox, cadrageNil, empriseLieux]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !prete) return;
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      if (coucheLieuxRef.current) {
+        carteRef.current.removeLayer(coucheLieuxRef.current);
+        coucheLieuxRef.current = null;
+      }
+      if (!lieuxEpisode) return;
+      coucheLieuxRef.current = poserLieuxEpisode(L, carteRef.current, lieuxEpisode);
+      const fixe = empriseLieux;
+      if (fixe) cadrerSurBoite(carteRef.current, fixe);
+    });
+    return () => {
+      annule = true;
+    };
+  }, [lieuxEpisode, prete, empriseLieux]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -882,7 +914,11 @@ export default function CarteInterieure({
         }}
         />
       ) : null}
-      <AttributionCarte sourceLibelle={dateCourante?.sourceLibelle} sourceUrl={dateCourante?.sourceUrl} />
+      <AttributionCarte
+        sourceLibelle={dateCourante?.sourceLibelle}
+        sourceUrl={dateCourante?.sourceUrl}
+        referentiels={referentiels}
+      />
     </div>
   );
 }

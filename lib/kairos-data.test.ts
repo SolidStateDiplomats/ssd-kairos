@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DELAIS_RELANCE_MS,
+  CONCURRENCE_LECTURES,
+  DELAI_RELANCE_COURTE_MS,
   ESSAIS_MAX,
   classerRole,
+  creerLimiteur,
   lireAccueilQuestions,
   lireElement,
   lireQuestion,
@@ -129,7 +131,7 @@ test("une seule question suffit, et une vue vide se replie sur l'accueil", async
   assert.equal(appels.filter((url) => url.includes("v_questions")).length, 1);
 });
 
-test("une vue absente n'est pas relancée, une erreur l'est trois fois puis s'arrête", async () => {
+test("une vue absente n'est pas relancée, un 503 n'a qu'un essai court", async () => {
   const absente = transportDe({ v_questions: { statut: 404, corps: { code: "42P01" } }, v_accueil_semaine: { statut: 200, corps: [] } });
   await lireAccueilQuestions(absente.transport);
   assert.equal(absente.appels.filter((url) => url.includes("v_questions")).length, 1);
@@ -145,7 +147,31 @@ test("une vue absente n'est pas relancée, une erreur l'est trois fois puis s'ar
   const resultat = await lireAccueilQuestions(panne.transport);
   assert.equal(resultat.etat, "erreur");
   assert.equal(essais, ESSAIS_MAX);
-  assert.deepEqual(panne.attentes, [...DELAIS_RELANCE_MS]);
+  assert.deepEqual(panne.attentes, [DELAI_RELANCE_COURTE_MS]);
+});
+
+test("au plus trois lectures Supabase avancent ensemble", async () => {
+  const limiter = creerLimiteur(CONCURRENCE_LECTURES);
+  let enVol = 0;
+  let max = 0;
+  let ouvrir: () => void = () => {};
+  const porte = new Promise<void>((resoudre) => {
+    ouvrir = resoudre;
+  });
+  const taches = Array.from({ length: 6 }, () =>
+    limiter(async () => {
+      enVol += 1;
+      max = Math.max(max, enVol);
+      await porte;
+      enVol -= 1;
+    }),
+  );
+  await new Promise((resoudre) => setTimeout(resoudre, 20));
+  assert.equal(max, CONCURRENCE_LECTURES);
+  assert.equal(enVol, CONCURRENCE_LECTURES);
+  ouvrir();
+  await Promise.all(taches);
+  assert.equal(enVol, 0);
 });
 
 test("deux lectures simultanées de la même ressource n'ouvrent qu'une requête", async () => {
@@ -243,6 +269,56 @@ test("un jour verrouillé ne déclenche pas la lecture du récit", async () => {
     assert.equal("titre" in elementLu, false);
   }
   assert.equal(appels.some((url) => url.includes("v_episode_publie")), false);
+});
+
+test("un timeout de vue masque la section et n'est relancé qu'une fois", async () => {
+  const { transport, appels } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 200, corps: [{ id: "element-1", titre: "Titre 1", resume: "Résumé 1", corps: "Récit." }] },
+    v_episode_references: {
+      statut: 500,
+      corps: { code: "57014", message: "canceling statement due to statement timeout" },
+    },
+    v_episode_position: { statut: 200, corps: [] },
+    v_element_frise: { statut: 500, corps: { code: "57014", message: "canceling statement due to statement timeout" } },
+    v_element_noeuds: { statut: 200, corps: [] },
+    v_element_civilisation: { statut: 200, corps: [] },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.corps, "Récit.");
+  assert.deepEqual(elementLu.references, []);
+  assert.deepEqual(elementLu.jalons, []);
+  assert.equal(appels.filter((url) => url.includes("v_episode_references")).length, ESSAIS_MAX);
+  assert.equal(appels.filter((url) => url.includes("v_element_frise")).length, ESSAIS_MAX);
+  assert.ok(appels.filter((url) => url.includes("v_episode_publie")).length <= ESSAIS_MAX);
+});
+
+test("l'épisode illisible est la seule erreur de page", async () => {
+  const { transport, appels } = transportDe({
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
+    v_questions: { statut: 200, corps: [question({ ouverture_complete: true, accroche: "Accroche" })] },
+    v_episode_publie: { statut: 500, corps: { code: "57014", message: "canceling statement due to statement timeout" } },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "erreur");
+  assert.equal(appels.filter((url) => url.includes("v_episode_publie")).length, ESSAIS_MAX);
+});
+
+test("une situation illisible laisse le récit quand l'épisode se lit", async () => {
+  const { transport } = transportDe({
+    v_question_elements: { statut: 503, corps: { message: "panne" } },
+    v_episode_publie: { statut: 200, corps: [{ id: "element-1", titre: "Titre sauvé", resume: "Résumé", corps: "Récit." }] },
+  });
+  const elementLu = await lireElement("element-1", transport, MAINTENANT);
+  assert.equal(elementLu.etat, "ouvert");
+  if (elementLu.etat !== "ouvert") return;
+  assert.equal(elementLu.titre, "Titre sauvé");
+  assert.equal(elementLu.corps, "Récit.");
+  assert.deepEqual(elementLu.references, []);
+  assert.equal(elementLu.questionId, "");
 });
 
 test("zéro ligne masque la couche, même si les exemples sont autorisés", async () => {
