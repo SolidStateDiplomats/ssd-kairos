@@ -3,6 +3,7 @@ import { enonceAffiche } from "./enonces.ts";
 import { exemplesActifs } from "./exemples.ts";
 import { limiterLecture } from "./kairos-data.ts";
 import { libelleLicence } from "./licences.ts";
+import { nomDeFiche } from "./toponymes.ts";
 
 export type TypeGeo = "point" | "ligne" | "zone" | "non_localisable";
 
@@ -242,9 +243,18 @@ export function lieuxFictifs(): CoucheLieux {
 }
 
 function assembler(lignesLieux: Ligne[], lignesTrajets: Ligne[], faits: Map<string, FaitCite>): CoucheLieux {
+  const sources = new Map<string, string | null>();
+  for (const ligne of lignesLieux) {
+    const id = texte(ligne.lieu_id);
+    if (id) sources.set(id, texte(ligne.nom_source));
+  }
   const lieux = lignesLieux.flatMap((ligne) => {
     const id = texte(ligne.lieu_id);
-    const nom = nomLieu(texte(ligne.nom_affiche), texte(ligne.nom_normalise), texte(ligne.nom_source));
+    const nom = nomDeFiche({
+      ficheId: id,
+      nomCourant: nomLieu(texte(ligne.nom_affiche), texte(ligne.nom_normalise), texte(ligne.nom_source)),
+      nomSource: texte(ligne.nom_source),
+    });
     const typeGeo = typeDe(ligne.type_geo);
     if (!id || !nom || !typeGeo) return [];
     return [
@@ -265,7 +275,12 @@ function assembler(lignesLieux: Ligne[], lignesTrajets: Ligne[], faits: Map<stri
   });
   const groupes = new Map<string, TrajetEpisode>();
   for (const ligne of lignesTrajets) {
-    const nomEtape = texte(ligne.lieu_nom);
+    const lieuId = texte(ligne.lieu_id);
+    const nomEtape = nomDeFiche({
+      ficheId: lieuId,
+      nomCourant: texte(ligne.lieu_nom),
+      nomSource: lieuId ? (sources.get(lieuId) ?? null) : null,
+    });
     const typeGeo = typeDe(ligne.type_geo) ?? "point";
     if (!nomEtape) continue;
     const cle = texte(ligne.trajet) ?? "trajet";
@@ -274,7 +289,7 @@ function assembler(lignesLieux: Ligne[], lignesTrajets: Ligne[], faits: Map<stri
     const faitId = texte(ligne.fait_id);
     trajet.etapes.push({
       ordre: entier(ligne.ordre) ?? trajet.etapes.length + 1,
-      lieuId: texte(ligne.lieu_id),
+      lieuId,
       nom: nomEtape,
       typeGeo,
       point: typeGeo === "non_localisable" ? null : pointRepresentatif(geometrie),
@@ -283,10 +298,10 @@ function assembler(lignesLieux: Ligne[], lignesTrajets: Ligne[], faits: Map<stri
     });
     groupes.set(cle, trajet);
   }
-  const trajets = [...groupes.values()].map((trajet) => ({
-    ...trajet,
-    etapes: [...trajet.etapes].sort((a, b) => a.ordre - b.ordre),
-  }));
+  const trajets = [...groupes.values()].flatMap((trajet) => {
+    const etapes = [...trajet.etapes].sort((a, b) => a.ordre - b.ordre);
+    return etapes.length > 0 ? [{ ...trajet, etapes }] : [];
+  });
   return { lieux, trajets, attributions: attributionsDe(lignesLieux) };
 }
 

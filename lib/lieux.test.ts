@@ -102,3 +102,32 @@ test("une ligne publiée garde le nom affiché et le fait", async () => {
   assert.equal(couche.lieux[0]?.faits[0]?.sourceLibelle, "Une source");
   assert.equal(couche.attributions[0]?.licence, "CC BY");
 });
+
+test("une fiche ancienne change de nom, un doublon quitte le lieu et le trajet", async () => {
+  const lire = async (chemin: string): Promise<LectureLieux> => {
+    if (chemin.includes("v_element_lieux")) {
+      return {
+        etat: "ok",
+        lignes: [
+          { lieu_id: "95d7fd8e-2955-4348-895d-9f641d930218", ordre: 1, nom_affiche: "Soudak", nom_source: "Soldaia", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [34.8, 44.8] } },
+          { lieu_id: "cbab343e-e413-448b-afd0-3b7988f3c08a", ordre: 2, nom_affiche: "Temple of Abu Simbel (GeoNames 362040)", nom_source: "Abou Simbel (GeoNames)", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [31.6, 22.3] } },
+          { lieu_id: "c668048c-9094-4d59-8dc9-74cc3b29c6d1", ordre: 3, nom_affiche: "Isthme de Perekop", nom_source: "Taphros", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [33.7, 46.1] } },
+        ],
+      };
+    }
+    if (chemin.includes("v_element_trajet")) {
+      return {
+        etat: "ok",
+        lignes: [
+          { trajet: "route", ordre: 1, lieu_id: "95d7fd8e-2955-4348-895d-9f641d930218", lieu_nom: "Soudak", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [34.8, 44.8] } },
+          { trajet: "route", ordre: 2, lieu_id: "cbab343e-e413-448b-afd0-3b7988f3c08a", lieu_nom: "Abou Simbel", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [31.6, 22.3] } },
+          { trajet: "route", ordre: 3, lieu_id: "c668048c-9094-4d59-8dc9-74cc3b29c6d1", lieu_nom: "Isthme de Perekop", type_geo: "point", geometrie_geojson: { type: "Point", coordinates: [33.7, 46.1] } },
+        ],
+      };
+    }
+    return { etat: "ok", lignes: [] };
+  };
+  const couche = await lireLieuxEpisode("00000000-0000-4000-8000-00000000f1c7", lire, false);
+  assert.deepEqual(couche.lieux.map((lieu) => lieu.nom), ["Soldaia", "Isthme de Perekop"]);
+  assert.equal(libelleEtapes(couche.trajets[0]), "1. Soldaia → 3. Isthme de Perekop");
+});
