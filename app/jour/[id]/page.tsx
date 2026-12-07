@@ -2,7 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Comprendre, presenceComprendre } from "@/components/comprendre";
+import { Comprendre, FilsJour, presenceComprendre } from "@/components/comprendre";
 import { SommaireJour } from "@/components/sommaire-jour";
 import { TexteLong } from "@/components/texte-long";
 import { TexteSource } from "@/components/texte-source";
@@ -127,6 +127,7 @@ async function Jour({ id }: { id: string }) {
             .filter((entree) => entree[1])
             .map(([id]) => ({ id, libelle: id === "ou" ? "Où" : id[0].toUpperCase() + id.slice(1) })),
           { id: "sources", libelle: "Sources" },
+          element.noeuds.length > 0 ? { id: "fils", libelle: "Les fils" } : null,
         ].filter((entree): entree is { id: string; libelle: string } => entree != null)}
       />
       {element.questionId ? (
@@ -165,7 +166,6 @@ async function Jour({ id }: { id: string }) {
       <Comprendre
         jalons={element.jalons}
         cadrage={element.cadrage}
-        noeuds={element.noeuds}
         civilisations={element.civilisations}
         phrases={element.phrases}
         liensCausaux={element.liensCausaux}
@@ -174,6 +174,7 @@ async function Jour({ id }: { id: string }) {
         lieux={lieux}
       />
       <References references={element.references} attribution={separe.attribution} />
+      <FilsJour noeuds={element.noeuds} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
         {element.questionId ? (

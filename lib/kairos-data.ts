@@ -873,11 +873,11 @@ async function lireJalons(
   return { etat: "ok", jalons: [] };
 }
 
-/** Conservée : le rendu des nœuds est masqué, donc cette lecture n'est plus appelée. */
 export async function lireNoeuds(
   id: string,
   transport: Transport,
   verrouilles: ReadonlySet<string>,
+  rangsFermes: ReadonlySet<number> = new Set(),
 ): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
   const vue = await lireVue(
     transport,
@@ -893,7 +893,7 @@ export async function lireNoeuds(
       description_courte: noeud.descriptionCourte,
       ordre: noeud.ordre,
     }));
-    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], id, verrouilles, true) };
+    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], id, verrouilles, true, rangsFermes) };
   }
   if (vue.etat !== "ok" || vue.lignes.length === 0) return { etat: "ok", noeuds: [] };
   const ids = vue.lignes.flatMap((ligne) => {
@@ -910,7 +910,42 @@ export async function lireNoeuds(
     if (lus.etat === "erreur") return { etat: "erreur" };
     if (lus.etat === "ok") liens = lus.lignes;
   }
-  return { etat: "ok", noeuds: noeudsDepuis(vue.lignes, liens, id, verrouilles, false) };
+  return { etat: "ok", noeuds: noeudsDepuis(vue.lignes, liens, id, verrouilles, false, rangsFermes) };
+}
+
+/** Numéros de jour cités : « au jour 4 », « des jours 1 à 4 », « J6 ». Pas « trois jours ». */
+export function rangsCites(texte: string): number[] {
+  const rangs = new Set<number>();
+  for (const correspondance of texte.matchAll(/\bJ(\d+)\b/gi)) rangs.add(Number(correspondance[1]));
+  for (const correspondance of texte.matchAll(/\bjours?\s+(\d+(?:\s*(?:,|et|à)\s*\d+)*)/gi)) {
+    const morceau = correspondance[1];
+    const nombres = [...morceau.matchAll(/\d+/g)].map((piece) => Number(piece[0]));
+    if (morceau.includes("à") && nombres.length >= 2) {
+      const bas = Math.min(nombres[0], nombres[nombres.length - 1]);
+      const haut = Math.max(nombres[0], nombres[nombres.length - 1]);
+      for (let rang = bas; rang <= haut; rang += 1) rangs.add(rang);
+    } else {
+      for (const rang of nombres) rangs.add(rang);
+    }
+  }
+  return [...rangs];
+}
+
+/**
+ * Retire les phrases qui citent un jour fermé.
+ * Une phrase unique qui en cite un ne se coupe pas : on la refuse.
+ */
+export function texteSansJoursFermes(texte: string, fermes: ReadonlySet<number>): string | null {
+  const citeFerme = (valeur: string) => rangsCites(valeur).some((rang) => fermes.has(rang));
+  if (!citeFerme(texte)) return texte;
+  const phrases = texte
+    .split(/(?<=[.!?])\s+/)
+    .map((phrase) => phrase.trim())
+    .filter(Boolean);
+  if (phrases.length < 2) return null;
+  const gardees = phrases.filter((phrase) => !citeFerme(phrase));
+  if (gardees.length === 0) return null;
+  return gardees.join(" ");
 }
 
 function noeudsDepuis(
@@ -919,21 +954,28 @@ function noeudsDepuis(
   episodeId: string,
   verrouilles: ReadonlySet<string>,
   fictif: boolean,
+  rangsFermes: ReadonlySet<number>,
 ): NoeudAffiche[] {
   return lignes.flatMap((ligne) => {
-    const libelle = texte(ligne.libelle);
+    const brut = texte(ligne.libelle);
     const id = texte(ligne.noeud_id);
-    if (!libelle || !id) return [];
+    if (!brut || !id) return [];
+    const libelle = texteSansJoursFermes(brut, rangsFermes);
+    if (!libelle) return [];
+    const descriptionBrute = texte(ligne.description_courte);
+    const description = descriptionBrute ? texteSansJoursFermes(descriptionBrute, rangsFermes) : null;
+    if (descriptionBrute && !description) return [];
     const duNoeud = liens.filter((lien) => texte(lien.noeud_id) === id);
     const noeud: NoeudAffiche = {
       id,
       libelle,
-      description: texte(ligne.description_courte),
+      description,
       groupe: classerRole(texte(ligne.role)),
       couche: coucheDe(texte(ligne.couche)),
       liens: duNoeud.flatMap((lien) => {
         const affiche = lienNoeud(lien, episodeId, verrouilles);
-        return affiche ? [affiche] : [];
+        if (!affiche || rangsCites(affiche.titre).some((rang) => rangsFermes.has(rang))) return [];
+        return [affiche];
       }),
       ordre: nombre(ligne.ordre) ?? 0,
       fictif,
@@ -1081,9 +1123,10 @@ async function chargerSections(
   dates: ReadonlyMap<string, { repereUsuel: boolean }>,
   annee: number | null,
 ) {
-  // Les nœuds ne sont pas affichés : ils citaient des jours pas encore publiés.
-  // `lireNoeuds` reste pour plus tard, sans requête tant que le rendu est masqué.
-  const [references, cadrage, jalons, civilisations, phrases, liensCausaux] = await Promise.all([
+  const rangsFermes = new Set(
+    [...jours.entries()].filter(([idJour]) => verrouilles.has(idJour)).map(([, rang]) => rang),
+  );
+  const [references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
     lireVue(
       transport,
       VUES_KAIROS.references,
@@ -1091,6 +1134,7 @@ async function chargerSections(
     ),
     lireCadrage(id, transport, annee),
     lireJalons(id, transport, verrouilles, jours, dates),
+    lireNoeuds(id, transport, verrouilles, rangsFermes),
     lireCivilisations(id, transport, annee),
     lirePhrases(id, transport),
     lireLiensCausaux(id, transport),
@@ -1099,7 +1143,7 @@ async function chargerSections(
     jalons: jalons.etat === "ok" ? jalons.jalons : [],
     cadrage: cadrage.etat === "ok" ? cadrage.cadrage : null,
     phrases: phrases.etat === "ok" ? phrases.phrases : [],
-    noeuds: [],
+    noeuds: noeuds.etat === "ok" ? noeuds.noeuds : [],
     liensCausaux: liensCausaux.etat === "ok" ? liensCausaux.liens : [],
     civilisations: civilisations.etat === "ok" ? civilisations.civilisations : [],
     references:

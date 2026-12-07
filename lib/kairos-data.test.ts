@@ -12,6 +12,8 @@ import {
   lireQuestionsPubliees,
   preparerJalons,
   projeterElements,
+  rangsCites,
+  texteSansJoursFermes,
   type ReponseTransport,
   type Transport,
 } from "./kairos-data.ts";
@@ -372,7 +374,8 @@ test("une vue absente peut montrer un exemple, et un rôle vide va dans Lié à"
   if (elementLu.etat !== "ouvert") return;
   assert.equal(elementLu.jalons.some((jalon) => jalon.fictif), true);
   assert.equal(elementLu.civilisations[0]?.fictif, true);
-  assert.deepEqual(elementLu.noeuds, []);
+  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
+  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
 });
 
 test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal se lit en flèche", async () => {
@@ -419,7 +422,9 @@ test("les nœuds suivent leur couche, une phrase vide disparaît, un lien causal
   const elementLu = await lireElement("element-1", transport, MAINTENANT);
   assert.equal(elementLu.etat, "ouvert");
   if (elementLu.etat !== "ouvert") return;
-  assert.deepEqual(elementLu.noeuds, []);
+  assert.equal(elementLu.noeuds[0]?.couche, "quand");
+  assert.equal(elementLu.noeuds[0]?.groupe, "lie");
+  assert.equal(elementLu.noeuds[0]?.libelle, "Ebsambal");
   assert.deepEqual(
     elementLu.phrases.map((phrase) => phrase.couche),
     ["quand"],
@@ -636,4 +641,17 @@ test("un identifiant inconnu ne devient un jour sans carte que dans les exemples
     if (precedent == null) delete process.env[nom];
     else process.env[nom] = precedent;
   }
+});
+
+test("un texte ne garde pas la mention d'un jour fermé", () => {
+  const fermes = new Set([2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(rangsCites("des jours 1 à 4"), [1, 2, 3, 4]);
+  assert.deepEqual(rangsCites("trois jours de la Volga"), []);
+  assert.equal(
+    texteSansJoursFermes("Au jour 1, il part. Au jour 6, il arrive.", fermes),
+    "Au jour 1, il part.",
+  );
+  assert.equal(texteSansJoursFermes("Une ville de nomades, des jours 1 à 4", fermes), null);
+  assert.equal(texteSansJoursFermes("Rubrouck au jour 1 et Plan Carpin au jour 5 arrivent ensemble.", fermes), null);
+  assert.equal(texteSansJoursFermes("À trois jours de la Volga.", fermes), "À trois jours de la Volga.");
 });

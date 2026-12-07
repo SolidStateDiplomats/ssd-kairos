@@ -10,7 +10,6 @@ import type {
   CadrageElement,
   CivilisationAffiche,
   Couche,
-  GroupeNoeud,
   JalonAffiche,
   LienCausal,
   NoeudAffiche,
@@ -37,29 +36,23 @@ export function presenceComprendre(entree: {
   lieux?: boolean;
 }): { quand: boolean; ou: boolean; pourquoi: boolean; qui: boolean } {
   const frise = garder(entree.jalons, entree.exemples);
-  const tous = garder(entree.noeuds, entree.exemples);
   const peuples = garder(entree.civilisations, entree.exemples).filter((peuple) => peuple.nom);
   const fleches = garder(entree.liensCausaux, entree.exemples);
-  const de = (couche: Couche) => tous.filter((noeud) => noeud.couche === couche);
-  const sansCouche = tous.filter((noeud) => noeud.couche == null);
   return {
-    quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0 || de("quand").length > 0,
+    quand: Boolean(phraseDe(entree.phrases, "quand")) || frise.length > 0,
     ou:
       Boolean(phraseDe(entree.phrases, "ou")) ||
       entree.cadrage != null ||
-      de("ou").length > 0 ||
       entree.carte === "absente" ||
       entree.lieux === true,
-    pourquoi:
-      Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0 || de("pourquoi").length > 0 || sansCouche.length > 0,
-    qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0 || de("qui").length > 0,
+    pourquoi: Boolean(phraseDe(entree.phrases, "pourquoi")) || fleches.length > 0,
+    qui: Boolean(phraseDe(entree.phrases, "qui")) || peuples.length > 0,
   };
 }
 
 export function Comprendre({
   jalons,
   cadrage,
-  noeuds,
   civilisations,
   phrases,
   liensCausaux,
@@ -69,7 +62,6 @@ export function Comprendre({
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
-  noeuds: readonly NoeudAffiche[];
   civilisations: readonly CivilisationAffiche[];
   phrases: readonly PhraseCouche[];
   liensCausaux: readonly LienCausal[];
@@ -78,11 +70,8 @@ export function Comprendre({
   lieux?: CoucheLieux;
 }) {
   const frise = garder(jalons, exemples);
-  const tous = garder(noeuds, exemples);
   const peuples = garder(civilisations, exemples).filter((peuple) => peuple.nom);
   const fleches = garder(liensCausaux, exemples);
-  const de = (couche: Couche) => tous.filter((noeud) => noeud.couche === couche);
-  const sansCouche = tous.filter((noeud) => noeud.couche == null);
   const quandPhrase = phraseDe(phrases, "quand");
   const ouPhrase = phraseDe(phrases, "ou");
   const pourquoiPhrase = phraseDe(phrases, "pourquoi");
@@ -90,12 +79,13 @@ export function Comprendre({
   const { quand: montreQuand, ou: montreOu, pourquoi: montrePourquoi, qui: montreQui } = presenceComprendre({
     jalons,
     cadrage,
-    noeuds,
+    noeuds: [],
     civilisations,
     phrases,
     liensCausaux,
     exemples,
     carte,
+    lieux: lieux.lieux.length > 0 || lieux.trajets.length > 0,
   });
   if (!montreQuand && !montreOu && !montrePourquoi && !montreQui) return null;
   return (
@@ -103,12 +93,12 @@ export function Comprendre({
       <h2 id="comprendre-titre" className="font-serif text-3xl">
         Comprendre
       </h2>
-      {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} /> : null}
-      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} noeuds={de("ou")} carte={carte} lieux={lieux} /> : null}
+      {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} /> : null}
+      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} carte={carte} lieux={lieux} /> : null}
       {montrePourquoi ? (
-        <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
+        <Pourquoi phrase={pourquoiPhrase} liens={fleches} />
       ) : null}
-      {montreQui ? <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} /> : null}
+      {montreQui ? <Qui phrase={quiPhrase} civilisations={peuples} /> : null}
     </section>
   );
 }
@@ -121,7 +111,7 @@ function Phrase({ texte }: { texte: string | null }) {
   return <p className="mt-3 max-w-[70ch] text-lg leading-relaxed break-words">{texte}</p>;
 }
 
-function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: readonly JalonAffiche[]; noeuds: readonly NoeudAffiche[] }) {
+function Quand({ phrase, jalons }: { phrase: string | null; jalons: readonly JalonAffiche[] }) {
   return (
     <section id="quand" className={`ancre-jour mt-8 min-w-0 overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby="quand-titre">
       <h3 id="quand-titre" className="font-serif text-2xl">
@@ -164,7 +154,6 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
           ))}
         </ol>
       ) : null}
-      <Noeuds noeuds={noeuds} />
     </section>
   );
 }
@@ -172,13 +161,11 @@ function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: read
 function Ou({
   phrase,
   cadrage,
-  noeuds,
   carte,
   lieux,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
-  noeuds: readonly NoeudAffiche[];
   carte: ModeCarte;
   lieux: CoucheLieux;
 }) {
@@ -239,7 +226,6 @@ function Ou({
           </ul>
         </div>
       ) : null}
-      <Noeuds noeuds={noeuds} enLien />
     </section>
   );
 }
@@ -247,11 +233,9 @@ function Ou({
 function Pourquoi({
   phrase,
   liens,
-  noeuds,
 }: {
   phrase: string | null;
   liens: readonly LienCausal[];
-  noeuds: readonly NoeudAffiche[];
 }) {
   return (
     <section id="pourquoi" className={`ancre-jour mt-6 min-w-0 overflow-x-hidden rounded-2xl bg-terre-clair ${margeSection}`} aria-labelledby="pourquoi-titre">
@@ -259,8 +243,7 @@ function Pourquoi({
         Pourquoi
       </h3>
       <Phrase texte={phrase} />
-      <LiensCausaux liens={liens} noeuds={noeuds} />
-      <Noeuds noeuds={noeuds} enLien titrePourRoleNul={noeuds.some((noeud) => noeud.couche == null)} />
+      <LiensCausaux liens={liens} noeuds={[]} />
     </section>
   );
 }
@@ -354,11 +337,9 @@ function BoiteFait({ fait }: { fait: FaitGroupe }) {
 function Qui({
   phrase,
   civilisations,
-  noeuds,
 }: {
   phrase: string | null;
   civilisations: readonly CivilisationAffiche[];
-  noeuds: readonly NoeudAffiche[];
 }) {
   return (
     <section id="qui" className={`ancre-jour mt-6 min-w-0 overflow-x-hidden rounded-2xl bg-olivier-clair ${margeSection}`} aria-labelledby="qui-titre">
@@ -367,16 +348,35 @@ function Qui({
       </h3>
       <Phrase texte={phrase} />
       {civilisations.length > 0 ? (
-        <ul className="mt-4 max-w-[70ch] space-y-3">
+        <ul className="mt-4 max-w-full space-y-3">
           {civilisations.map((civilisation, index) => (
-            <li key={`${civilisation.id}-${index}`} className="font-serif text-xl break-words">
-              {civilisation.nom}
-              {civilisation.fictif ? <span className="ml-2 text-sm text-mute">Exemple</span> : null}
+            <li key={`${civilisation.id}-${index}`} className="min-w-0 overflow-hidden rounded-xl border border-olivier bg-papier px-4 py-3">
+              <p className="font-serif text-xl break-words">{civilisation.nom}</p>
+              {civilisation.description ? (
+                <p className="mt-2 text-sm leading-relaxed break-words">{enonceAffiche(civilisation.description)}</p>
+              ) : null}
+              {civilisation.fictif ? <p className="mt-1 text-sm text-mute">Exemple</p> : null}
             </li>
           ))}
         </ul>
       ) : null}
-      <Noeuds noeuds={noeuds} enLien />
+    </section>
+  );
+}
+
+export function FilsJour({ noeuds }: { noeuds: readonly NoeudAffiche[] }) {
+  if (noeuds.length === 0) return null;
+  const liste = [...noeuds].sort((a, b) => a.ordre - b.ordre);
+  return (
+    <section id="fils" className={`ancre-jour mx-auto mt-10 min-w-0 max-w-[70ch] overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby="fils-titre">
+      <h2 id="fils-titre" className="font-serif text-2xl break-words">
+        Les fils qui relient ce jour aux autres
+      </h2>
+      <ul className="mt-4 space-y-3">
+        {liste.map((noeud) => (
+          <NoeudLien key={noeud.id} noeud={noeud} />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -385,78 +385,6 @@ function secondLigne(noeud: NoeudAffiche): string | null {
   if (noeud.description) return enonceAffiche(noeud.description);
   const relation = noeud.liens.find((lien) => lien.titre && lien.titre !== noeud.libelle)?.titre ?? null;
   return relation;
-}
-
-function Noeuds({
-  noeuds,
-  titrePourRoleNul = false,
-  enLien = false,
-}: {
-  noeuds: readonly NoeudAffiche[];
-  titrePourRoleNul?: boolean;
-  enLien?: boolean;
-}) {
-  if (noeuds.length === 0) return null;
-  const trier = (groupe: GroupeNoeud) => noeuds.filter((noeud) => noeud.groupe === groupe).sort((a, b) => a.ordre - b.ordre);
-  const lies = trier("lie");
-  const presents = [
-    { id: "cause", titre: "Causes", liste: trier("cause") },
-    { id: "consequence", titre: "Conséquences", liste: trier("consequence") },
-    { id: "lie-couche", titre: null, liste: lies.filter((noeud) => noeud.couche != null) },
-    {
-      id: "lie",
-      titre: titrePourRoleNul ? "Lié à" : null,
-      liste: lies.filter((noeud) => noeud.couche == null),
-    },
-  ].filter((groupe) => groupe.liste.length > 0);
-  return (
-    <div className="mt-4 max-w-[70ch] space-y-4">
-      {presents.map((groupe) => (
-        <div key={groupe.id}>
-          {groupe.titre ? <h4 className="font-serif text-xl">{groupe.titre}</h4> : null}
-          <ul className="mt-3 space-y-3">
-            {groupe.liste.map((noeud) => {
-              if (enLien) return <NoeudLien key={noeud.id} noeud={noeud} />;
-              const developpable = Boolean(noeud.description) || noeud.liens.length > 0 || noeud.fictif;
-              return (
-                <li key={noeud.id} className="min-w-0 rounded-xl border border-olivier bg-papier">
-                  {developpable ? (
-                    <details className="group">
-                      <summary className="cursor-pointer list-none px-4 py-3 font-serif text-lg break-words [&::-webkit-details-marker]:hidden">
-                        <span className="flex items-start justify-between gap-3">
-                          <span className="min-w-0">{noeud.libelle}</span>
-                          <span aria-hidden="true" className="shrink-0 text-sm text-mute group-open:hidden">
-                            Ouvrir
-                          </span>
-                        </span>
-                      </summary>
-                      <div className="space-y-3 px-4 pb-4 text-sm leading-relaxed">
-                        {noeud.fictif ? <p className="text-mute">Exemple</p> : null}
-                        {noeud.description ? <p>{enonceAffiche(noeud.description)}</p> : null}
-                        {noeud.liens.length > 0 ? (
-                          <ul className="space-y-1">
-                            {noeud.liens.map((lien, index) => (
-                              <li key={`${lien.href}-${index}`} className="min-w-0 break-words">
-                                <Link href={lien.href} className="text-mer underline-offset-2 hover:underline">
-                                  {lien.titre}
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        ) : null}
-                      </div>
-                    </details>
-                  ) : (
-                    <p className="px-4 py-3 font-serif text-lg break-words">{noeud.libelle}</p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 function NoeudLien({ noeud }: { noeud: NoeudAffiche }) {
