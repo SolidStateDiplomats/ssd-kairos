@@ -18,6 +18,7 @@ import {
   libellePrecision,
   libelleType,
   nomAffiche,
+  empriseVoitEgypte,
   noteEgypte,
   titreFiche,
   proprietes,
@@ -784,7 +785,7 @@ export default function CarteInterieure({
   const banniere =
     (coucheEchouee === cleCouche ? erreurCouche : null) ||
     raisonDates ||
-    (coucheVisible ? noteEgypte(coucheVisible.features) : null);
+    (coucheVisible && empriseVoitEgypte(empriseLieux) ? noteEgypte(coucheVisible.features) : null);
   const detailEnCours = Boolean(selection?.id && detailPour !== selection.id);
   const detailCourant = detailPour === selection?.id ? detail : null;
   const wiki = lienWikipedia(detailCourant?.wikipedia ?? selection?.wikipedia);

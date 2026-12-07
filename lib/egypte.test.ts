@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Feature } from "geojson";
 import {
+  empriseVoitEgypte,
   extraireCollection,
   libelleDansLaSource,
   nomAffiche,
@@ -59,6 +60,12 @@ test("l'Égypte non distinguée produit la note d'intégration", () => {
     feature("empire", "Ottoman Empire", { nom_normalise: "Empire ottoman", non_distinguee_dans_source: true }),
   ]);
   assert.equal(ottoman, "Ici, l'Égypte fait partie de : Empire ottoman.");
+});
+
+test("le bandeau Égypte se tait quand l'emprise est ailleurs", () => {
+  assert.equal(empriseVoitEgypte(null), true);
+  assert.equal(empriseVoitEgypte([25, 22, 35, 32]), true);
+  assert.equal(empriseVoitEgypte([90, 42, 110, 52]), false);
 });
 
 test("un État qui contient le Caire couvre l'Égypte, même distingué", () => {

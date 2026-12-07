@@ -143,6 +143,15 @@ function couvreEgypte(feature: Feature): boolean {
   return (type === "etat" || type === "empire") && geometrieContientEgypte(feature.geometry);
 }
 
+/** Le bandeau Égypte ne concerne que la carte du monde ou une emprise qui contient le Caire. */
+export function empriseVoitEgypte(
+  emprise: readonly [number, number, number, number] | null | undefined,
+): boolean {
+  if (!emprise) return true;
+  const [ouest, sud, est, nord] = emprise;
+  return ouest <= POINT_EGYPTE.lng && est >= POINT_EGYPTE.lng && sud <= POINT_EGYPTE.lat && nord >= POINT_EGYPTE.lat;
+}
+
 /** Bandeau calculé uniquement sur la couche de l'année affichée. */
 export function noteEgypte(features: readonly Feature[]): string | null {
   const traduits = new Set<string>();

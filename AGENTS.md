@@ -44,7 +44,7 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 - Clé anon seulement (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`). Aucune clé de rôle service côté client ni dans le dépôt.
 - Lecture par des vues et des fonctions, jamais dans les tables.
-- Noms de lieux anciens : `COALESCE(nom_normalise, nom_source)`. Le nom actuel ne sert que de repli. Ne pas coder de forme ancienne en dur.
+- Noms de lieux sur la carte du jour : `nom_source` tel qu'en base (Tanais, Etilia, Soldaia). Pas de nom actuel, pas de titre anglais. Ne pas coder de forme ancienne en dur.
 - Aucun texte anglais visible.
 - La base fait foi, le front n'ajoute aucun filtre de visibilité. Une ligne de vue s'affiche ; sinon, 404 ou absence. Pas de recalcul de date, d'heure, de jour verrouillé, de semaine ouverte, de nœud visible ni de sommet.
 - Visuel : grande illustration pleine largeur, sans aucun libellé « Illustration générée » ; époque et région sous le titre, depuis `epoque_libelle` et `region_libelle` (sans valeur, rien, pas même un tiret) ; couleurs méditerranéennes vives (`app/globals.css`) ; nœuds en bas des pages jour, avec un en-tête, et sur la page question seulement le dimanche.
@@ -53,14 +53,15 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 ## État en cours
 
-Encore ouvertes, à fermer si leur contenu est repris sur `main` :
+Encore ouverte :
 
-- #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras.
-- #25 `cursor/carte-a-venir-3b91` (`6dab05b`) : ancienne branche carte. Le jour lit maintenant `v_element_lieux` et `v_element_trajet`. À fermer une fois ce contenu en production.
-- #26 `cursor/lieux-trajets-jour-3b91` (`57ce872`), empilée sur #25 : caduque, dépassée par #25.
+- #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras. Pas caduque.
+
+#25 et #26 sont fermées : leur carte est sur `main` (`v_element_lieux`, `v_element_trajet`, noms `nom_source`, attribution GeoNames).
+
+Le snapshot d'Égypte au J2 (`p_annee` -2560) renvoie encore « Période thinite ». Le front ne le remplace pas.
 
 Prochains lots, envoyés sur `main` :
 
-- Carte #25 : recaler sur `main`, noms anciens selon le `COALESCE`, anachronisme Égypte J2 (snapshot selon l'année de l'élément, plus de libellé anglais).
-- Nœuds, depuis `main` à jour après #25. Page jour : en bas, après Sources, sous « Les fils qui relient ce jour aux autres ». La vue décide quels nœuds existent ; le front ne les filtre pas. Page question : seulement le dimanche, lecture exclusive de `v_question_noeuds` (`affichage_rang`, blocs `qui`, `quand`, `fait`). Pas de repli si la vue manque. Ne pas ressortir l'essai retiré de #25.
+- Nœuds, depuis `main` à jour. Page jour : en bas, après Sources, sous « Les fils qui relient ce jour aux autres ». La vue décide quels nœuds existent ; le front ne les filtre pas. Page question : seulement le dimanche, lecture exclusive de `v_question_noeuds` (`affichage_rang`, blocs `qui`, `quand`, `fait`). Pas de repli si la vue manque.
 - Bascule vers `kairos_page_jour` le 8 décembre vers 14:00. La fonction ne porte ni les points de carte ni les colonnes d'affichage des nœuds. Garder les lectures de vues actuelles en repli. Fichiers probables : `lib/kairos-data.ts`, éventuellement `app/jour/[id]/page.tsx`.

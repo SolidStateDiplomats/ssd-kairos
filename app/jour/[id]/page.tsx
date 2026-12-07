@@ -163,7 +163,7 @@ async function Jour({ id }: { id: string }) {
 }
 
 function Attribution({ texte }: { texte: string | null }) {
-  if (!texte) return null;
+  if (!texte || /Gazetteer|Pleiades contributors|types\s*:/i.test(texte)) return null;
   return <p className="mt-6 text-sm leading-relaxed text-mute not-italic">{texte}</p>;
 }
 
