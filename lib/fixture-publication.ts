@@ -57,10 +57,14 @@ function question(
     intitule,
     accroche: null,
     presentation: null,
-    illustration_url: null,
-    illustration_generee: false,
-    debut_annee: null,
-    fin_annee: null,
+    illustration_url: courante
+      ? "https://gnbdjoxcdlscdmtmpuhw.supabase.co/storage/v1/object/public/illustrations/questions/8f763b99-95f9-437f-ba38-77b1c6868b25.jpg"
+      : "https://gnbdjoxcdlscdmtmpuhw.supabase.co/storage/v1/object/public/illustrations/questions/a435ff74-6ea7-4d86-89bd-e3a6e1514363.jpg",
+    illustration_generee: true,
+    epoque_libelle: null,
+    region_libelle: courante ? "Vallée du Nil" : "Steppes d'Eurasie",
+    debut_annee: courante ? -3000 : 1201,
+    fin_annee: courante ? null : 1300,
     date_debut: jour,
     est_courante: courante,
     ouverture_complete: false,

@@ -82,12 +82,18 @@ const COLONNES = {
   positionCadre: "episode_id,annee,ouest,sud,est,nord,cadre_explicite",
 } as const;
 
+/**
+ * Fin de `v_questions`, text nullable. On ne les met pas dans la liste fixe :
+ * si la vue ne les a pas encore, PostgREST répond 400 / 42703 et on relit sans.
+ */
+const COLONNES_QUESTIONS_OPTIONNELLES = "epoque_libelle,region_libelle";
+
 type Ligne = Record<string, unknown>;
 
 type Lecture =
   | { etat: "ok"; lignes: Ligne[] }
   | { etat: "absente" }
-  | { etat: "erreur"; statut: number };
+  | { etat: "erreur"; statut: number; code: string | null };
 
 export type ReponseTransport = {
   ok: boolean;
@@ -142,6 +148,10 @@ export type QuestionCarte = {
   illustrationGeneree: boolean;
   debutAnnee: number | null;
   finAnnee: number | null;
+  /** Colonne optionnelle. Null : l'époque se déduit des années. */
+  epoqueLibelle: string | null;
+  /** Colonne optionnelle. Null : la ligne n'affiche pas de région. */
+  regionLibelle: string | null;
 };
 
 export type AccueilLu =
@@ -388,7 +398,7 @@ function relanceCourte(statut: number, code: string | null): boolean {
 
 async function executer(transport: Transport, chemin: string): Promise<Lecture> {
   const env = transport.env;
-  if (!env) return { etat: "erreur", statut: 0 };
+  if (!env) return { etat: "erreur", statut: 0, code: null };
   const url = `${env.url}${chemin}`;
   let statut = 0;
   let relance = false;
@@ -404,15 +414,15 @@ async function executer(transport: Transport, chemin: string): Promise<Lecture> 
       statut = reponse.status;
       if (reponse.ok) {
         const json: unknown = await reponse.json();
-        if (!Array.isArray(json)) return { etat: "erreur", statut };
+        if (!Array.isArray(json)) return { etat: "erreur", statut, code: null };
         return { etat: "ok", lignes: json as Ligne[] };
       }
       const code = await lireCode(reponse);
       if (vueAbsente(reponse.status, code)) return { etat: "absente" };
-      if (!relanceCourte(reponse.status, code) || relance) return { etat: "erreur", statut: reponse.status };
+      if (!relanceCourte(reponse.status, code) || relance) return { etat: "erreur", statut: reponse.status, code };
     } catch {
       statut = 0;
-      if (relance) return { etat: "erreur", statut };
+      if (relance) return { etat: "erreur", statut, code: null };
     }
     relance = true;
     await transport.attendre(DELAI_RELANCE_COURTE_MS);
@@ -432,6 +442,21 @@ function lireVue(transport: Transport, vue: string, requete: string): Promise<Le
   return lireChemin(transport, `/rest/v1/${vue}?${requete}`);
 }
 
+function colonneOptionnelleAbsente(lecture: Lecture): boolean {
+  return lecture.etat === "erreur" && (lecture.statut === 400 || lecture.code === "42703");
+}
+
+/** Lit `v_questions` avec époque et région, puis sans ces colonnes si la vue ne les expose pas. */
+async function lireQuestionsVue(transport: Transport, requete: string): Promise<Lecture> {
+  const etendue = requete.replace(
+    `select=${COLONNES.questions}`,
+    `select=${COLONNES.questions},${COLONNES_QUESTIONS_OPTIONNELLES}`,
+  );
+  const lecture = await lireVue(transport, VUES_KAIROS.questions, etendue);
+  if (!colonneOptionnelleAbsente(lecture)) return lecture;
+  return lireVue(transport, VUES_KAIROS.questions, requete);
+}
+
 function mapperQuestion(ligne: Ligne): QuestionBrute | null {
   const id = texte(ligne.question_id);
   const intitule = texte(ligne.intitule);
@@ -448,6 +473,8 @@ function mapperQuestion(ligne: Ligne): QuestionBrute | null {
     illustrationGeneree: booleen(ligne.illustration_generee) === true,
     debutAnnee: nombre(ligne.debut_annee),
     finAnnee: nombre(ligne.fin_annee),
+    epoqueLibelle: texte(ligne.epoque_libelle),
+    regionLibelle: texte(ligne.region_libelle),
     dateDebut: texte(ligne.date_debut),
     estCourante: booleen(ligne.est_courante) === true,
     ouvertureComplete: booleen(ligne.ouverture_complete),
@@ -524,6 +551,8 @@ function versCarte(question: QuestionBrute): QuestionCarte {
     illustrationGeneree: question.illustrationGeneree,
     debutAnnee: question.debutAnnee,
     finAnnee: question.finAnnee,
+    epoqueLibelle: question.epoqueLibelle,
+    regionLibelle: question.regionLibelle,
   };
 }
 
@@ -558,7 +587,7 @@ async function completerAccroche(
 async function questionsBrutes(
   transport: Transport,
 ): Promise<{ etat: "ok"; questions: QuestionBrute[] } | { etat: "vide" } | { etat: "erreur" }> {
-  const vue = await lireVue(transport, VUES_KAIROS.questions, `select=${COLONNES.questions}&order=date_debut.desc`);
+  const vue = await lireQuestionsVue(transport, `select=${COLONNES.questions}&order=date_debut.desc`);
   if (vue.etat === "erreur") return { etat: "erreur" };
   const lignes = vue.etat === "ok" ? vue.lignes.flatMap((ligne) => {
     const question = mapperQuestion(ligne);
@@ -604,9 +633,8 @@ async function chargerQuestion(
   transport: Transport,
   avecAccroche = true,
 ): Promise<{ etat: "ok"; question: QuestionBrute } | { etat: "vide" } | { etat: "erreur" }> {
-  const vue = await lireVue(
+  const vue = await lireQuestionsVue(
     transport,
-    VUES_KAIROS.questions,
     `select=${COLONNES.questions}&question_id=eq.${encodeURIComponent(id)}&limit=1`,
   );
   if (vue.etat === "erreur") return { etat: "erreur" };

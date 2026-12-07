@@ -616,3 +616,55 @@ test("le libellé de date s'affiche tel quel, et un libellé vide ne montre pas 
   assert.equal(estimation?.libelleDate, "3400 av. J.-C.");
   assert.equal(estimation?.repereUsuel, false);
 });
+
+test("époque et région sont lues, et une colonne absente relit sans elles", async () => {
+  const present = transportDe({
+    v_questions: {
+      statut: 200,
+      corps: [question({ accroche: "Déjà là", epoque_libelle: null, region_libelle: "Vallée du Nil", debut_annee: -3000, fin_annee: null })],
+    },
+  });
+  const lu = await lireAccueilQuestions(present.transport);
+  assert.equal(lu.etat, "ok");
+  if (lu.etat !== "ok") return;
+  assert.equal(lu.courante.epoqueLibelle, null);
+  assert.equal(lu.courante.regionLibelle, "Vallée du Nil");
+  assert.equal(lu.courante.debutAnnee, -3000);
+  assert.equal(lu.courante.finAnnee, null);
+  const lectures = present.appels.filter((url) => url.includes("v_questions"));
+  assert.equal(lectures.length, 1);
+  assert.match(lectures[0] ?? "", /select=.*epoque_libelle,region_libelle/);
+
+  const absent = transportDe({
+    v_questions: (url) => {
+      if (url.includes("epoque_libelle")) {
+        return { statut: 400, corps: { code: "42703", message: "column epoque_libelle does not exist" } };
+      }
+      return { statut: 200, corps: [question({ accroche: "Déjà là", debut_annee: 1201, fin_annee: 1300 })] };
+    },
+  });
+  const repli = await lireAccueilQuestions(absent.transport);
+  assert.equal(repli.etat, "ok");
+  if (repli.etat !== "ok") return;
+  assert.equal(repli.courante.epoqueLibelle, null);
+  assert.equal(repli.courante.regionLibelle, null);
+  assert.equal(repli.courante.debutAnnee, 1201);
+  assert.equal(repli.courante.finAnnee, 1300);
+  const essais = absent.appels.filter((url) => url.includes("v_questions"));
+  assert.equal(essais.length, 2);
+  assert.match(essais[0] ?? "", /epoque_libelle/);
+  assert.equal(essais[1]?.includes("epoque_libelle"), false);
+  assert.equal(essais[1]?.includes("region_libelle"), false);
+
+  const mauvais = transportDe({
+    v_questions: (url) => {
+      if (url.includes("region_libelle")) return { statut: 400, corps: { message: "requête refusée" } };
+      return { statut: 200, corps: [question({ accroche: "Déjà là", region_libelle: "Steppes d'Eurasie" })] };
+    },
+  });
+  const sansCode = await lireAccueilQuestions(mauvais.transport);
+  assert.equal(sansCode.etat, "ok");
+  if (sansCode.etat !== "ok") return;
+  assert.equal(sansCode.courante.regionLibelle, "Steppes d'Eurasie");
+  assert.equal(mauvais.appels.filter((url) => url.includes("v_questions")).length, 2);
+});

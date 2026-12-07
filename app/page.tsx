@@ -3,7 +3,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { EtatVide } from "@/components/etat-vide";
+import { LigneSituation } from "@/components/ligne-situation";
 import { MESSAGE_CHARGEMENT, MESSAGE_NON_PUBLIE, VERSION_LECTURE } from "@/lib/donnees";
+import { ligneEpoqueRegion } from "@/lib/epoque";
 import { lireQuestionsPubliees, type QuestionCarte } from "@/lib/kairos-data";
 
 export default function PageAccueil() {
@@ -35,6 +37,12 @@ async function AccueilCache() {
   return <AccueilAffiche questions={resultat.etat === "ok" ? resultat.questions : []} />;
 }
 
+function Situation({ question }: { question: QuestionCarte }) {
+  const ligne = ligneEpoqueRegion(question);
+  if (!ligne) return null;
+  return <LigneSituation texte={ligne} variante="carte" />;
+}
+
 function AccueilAffiche({ questions }: { questions: readonly QuestionCarte[] }) {
   if (questions.length === 0) {
     return <EtatVide titre={MESSAGE_NON_PUBLIE} detail={MESSAGE_NON_PUBLIE} />;
@@ -47,7 +55,7 @@ function AccueilAffiche({ questions }: { questions: readonly QuestionCarte[] }) 
           <li key={question.id}>
             <Link
               href={`/question/${question.id}`}
-              className="block rounded-2xl border border-ligne bg-ciel p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
+              className="block rounded-2xl border border-ligne bg-ciel px-4 pt-4 pb-5 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
             >
               {question.illustrationUrl ? (
                 // L'adresse Storage n'est connue qu'à la lecture.
@@ -55,6 +63,7 @@ function AccueilAffiche({ questions }: { questions: readonly QuestionCarte[] }) 
                 <img src={question.illustrationUrl} alt={question.intitule} className="mb-3 aspect-video w-full rounded-xl bg-papier object-contain" />
               ) : null}
               <span className="block font-serif text-2xl leading-snug text-encre">{question.intitule}</span>
+              <Situation question={question} />
             </Link>
           </li>
         ))}
