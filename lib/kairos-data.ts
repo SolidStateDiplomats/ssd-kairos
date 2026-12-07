@@ -26,12 +26,40 @@ export const VUES_KAIROS = {
   position: "v_episode_position",
 } as const;
 
-/** Trois relances au plus, après 1 s, puis 2 s, puis 4 s. L'appel initial ne compte pas. */
-export const DELAIS_RELANCE_MS = [1000, 2000, 4000] as const;
-export const RELANCES_MAX = 3;
+/**
+ * Un seul nouvel essai, court, après un 57014, un 500 ou un 503.
+ * Trois relances longues dépassaient le précalcul et figeaient l'erreur.
+ */
+export const DELAI_RELANCE_COURTE_MS = 200;
+export const RELANCES_MAX = 1;
 export const ESSAIS_MAX = RELANCES_MAX + 1;
 
+/** Lectures Supabase simultanées, y compris pendant le précalcul des pages. */
+export const CONCURRENCE_LECTURES = 3;
+
 const DELAI_REQUETE_MS = 8000;
+
+export function creerLimiteur(max: number): <T>(tache: () => Promise<T>) => Promise<T> {
+  let enCours = 0;
+  const file: Array<() => void> = [];
+  return async function limiter<T>(tache: () => Promise<T>): Promise<T> {
+    if (enCours >= max) {
+      await new Promise<void>((resoudre) => {
+        file.push(resoudre);
+      });
+    }
+    enCours += 1;
+    try {
+      return await tache();
+    } finally {
+      enCours -= 1;
+      const suivant = file.shift();
+      if (suivant) suivant();
+    }
+  };
+}
+
+const limiterLectures = creerLimiteur(CONCURRENCE_LECTURES);
 
 const COLONNES = {
   questions:
@@ -354,18 +382,25 @@ async function lireChemin(transport: Transport, chemin: string): Promise<Lecture
   return vol;
 }
 
+function relanceCourte(statut: number, code: string | null): boolean {
+  return code === "57014" || statut === 500 || statut === 503 || statut === 0 || statut === 408 || statut === 429 || statut >= 500;
+}
+
 async function executer(transport: Transport, chemin: string): Promise<Lecture> {
-  if (!transport.env) return { etat: "erreur", statut: 0 };
-  const url = `${transport.env.url}${chemin}`;
+  const env = transport.env;
+  if (!env) return { etat: "erreur", statut: 0 };
+  const url = `${env.url}${chemin}`;
   let statut = 0;
-  for (let essai = 0; essai < ESSAIS_MAX; essai += 1) {
-    if (essai > 0) await transport.attendre(DELAIS_RELANCE_MS[essai - 1] ?? 4000);
+  let relance = false;
+  for (;;) {
     try {
-      const reponse = await transport.fetch(url, {
-        headers: entetes(transport.env.cle),
-        signal: AbortSignal.timeout(DELAI_REQUETE_MS),
-        cache: "no-store",
-      });
+      const reponse = await limiterLectures(() =>
+        transport.fetch(url, {
+          headers: entetes(env.cle),
+          signal: AbortSignal.timeout(DELAI_REQUETE_MS),
+          cache: "no-store",
+        }),
+      );
       statut = reponse.status;
       if (reponse.ok) {
         const json: unknown = await reponse.json();
@@ -374,13 +409,14 @@ async function executer(transport: Transport, chemin: string): Promise<Lecture> 
       }
       const code = await lireCode(reponse);
       if (vueAbsente(reponse.status, code)) return { etat: "absente" };
-      const transitoire = reponse.status === 0 || reponse.status === 408 || reponse.status === 429 || reponse.status >= 500;
-      if (!transitoire) return { etat: "erreur", statut: reponse.status };
+      if (!relanceCourte(reponse.status, code) || relance) return { etat: "erreur", statut: reponse.status };
     } catch {
       statut = 0;
+      if (relance) return { etat: "erreur", statut };
     }
+    relance = true;
+    await transport.attendre(DELAI_RELANCE_COURTE_MS);
   }
-  return { etat: "erreur", statut };
 }
 
 async function lireCode(reponse: ReponseTransport): Promise<string | null> {
@@ -999,6 +1035,48 @@ function voisinDepuis(source: ElementSource | undefined, maintenant: Date): Vois
   return { etat: "verrouille", id: source.id, rang: source.rang };
 }
 
+async function chargerSections(
+  id: string,
+  transport: Transport,
+  verrouilles: ReadonlySet<string>,
+  jours: ReadonlyMap<string, number>,
+  dates: ReadonlyMap<string, { repereUsuel: boolean }>,
+  annee: number | null,
+) {
+  const [references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
+    lireVue(
+      transport,
+      VUES_KAIROS.references,
+      `select=${COLONNES.references}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
+    ),
+    lireCadrage(id, transport, annee),
+    lireJalons(id, transport, verrouilles, jours, dates),
+    lireNoeuds(id, transport, verrouilles),
+    lireCivilisations(id, transport, annee),
+    lirePhrases(id, transport),
+    lireLiensCausaux(id, transport),
+  ]);
+  return {
+    jalons: jalons.etat === "ok" ? jalons.jalons : [],
+    cadrage: cadrage.etat === "ok" ? cadrage.cadrage : null,
+    phrases: phrases.etat === "ok" ? phrases.phrases : [],
+    noeuds: noeuds.etat === "ok" ? noeuds.noeuds : [],
+    liensCausaux: liensCausaux.etat === "ok" ? liensCausaux.liens : [],
+    civilisations: civilisations.etat === "ok" ? civilisations.civilisations : [],
+    references:
+      references.etat === "ok"
+        ? references.lignes.flatMap((entree) => {
+            const reference = mapperReference(entree);
+            return reference ? [reference] : [];
+          })
+        : [],
+  };
+}
+
+function lireEpisode(id: string, transport: Transport): Promise<Lecture> {
+  return lireVue(transport, VUES_KAIROS.episode, `select=${COLONNES.episode}&id=eq.${encodeURIComponent(id)}&limit=1`);
+}
+
 export async function lireElement(
   id: string,
   transport: Transport = transportParDefaut(),
@@ -1006,7 +1084,30 @@ export async function lireElement(
 ): Promise<ElementLu> {
   if (!identifiantSur(id)) return { etat: "vide" };
   const place = await situerElement(id, transport);
-  if (place.etat !== "ok") return place;
+  if (place.etat === "vide") return place;
+  if (place.etat !== "ok") {
+    const episode = await lireEpisode(id, transport);
+    if (episode.etat !== "ok" || episode.lignes.length === 0) return { etat: "erreur" };
+    const ligne = episode.lignes[0];
+    const sections = await chargerSections(id, transport, new Set(), new Map(), new Map(), null);
+    return {
+      etat: "ouvert",
+      id,
+      rang: 0,
+      titre: texte(ligne.titre) ?? "",
+      resume: texte(ligne.resume) ?? "",
+      annee: null,
+      libelleDate: null,
+      repereUsuel: false,
+      corps: texte(ligne.corps) ?? "",
+      questionId: "",
+      questionTitre: "",
+      ...sections,
+      precedent: null,
+      suivant: null,
+      mentionSuite: null,
+    };
+  }
   const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
   const index = sources.findIndex((element) => element.id === id);
   const source = sources[index];
@@ -1024,36 +1125,12 @@ export async function lireElement(
   const verrouilles = identifiantsVerrouilles(sources, maintenant);
   const jours = new Map(sources.map((element) => [element.id, element.rang]));
   const dates = new Map(sources.map((element) => [element.id, { repereUsuel: element.repereUsuel }]));
-  const [episode, references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
-    lireVue(transport, VUES_KAIROS.episode, `select=${COLONNES.episode}&id=eq.${encodeURIComponent(id)}&limit=1`),
-    lireVue(
-      transport,
-      VUES_KAIROS.references,
-      `select=${COLONNES.references}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
-    ),
-    lireCadrage(id, transport, source.annee),
-    lireJalons(id, transport, verrouilles, jours, dates),
-    lireNoeuds(id, transport, verrouilles),
-    lireCivilisations(id, transport, source.annee),
-    lirePhrases(id, transport),
-    lireLiensCausaux(id, transport),
+  const [episode, sections] = await Promise.all([
+    lireEpisode(id, transport),
+    chargerSections(id, transport, verrouilles, jours, dates, source.annee),
   ]);
-  if (episode.etat === "erreur" || references.etat === "erreur") return { etat: "erreur" };
-  if (
-    cadrage.etat === "erreur" ||
-    jalons.etat === "erreur" ||
-    noeuds.etat === "erreur" ||
-    civilisations.etat === "erreur" ||
-    phrases.etat === "erreur" ||
-    liensCausaux.etat === "erreur"
-  ) {
-    return { etat: "erreur" };
-  }
+  if (episode.etat === "erreur") return { etat: "erreur" };
   const ligne = episode.etat === "ok" ? episode.lignes[0] : undefined;
-  const refs = references.etat === "ok" ? references.lignes.flatMap((entree) => {
-    const reference = mapperReference(entree);
-    return reference ? [reference] : [];
-  }) : [];
   return {
     etat: "ouvert",
     id,
@@ -1066,13 +1143,7 @@ export async function lireElement(
     corps: texte(ligne?.corps) ?? "",
     questionId: place.question.id,
     questionTitre: place.question.intitule,
-    jalons: jalons.jalons,
-    cadrage: cadrage.cadrage,
-    phrases: phrases.phrases,
-    noeuds: noeuds.noeuds,
-    liensCausaux: liensCausaux.liens,
-    civilisations: civilisations.civilisations,
-    references: refs,
+    ...sections,
     precedent: voisinDepuis(sources[index - 1], maintenant),
     suivant: voisinDepuis(sources[index + 1], maintenant),
     mentionSuite:
