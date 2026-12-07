@@ -5,11 +5,19 @@ import { notFound } from "next/navigation";
 import { Comprendre, presenceComprendre } from "@/components/comprendre";
 import { SommaireJour } from "@/components/sommaire-jour";
 import { TexteLong } from "@/components/texte-long";
+import { LegendePhrases } from "@/components/icone-phrase";
 import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
 import { lireLieuxEpisode, type CoucheLieux } from "@/lib/lieux";
 import { lirePersonnagesEpisode, type PersonnageEpisode } from "@/lib/personnages";
+import {
+  extraitsAffiches,
+  indexMarques,
+  lireMarquesEpisode,
+  naturesTrouvees,
+  type MarquePhrase,
+} from "@/lib/phrases-marquees";
 import { auteurSourceVisible, enonceAffiche, titreSourceVisible } from "@/lib/enonces";
 import { VERSION_LECTURE, VERSION_NOMS } from "@/lib/donnees";
 import { lireElement, lireIdsElements, type ElementLu, type ReferenceAffiche, type VoisinElement } from "@/lib/kairos-data";
@@ -61,6 +69,13 @@ async function personnagesEnCache(id: string): Promise<PersonnageEpisode[]> {
   return lirePersonnagesEpisode(id);
 }
 
+async function marquesEnCache(id: string): Promise<MarquePhrase[]> {
+  "use cache";
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
+  return lireMarquesEpisode(id);
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const element = await elementEnCache(id);
@@ -79,7 +94,21 @@ async function Jour({ id }: { id: string }) {
 
   const separe = separerAttribution(filtrerCorps(element.corps, element.titre));
   const corps = retirerBlocSources(separe.recit);
-  const [lieux, personnages] = await Promise.all([lieuxEnCache(element.id), personnagesEnCache(element.id)]);
+  const [lieux, personnages, marquesLues] = await Promise.all([
+    lieuxEnCache(element.id),
+    personnagesEnCache(element.id),
+    marquesEnCache(element.id),
+  ]);
+  const marques = indexMarques(marquesLues);
+  const phraseCouche = (couche: string) => element.phrases.find((phrase) => phrase.couche === couche)?.phrase;
+  const textesMarques = [
+    ...extraitsAffiches(corps),
+    phraseCouche("quand"),
+    phraseCouche("ou"),
+    phraseCouche("pourquoi"),
+    personnages.length === 0 ? phraseCouche("qui") : null,
+  ].filter((texte): texte is string => Boolean(texte));
+  const naturesMarquees = naturesTrouvees(textesMarques, marques);
   const anneeCarte = element.cadrage?.annee ?? anneePubliee(element.libelleDate);
   return (
     <article className="mx-auto w-full max-w-3xl self-center px-4 py-8 sm:px-6">
@@ -140,6 +169,7 @@ async function Jour({ id }: { id: string }) {
                 corps,
                 element.references.map((reference) => ({ ...reference, faitId: null })),
               )}
+              marques={marques}
             />
           </div>
         ) : null}
@@ -155,6 +185,7 @@ async function Jour({ id }: { id: string }) {
         lieux={lieux}
         anneeLieux={anneeCarte}
         personnages={personnages}
+        marques={marques}
       />
       <References references={element.references} attribution={separe.attribution} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
@@ -168,6 +199,7 @@ async function Jour({ id }: { id: string }) {
         )}
         {element.suivant ? <LienVoisin sens="suivant" voisin={element.suivant} bouton /> : <span />}
       </nav>
+      <LegendePhrases natures={naturesMarquees} />
     </article>
   );
 }

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { TexteMarque } from "@/components/icone-phrase";
+import type { NatureMarquee } from "@/lib/phrases-marquees";
 
 function lienSur(url: string): boolean {
   return url.startsWith("https://") || url.startsWith("http://");
@@ -44,7 +46,15 @@ function ligneEnLigne(texte: string, cle: string, liens?: ReadonlyMap<string, st
 }
 
 /** Sous-ensemble de Markdown, sans HTML brut. Les codes [J01] deviennent des renvois. */
-export function TexteLong({ texte, liens }: { texte: string; liens?: ReadonlyMap<string, string> }) {
+export function TexteLong({
+  texte,
+  liens,
+  marques = new Map(),
+}: {
+  texte: string;
+  liens?: ReadonlyMap<string, string>;
+  marques?: ReadonlyMap<string, NatureMarquee>;
+}) {
   const blocs = texte.replaceAll("\r\n", "\n").trim().split(/\n{2,}/);
   return (
     <div className="texte-long">
@@ -53,7 +63,13 @@ export function TexteLong({ texte, liens }: { texte: string; liens?: ReadonlyMap
         const titre = /^(#{1,3})\s+(.+)$/.exec(lignes[0] ?? "");
         if (titre && lignes.length === 1) {
           const niveau = titre[1].length;
-          const contenu = ligneEnLigne(titre[2], `t${index}`, liens);
+          const contenu = (
+            <TexteMarque
+              texte={titre[2]}
+              marques={marques}
+              rendre={(partie, cle) => ligneEnLigne(partie, `t${index}-${cle}`, liens)}
+            />
+          );
           if (niveau === 1) return <h2 key={index}>{contenu}</h2>;
           if (niveau === 2) return <h3 key={index}>{contenu}</h3>;
           return <h4 key={index}>{contenu}</h4>;
@@ -62,7 +78,13 @@ export function TexteLong({ texte, liens }: { texte: string; liens?: ReadonlyMap
           return (
             <blockquote key={index}>
               {lignes.map((ligne, ligneIndex) => (
-                <p key={ligneIndex}>{ligneEnLigne(ligne.slice(2), `q${index}-${ligneIndex}`, liens)}</p>
+                <p key={ligneIndex}>
+                  <TexteMarque
+                    texte={ligne.slice(2)}
+                    marques={marques}
+                    rendre={(partie, cle) => ligneEnLigne(partie, `q${index}-${ligneIndex}-${cle}`, liens)}
+                  />
+                </p>
               ))}
             </blockquote>
           );
@@ -71,12 +93,26 @@ export function TexteLong({ texte, liens }: { texte: string; liens?: ReadonlyMap
           return (
             <ul key={index}>
               {lignes.map((ligne, ligneIndex) => (
-                <li key={ligneIndex}>{ligneEnLigne(ligne.replace(/^[-*]\s+/, ""), `l${index}-${ligneIndex}`, liens)}</li>
+                <li key={ligneIndex}>
+                  <TexteMarque
+                    texte={ligne.replace(/^[-*]\s+/, "")}
+                    marques={marques}
+                    rendre={(partie, cle) => ligneEnLigne(partie, `l${index}-${ligneIndex}-${cle}`, liens)}
+                  />
+                </li>
               ))}
             </ul>
           );
         }
-        return <p key={index}>{ligneEnLigne(lignes.join(" "), `p${index}`, liens)}</p>;
+        return (
+          <p key={index}>
+            <TexteMarque
+              texte={lignes.join(" ")}
+              marques={marques}
+              rendre={(partie, cle) => ligneEnLigne(partie, `p${index}-${cle}`, liens)}
+            />
+          </p>
+        );
       })}
     </div>
   );

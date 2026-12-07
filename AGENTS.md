@@ -40,6 +40,8 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 `lib/personnages.ts` lit `v_element_personnages` (anon), filtré sur `episode_id`, trié par `ordre`. Champs affichés : `nom`, `role_ligne`, `epoque_libelle`. Sans fiche, la section Qui garde la phrase de `v_element_couches`.
 
+`lib/phrases-marquees.ts` lit `v_episode_phrases` (`phrase`, `nature`) et `v_element_couches.phrases_nature`. Une nature `interpretation` ou `non_sourcee` pose une icône après la phrase trouvée telle quelle dans le récit ou dans une couche. Une phrase absente de la page est ignorée. `fait` ne porte pas d'icône.
+
 `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
 ## Conventions
@@ -64,6 +66,8 @@ Encore ouverte :
 Le crédit de catalogue « Pleiades contributors » ne s'affiche plus. Le snapshot d'Égypte au J2 (`carte_couche`, `p_annee` -2560) renvoie encore « Période thinite » (`from_year` -2700, `to_year` -2501). « Ancien Empire » n'est renvoyé qu'à -2400. La fonction n'a pas de paramètre snapshot. Le front ne substitue pas l'année.
 
 La section Qui du jour liste les fiches de `v_element_personnages` dès qu'il y en a une. Le bloc de texte de la couche ne s'affiche plus dans ce cas.
+
+Les phrases `interpretation` et `non_sourcee` portent une icône dans le récit et les couches. Au 7 décembre, `v_episode_phrases` et `phrases_nature` sont encore vides.
 
 Prochains lots, envoyés sur `main` :
 

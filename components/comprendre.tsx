@@ -5,6 +5,8 @@ import { enonceAffiche } from "@/lib/enonces";
 import { grouperLiensCausaux, type FaitGroupe, type GroupeCausal } from "@/lib/grouper-liens";
 import { aDeLaGeometrie, empriseLieux, libelleEtapes, LIEUX_VIDES, type CoucheLieux } from "@/lib/lieux";
 import type { PersonnageEpisode } from "@/lib/personnages";
+import type { NatureMarquee } from "@/lib/phrases-marquees";
+import { TexteMarque } from "@/components/icone-phrase";
 import { verbeLiaison } from "@/lib/relations";
 import type {
   CadrageElement,
@@ -70,6 +72,7 @@ export function Comprendre({
   lieux = LIEUX_VIDES,
   anneeLieux = null,
   personnages = [],
+  marques = new Map(),
 }: {
   jalons: readonly JalonAffiche[];
   cadrage: CadrageElement | null;
@@ -81,6 +84,7 @@ export function Comprendre({
   lieux?: CoucheLieux;
   anneeLieux?: number | null;
   personnages?: readonly PersonnageEpisode[];
+  marques?: ReadonlyMap<string, NatureMarquee>;
 }) {
   const frise = garder(jalons, exemples);
   const tous = garder(noeuds, exemples);
@@ -109,30 +113,46 @@ export function Comprendre({
       <h2 id="comprendre-titre" className="font-serif text-3xl">
         Comprendre
       </h2>
-      {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} /> : null}
-      {montreOu ? <Ou phrase={ouPhrase} cadrage={cadrage} lieux={lieux} anneeLieux={anneeLieux} noeuds={de("ou")} /> : null}
+      {montreQuand ? <Quand phrase={quandPhrase} jalons={frise} noeuds={de("quand")} marques={marques} /> : null}
+      {montreOu ? (
+        <Ou phrase={ouPhrase} cadrage={cadrage} lieux={lieux} anneeLieux={anneeLieux} noeuds={de("ou")} marques={marques} />
+      ) : null}
       {montrePourquoi ? (
-        <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} />
+        <Pourquoi phrase={pourquoiPhrase} liens={fleches} noeuds={[...de("pourquoi"), ...sansCouche]} marques={marques} />
       ) : null}
       {montreQui ? (
-        <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} personnages={personnages} />
+        <Qui phrase={quiPhrase} civilisations={peuples} noeuds={de("qui")} personnages={personnages} marques={marques} />
       ) : null}
     </section>
   );
 }
 
-function Phrase({ texte }: { texte: string | null }) {
+function Phrase({ texte, marques }: { texte: string | null; marques: ReadonlyMap<string, NatureMarquee> }) {
   if (!texte) return null;
-  return <p className="mt-3 max-w-[70ch] text-lg leading-relaxed">{texte}</p>;
+  return (
+    <p className="mt-3 max-w-[70ch] text-lg leading-relaxed break-words">
+      <TexteMarque texte={texte} marques={marques} rendre={(partie) => partie} />
+    </p>
+  );
 }
 
-function Quand({ phrase, jalons, noeuds }: { phrase: string | null; jalons: readonly JalonAffiche[]; noeuds: readonly NoeudAffiche[] }) {
+function Quand({
+  phrase,
+  jalons,
+  noeuds,
+  marques,
+}: {
+  phrase: string | null;
+  jalons: readonly JalonAffiche[];
+  noeuds: readonly NoeudAffiche[];
+  marques: ReadonlyMap<string, NatureMarquee>;
+}) {
   return (
     <section id="quand" className="ancre-jour mt-8 rounded-2xl bg-ciel px-4 py-5 sm:px-6" aria-labelledby="quand-titre">
       <h3 id="quand-titre" className="font-serif text-2xl">
         Quand
       </h3>
-      <Phrase texte={phrase} />
+      <Phrase texte={phrase} marques={marques} />
       {jalons.length > 0 ? (
         <ol className="mt-5 ml-3 max-w-full border-l border-ligne">
           {jalons.map((jalon) => (
@@ -178,12 +198,14 @@ function Ou({
   lieux,
   anneeLieux,
   noeuds,
+  marques,
 }: {
   phrase: string | null;
   cadrage: CadrageElement | null;
   lieux: CoucheLieux;
   anneeLieux: number | null;
   noeuds: readonly NoeudAffiche[];
+  marques: ReadonlyMap<string, NatureMarquee>;
 }) {
   const emprise = empriseLieux(lieux);
   const dessine = aDeLaGeometrie(lieux) || cadrage != null;
@@ -194,7 +216,7 @@ function Ou({
       <h3 id="ou-titre" className="font-serif text-2xl">
         Où
       </h3>
-      <Phrase texte={phrase} />
+      <Phrase texte={phrase} marques={marques} />
       {cadrage?.repriseSaison && !emprise ? <p className="mt-2 text-sm text-mute">Cadrée sur l’Égypte de la saison.</p> : null}
       {dessine ? (
         <div
@@ -242,17 +264,19 @@ function Pourquoi({
   phrase,
   liens,
   noeuds,
+  marques,
 }: {
   phrase: string | null;
   liens: readonly LienCausal[];
   noeuds: readonly NoeudAffiche[];
+  marques: ReadonlyMap<string, NatureMarquee>;
 }) {
   return (
     <section id="pourquoi" className="ancre-jour mt-6 rounded-2xl bg-terre-clair px-4 py-5 sm:px-6" aria-labelledby="pourquoi-titre">
       <h3 id="pourquoi-titre" className="font-serif text-2xl">
         Pourquoi
       </h3>
-      <Phrase texte={phrase} />
+      <Phrase texte={phrase} marques={marques} />
       <LiensCausaux liens={liens} noeuds={noeuds} />
       <Noeuds noeuds={noeuds} enLien titrePourRoleNul={noeuds.some((noeud) => noeud.couche == null)} />
     </section>
@@ -350,11 +374,13 @@ function Qui({
   civilisations,
   noeuds,
   personnages,
+  marques,
 }: {
   phrase: string | null;
   civilisations: readonly CivilisationAffiche[];
   noeuds: readonly NoeudAffiche[];
   personnages: readonly PersonnageEpisode[];
+  marques: ReadonlyMap<string, NatureMarquee>;
 }) {
   const fiches = personnages.length > 0;
   return (
@@ -362,7 +388,7 @@ function Qui({
       <h3 id="qui-titre" className="font-serif text-2xl">
         Qui
       </h3>
-      {fiches ? <ListePersonnages personnages={personnages} /> : <Phrase texte={phrase} />}
+      {fiches ? <ListePersonnages personnages={personnages} /> : <Phrase texte={phrase} marques={marques} />}
       {!fiches && civilisations.length > 0 ? (
         <ul className="mt-4 max-w-[70ch] space-y-3">
           {civilisations.map((civilisation, index) => (
