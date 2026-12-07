@@ -12,8 +12,8 @@ import {
   lireQuestionsPubliees,
   preparerJalons,
   projeterElements,
+  lireNoeuds,
   rangsCites,
-  texteSansJoursFermes,
   type ReponseTransport,
   type Transport,
 } from "./kairos-data.ts";
@@ -643,15 +643,78 @@ test("un identifiant inconnu ne devient un jour sans carte que dans les exemples
   }
 });
 
-test("un texte ne garde pas la mention d'un jour fermé", () => {
-  const fermes = new Set([2, 3, 4, 5, 6, 7]);
+test("la synthèse attend sept jours visibles et la colonne majeur", async () => {
+  const noeud = {
+    episode_id: "element-1",
+    noeud_id: "noeud-semaine",
+    libelle: "Un fil de la semaine",
+    role: null,
+    description_courte: null,
+    ordre: 1,
+  };
+  const jours = [1, 2, 3, 4, 5, 6, 7].map((rang) => element(rang, "2026-12-06"));
+  const tables = {
+    v_questions: { statut: 200, corps: [question({ accroche: "Déjà écrite" })] },
+    v_question_elements: { statut: 200, corps: jours },
+    v_element_noeuds: { statut: 200, corps: [noeud] },
+    v_noeud_liens: { statut: 200, corps: [] },
+  };
+  const incomplet = transportDe({
+    ...tables,
+    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06"), element(7, "2026-12-13")] },
+  });
+  const sansSept = await lireQuestion("question-a", incomplet.transport, MAINTENANT);
+  assert.equal(sansSept.etat, "ok");
+  if (sansSept.etat !== "ok") return;
+  assert.deepEqual(sansSept.noeuds, []);
+  assert.equal(incomplet.appels.some((url) => url.includes("v_element_noeuds")), false);
+
+  const sansMarqueur = transportDe(tables);
+  const complet = await lireQuestion("question-a", sansMarqueur.transport, MAINTENANT);
+  assert.equal(complet.etat, "ok");
+  if (complet.etat !== "ok") return;
+  assert.deepEqual(complet.noeuds, []);
+
+  const marque = transportDe({
+    ...tables,
+    v_element_noeuds: { statut: 200, corps: [{ ...noeud, majeur: true }] },
+  });
+  const avecMarqueur = await lireQuestion("question-a", marque.transport, MAINTENANT);
+  assert.equal(avecMarqueur.etat, "ok");
+  if (avecMarqueur.etat !== "ok") return;
+  assert.equal(avecMarqueur.noeuds[0]?.libelle, "Un fil de la semaine");
+});
+
+test("un nœud qui cite un jour fermé est entièrement masqué", async () => {
   assert.deepEqual(rangsCites("des jours 1 à 4"), [1, 2, 3, 4]);
   assert.deepEqual(rangsCites("trois jours de la Volga"), []);
-  assert.equal(
-    texteSansJoursFermes("Au jour 1, il part. Au jour 6, il arrive.", fermes),
-    "Au jour 1, il part.",
-  );
-  assert.equal(texteSansJoursFermes("Une ville de nomades, des jours 1 à 4", fermes), null);
-  assert.equal(texteSansJoursFermes("Rubrouck au jour 1 et Plan Carpin au jour 5 arrivent ensemble.", fermes), null);
-  assert.equal(texteSansJoursFermes("À trois jours de la Volga.", fermes), "À trois jours de la Volga.");
+  const { transport } = transportDe({
+    v_element_noeuds: {
+      statut: 200,
+      corps: [
+        {
+          episode_id: "element-1",
+          noeud_id: "mixte",
+          libelle: "Deux temps",
+          description_courte: "Au jour 1, il part. Au jour 4, il arrive.",
+          ordre: 1,
+          role: null,
+        },
+        {
+          episode_id: "element-1",
+          noeud_id: "seul",
+          libelle: "Le camp",
+          description_courte: "Au jour 1, le camp est une ville.",
+          ordre: 2,
+          role: null,
+        },
+      ],
+    },
+    v_noeud_liens: { statut: 200, corps: [] },
+  });
+  const lus = await lireNoeuds("element-1", transport, new Set(), new Set([4]));
+  assert.equal(lus.etat, "ok");
+  if (lus.etat !== "ok") return;
+  assert.deepEqual(lus.noeuds.map((noeud) => noeud.id), ["seul"]);
+  assert.equal(lus.noeuds[0]?.description, "Au jour 1, le camp est une ville.");
 });

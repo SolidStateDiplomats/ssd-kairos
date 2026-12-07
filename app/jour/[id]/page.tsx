@@ -17,7 +17,9 @@ import {
   elementFictifSansCarte,
   lireElement,
   lireIdsElements,
+  lireNoeuds,
   type ElementLu,
+  type NoeudAffiche,
   type ReferenceAffiche,
   type VoisinElement,
 } from "@/lib/kairos-data";
@@ -50,7 +52,7 @@ async function elementEnCache(id: string): Promise<Exclude<ElementLu, { etat: "e
   "use cache";
   cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
   cacheTag(`lecture-${VERSION_LECTURE}`);
-  const element = await lireElement(id, undefined, undefined, false);
+  const element = await lireElement(id, undefined, undefined, false, false);
   if (element.etat === "erreur") throw new Error("chargement");
   return element;
 }
@@ -70,6 +72,14 @@ async function lieuxEnCache(id: string): Promise<CoucheLieux> {
 function lieuxOuExemple(couche: CoucheLieux): CoucheLieux {
   if (couche.lieux.length === 0 && couche.trajets.length === 0 && exemplesActifs()) return lieuxFictifs();
   return couche;
+}
+
+async function noeudsEnCache(id: string, fermes: readonly { id: string; rang: number }[]): Promise<NoeudAffiche[]> {
+  "use cache";
+  cacheLife({ stale: REVALIDATE_JOUR_S, revalidate: REVALIDATE_JOUR_S, expire: EXPIRE_JOUR_S });
+  cacheTag(`lecture-${VERSION_LECTURE}`);
+  const resultat = await lireNoeuds(id, undefined, new Set(fermes.map((jour) => jour.id)), new Set(fermes.map((jour) => jour.rang)));
+  return resultat.etat === "ok" ? resultat.noeuds : [];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -92,6 +102,7 @@ async function Jour({ id }: { id: string }) {
   const corps = retirerBlocSources(separe.recit);
   const anneeCarte = element.cadrage?.annee;
   const lieux = lieuxOuExemple(await lieuxEnCache(element.id));
+  const noeuds = await noeudsEnCache(element.id, element.joursFermes);
   const carte = aDeLaGeometrie(lieux)
     ? "emprise"
     : modeCarte({
@@ -127,7 +138,7 @@ async function Jour({ id }: { id: string }) {
             .filter((entree) => entree[1])
             .map(([id]) => ({ id, libelle: id === "ou" ? "Où" : id[0].toUpperCase() + id.slice(1) })),
           { id: "sources", libelle: "Sources" },
-          element.noeuds.length > 0 ? { id: "fils", libelle: "Les fils" } : null,
+          noeuds.length > 0 ? { id: "fils", libelle: "Les fils" } : null,
         ].filter((entree): entree is { id: string; libelle: string } => entree != null)}
       />
       {element.questionId ? (
@@ -174,7 +185,7 @@ async function Jour({ id }: { id: string }) {
         lieux={lieux}
       />
       <References references={element.references} attribution={separe.attribution} />
-      <FilsJour noeuds={element.noeuds} />
+      <FilsJour noeuds={noeuds} />
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent?.etat === "ouvert" ? element.precedent : null} />
         {element.questionId ? (

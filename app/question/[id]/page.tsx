@@ -2,6 +2,7 @@ import { cacheLife, cacheTag, unstable_noStore as noStore } from "next/cache";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FilsJour } from "@/components/comprendre";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { BandeauQuestion } from "@/components/bandeau-question";
 import { ElementsQuestion } from "@/components/elements-question";
@@ -99,6 +100,7 @@ async function Question({ params }: Props) {
           <p className="text-mute">Contenu bientôt disponible.</p>
         ) : null}
       </section>
+      <FilsJour noeuds={question.noeuds} titre="Les fils de la semaine" id="fils-semaine" />
     </article>
   );
 }

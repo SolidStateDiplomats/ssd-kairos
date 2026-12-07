@@ -364,13 +364,21 @@ function Qui({
   );
 }
 
-export function FilsJour({ noeuds }: { noeuds: readonly NoeudAffiche[] }) {
+export function FilsJour({
+  noeuds,
+  titre = "Les fils qui relient ce jour aux autres",
+  id = "fils",
+}: {
+  noeuds: readonly NoeudAffiche[];
+  titre?: string;
+  id?: string;
+}) {
   if (noeuds.length === 0) return null;
   const liste = [...noeuds].sort((a, b) => a.ordre - b.ordre);
   return (
-    <section id="fils" className={`ancre-jour mx-auto mt-10 min-w-0 max-w-[70ch] overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby="fils-titre">
-      <h2 id="fils-titre" className="font-serif text-2xl break-words">
-        Les fils qui relient ce jour aux autres
+    <section id={id} className={`ancre-jour mx-auto mt-10 min-w-0 max-w-[70ch] overflow-x-hidden rounded-2xl bg-ciel ${margeSection}`} aria-labelledby={`${id}-titre`}>
+      <h2 id={`${id}-titre`} className="font-serif text-2xl break-words">
+        {titre}
       </h2>
       <ul className="mt-4 space-y-3">
         {liste.map((noeud) => (
