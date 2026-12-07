@@ -7,6 +7,7 @@ import { SommaireJour } from "@/components/sommaire-jour";
 import { TexteLong } from "@/components/texte-long";
 import { LegendePhrases } from "@/components/icone-phrase";
 import { SourcesCitees } from "@/components/sources-citees";
+import { LiensDuJour } from "@/components/liens-jour";
 import { TexteSource } from "@/components/texte-source";
 import { MentionDate } from "@/components/mention-date";
 import { filtrerCorps, retirerBlocSources, separerAttribution } from "@/lib/corps";
@@ -32,6 +33,7 @@ import { liensRenvois } from "@/lib/renvois";
  * Une erreur de lecture est levée : Next garde alors la dernière page réussie
  * au lieu d'enregistrer « Chargement impossible ».
  */
+/** Revalidation à 60 s, expiration à 300 s : sous le plafond de 300 s. */
 const REVALIDATE_JOUR_S = 60;
 const EXPIRE_JOUR_S = 300;
 
@@ -110,17 +112,31 @@ async function Jour({ id }: { id: string }) {
     modeleEnCache(element.id),
   ]);
   const modele = modeleLu ?? MODELE_INACTIF;
-  const lieuxCarte = modele.actif ? lieuxDepuisOu(modele.ou) : lieux;
-  const cadrageCarte = modele.actif ? modele.cadrage : element.cadrage;
-  const citations = modele.actif ? citationsDuModele(modele) : [];
+  const textePublie = aUnTextePublie({
+    corps,
+    resume: element.resume,
+    jalons: element.jalons.length,
+    phrases: element.phrases.length,
+    noeuds: element.noeuds.length,
+    civilisations: element.civilisations.length,
+    liens: element.liensCausaux.length,
+    references: element.references.length,
+    lieux: lieux.lieux.length + lieux.trajets.length,
+    personnages: personnages.length,
+  });
+  const modelePage = modele.actif && !textePublie ? modele : null;
+  const lieuxCarte = modelePage ? lieuxDepuisOu(modelePage.ou) : lieux;
+  const cadrageCarte = modelePage ? modelePage.cadrage : element.cadrage;
+  const citations = modelePage ? citationsDuModele(modelePage) : [];
+  const liensDuJour = textePublie && (modele.qui.length > 0 || modele.quand.length > 0);
   const marques = indexMarques(marquesLues);
   const phraseCouche = (couche: string) => element.phrases.find((phrase) => phrase.couche === couche)?.phrase;
   const textesMarques = [
     ...extraitsAffiches(corps),
     phraseCouche("pourquoi"),
-    modele.actif ? null : phraseCouche("quand"),
-    modele.actif ? null : phraseCouche("ou"),
-    modele.actif || personnages.length > 0 ? null : phraseCouche("qui"),
+    modelePage ? null : phraseCouche("quand"),
+    modelePage ? null : phraseCouche("ou"),
+    modelePage || personnages.length > 0 ? null : phraseCouche("qui"),
   ].filter((texte): texte is string => Boolean(texte));
   const naturesMarquees = naturesTrouvees(textesMarques, marques);
   const anneeCarte = cadrageCarte?.annee ?? anneePubliee(element.libelleDate);
@@ -147,12 +163,13 @@ async function Jour({ id }: { id: string }) {
               exemples: EXEMPLES,
               lieux: lieuxCarte,
               personnages,
-              modele,
+              modele: modelePage,
             }),
           )
             .filter((entree) => entree[1])
             .map(([id]) => ({ id, libelle: id === "ou" ? "Où" : id[0].toUpperCase() + id.slice(1) })),
           { id: "sources", libelle: "Sources" },
+          liensDuJour ? { id: "dans-ce-jour", libelle: "Dans ce jour" } : null,
         ].filter((entree): entree is { id: string; libelle: string } => entree != null)}
       />
       {element.questionId ? (
@@ -202,13 +219,14 @@ async function Jour({ id }: { id: string }) {
         anneeLieux={anneeCarte}
         personnages={personnages}
         marques={marques}
-        modele={modele}
+        modele={modelePage}
       />
       <References
         references={element.references}
         attribution={separe.attribution}
         ancre={citations.length > 0 ? "bibliographie" : "sources"}
       />
+      {liensDuJour ? <LiensDuJour qui={modele.qui} quand={modele.quand} /> : null}
       <nav className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Jours voisins">
         <LienVoisin sens="précédent" voisin={element.precedent} />
         {element.questionId ? (
@@ -222,6 +240,32 @@ async function Jour({ id }: { id: string }) {
       </nav>
       <LegendePhrases natures={naturesMarquees} />
     </article>
+  );
+}
+
+function aUnTextePublie(entree: {
+  corps: string;
+  resume: string;
+  jalons: number;
+  phrases: number;
+  noeuds: number;
+  civilisations: number;
+  liens: number;
+  references: number;
+  lieux: number;
+  personnages: number;
+}): boolean {
+  if (entree.corps.trim() || entree.resume.trim()) return true;
+  return (
+    entree.jalons +
+      entree.phrases +
+      entree.noeuds +
+      entree.civilisations +
+      entree.liens +
+      entree.references +
+      entree.lieux +
+      entree.personnages >
+    0
   );
 }
 

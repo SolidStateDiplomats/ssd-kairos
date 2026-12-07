@@ -18,6 +18,7 @@ export type EvenementQuand = {
 };
 
 export type EntiteQui = {
+  id: string;
   ordre: number;
   nom: string;
   type: string | null;
@@ -74,7 +75,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLONNES_QUAND =
   "episode_id,evenement_id,titre,date_libelle,debut_annee,fin_annee,lieu_nom,source_libelle,source_url,fiabilite,ordre";
 const COLONNES_QUI =
-  "episode_id,nom,type,date_libelle,debut_annee,fin_annee,role_ligne,membre_de_nom,source_libelle,source_url,fiabilite,ordre";
+  "episode_id,entite_id,nom,type,date_libelle,debut_annee,fin_annee,role_ligne,membre_de_nom,source_libelle,source_url,fiabilite,ordre";
 const COLONNES_OU = "episode_id,nom,latitude,longitude,geometrie,situe_dans_nom,source_libelle,source_url,fiabilite,ordre";
 const COLONNES_CADRAGE = "episode_id,annee,ouest,sud,est,nord,cadre_explicite";
 
@@ -212,6 +213,7 @@ function entitesDepuis(lignes: readonly Ligne[]): EntiteQui[] {
       if (!nom) return [];
       return [
         {
+          id: texte(ligne.entite_id) ?? "",
           ordre: entier(ligne.ordre) ?? 0,
           nom,
           type: texte(ligne.type),

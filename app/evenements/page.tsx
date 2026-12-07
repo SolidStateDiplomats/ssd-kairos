@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { corpusEnCache } from "@/app/corpus-themes";
 import { Compte, EtatVide, FiltresEvenements, LigneConnexion, LigneEvenement } from "@/components/catalogue-themes";
@@ -50,6 +51,11 @@ async function Liste({ searchParams }: Props) {
         <h2 id="connexions-titre" className="font-serif text-2xl">
           Connexions
         </h2>
+        <p className="mt-2 text-sm">
+          <Link href="/connexions" className="text-mer underline-offset-2 hover:underline">
+            Toutes les connexions
+          </Link>
+        </p>
         <Compte nombre={connexions.length} />
         {corpus.connexions.length === 0 ? (
           <EtatVide texte="Aucune connexion publiée pour l'instant." />

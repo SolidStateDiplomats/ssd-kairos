@@ -86,7 +86,7 @@ test("les événements se filtrent par entité liée, les connexions par type", 
       },
     ],
     themes,
-    { theme: "mongols", debut: null, fin: null, q: "poste", fiabilite: null, entite: "polo", connexion: null },
+    { theme: "mongols", debut: null, fin: null, q: "poste", fiabilite: null, entite: "polo", evenement: null, connexion: null },
   );
   assert.equal(evenements.length, 1);
   const connexions = filtrerConnexions(
@@ -104,13 +104,13 @@ test("les événements se filtrent par entité liée, les connexions par type", 
       },
     ],
     themes,
-    { theme: "mongols", connexion: "succede_a" },
+    { theme: "mongols", connexion: "succede_a", entite: "a" },
   );
   assert.equal(connexions.length, 1);
   assert.equal(libelleConnexion("succede_a"), "succède à");
   assert.equal(libelleConnexion("situe_dans"), "situé dans");
   assert.equal(
-    filtrerConnexions(connexions, themes, { theme: null, connexion: "membre_de" }).length,
+    filtrerConnexions(connexions, themes, { theme: null, connexion: "membre_de", entite: null }).length,
     0,
   );
 });

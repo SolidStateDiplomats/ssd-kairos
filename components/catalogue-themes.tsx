@@ -135,6 +135,7 @@ export function FiltresEvenements({
         Titre
         <input name="q" type="search" defaultValue={filtres.q ?? ""} className={`${champ} mt-1`} />
       </label>
+      {filtres.evenement ? <input type="hidden" name="evenement" value={filtres.evenement} /> : null}
       <label className="block text-sm sm:col-span-2">
         Type de connexion
         <select name="connexion" defaultValue={filtres.connexion ?? ""} className={`${champ} mt-1`}>
@@ -175,7 +176,71 @@ export function LigneEntite({ entite }: { entite: EntiteTheme }) {
       {entite.roleLigne ? <p className="mt-1 text-sm leading-relaxed">{entite.roleLigne}</p> : null}
       <Source libelle={entite.sourceLibelle} url={entite.sourceUrl} />
       <MarqueFiabilite valeur={entite.fiabilite} />
+      <p className="mt-2 text-sm">
+        <Link
+          href={`/connexions?entite=${encodeURIComponent(entite.id)}`}
+          className="text-mer underline-offset-2 hover:underline"
+        >
+          Connexions
+        </Link>
+      </p>
     </li>
+  );
+}
+
+export function FiltresConnexions({
+  themes,
+  entites,
+  filtres,
+}: {
+  themes: readonly Theme[];
+  entites: readonly EntiteTheme[];
+  filtres: { theme: string | null; connexion: string | null; entite: string | null };
+}) {
+  return (
+    <form method="get" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <label className="block text-sm">
+        Thème
+        <select name="theme" defaultValue={filtres.theme ?? ""} className={`${champ} mt-1`}>
+          <option value="">Tous</option>
+          {themes.map((theme) => (
+            <option key={theme.id} value={theme.id}>
+              {theme.intitule}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block text-sm">
+        Type
+        <select name="connexion" defaultValue={filtres.connexion ?? ""} className={`${champ} mt-1`}>
+          <option value="">Tous</option>
+          {TYPES_CONNEXION.map((type) => (
+            <option key={type} value={type}>
+              {libelleConnexion(type)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block text-sm">
+        Entité
+        <select name="entite" defaultValue={filtres.entite ?? ""} className={`${champ} mt-1`}>
+          <option value="">Toutes</option>
+          {entites.map((entite) => (
+            <option key={entite.id} value={entite.id}>
+              {entite.nom}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-end gap-3">
+        <button type="submit" className="rounded-full bg-terre px-4 py-2 text-sm font-medium text-white hover:bg-olivier">
+          Filtrer
+        </button>
+        <Link href="/connexions" className="text-sm text-mer underline-offset-2 hover:underline">
+          Effacer
+        </Link>
+      </div>
+    </form>
   );
 }
 

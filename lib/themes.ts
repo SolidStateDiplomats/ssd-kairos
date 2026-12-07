@@ -80,7 +80,14 @@ export type FiltresEvenements = {
   q: string | null;
   fiabilite: string | null;
   entite: string | null;
+  evenement: string | null;
   connexion: string | null;
+};
+
+export type FiltresConnexions = {
+  theme: string | null;
+  connexion: string | null;
+  entite: string | null;
 };
 
 export const TYPES_ENTITE = ["personne", "lieu", "peuple", "institution"] as const;
@@ -161,7 +168,17 @@ export function lireFiltresEvenements(params: Record<string, string | string[] |
     q: premier(params.q),
     fiabilite: fiabilite && (FIABILITES as readonly string[]).includes(fiabilite) ? fiabilite : null,
     entite: premier(params.entite),
+    evenement: premier(params.evenement),
     connexion: connexion && (TYPES_CONNEXION as readonly string[]).includes(connexion) ? connexion : null,
+  };
+}
+
+export function lireFiltresConnexions(params: Record<string, string | string[] | undefined>): FiltresConnexions {
+  const connexion = premier(params.connexion);
+  return {
+    theme: premier(params.theme),
+    connexion: connexion && (TYPES_CONNEXION as readonly string[]).includes(connexion) ? connexion : null,
+    entite: premier(params.entite),
   };
 }
 
@@ -193,6 +210,7 @@ export function filtrerEvenements(
     if (filtres.theme && !evenement.themes.some((theme) => theme.id === filtres.theme)) return false;
     if (filtres.fiabilite && evenement.fiabilite !== filtres.fiabilite) return false;
     if (cherche && !normaliser(evenement.titre).includes(cherche)) return false;
+    if (filtres.evenement && evenement.id !== filtres.evenement) return false;
     if (filtres.entite && !evenementLie(evenement, filtres.entite)) return false;
     if (!chevauche(evenement.debutAnnee, evenement.finAnnee, filtres.debut, filtres.fin)) return false;
     return true;
@@ -203,11 +221,12 @@ export function filtrerEvenements(
 export function filtrerConnexions(
   connexions: readonly ConnexionTheme[],
   themes: readonly Theme[],
-  filtres: Pick<FiltresEvenements, "theme" | "connexion">,
+  filtres: FiltresConnexions,
 ): ConnexionTheme[] {
   const retenues = connexions.filter((connexion) => {
     if (filtres.theme && !connexion.themes.some((theme) => theme.id === filtres.theme)) return false;
     if (filtres.connexion && connexion.type !== filtres.connexion) return false;
+    if (filtres.entite && connexion.deId !== filtres.entite && connexion.versId !== filtres.entite) return false;
     return true;
   });
   const rang = rangThemes(themes);

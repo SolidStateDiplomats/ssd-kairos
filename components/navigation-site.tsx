@@ -7,6 +7,7 @@ const LIENS = [
   { href: "/carte", libelle: "Carte du monde" },
   { href: "/entites", libelle: "Entités" },
   { href: "/evenements", libelle: "Événements" },
+  { href: "/connexions", libelle: "Connexions" },
 ];
 
 export function NavigationSite() {

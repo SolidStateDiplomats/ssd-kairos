@@ -46,7 +46,9 @@ Absents du code de `main` : `kairos_page_jour`, `v_question_noeuds`, `v_element_
 
 `lib/lieux.ts` lit `v_element_lieux` et `v_element_trajet` (anon). Le nom affiché est `nom_source`, sauf titre anglais. Pas de lecture de `fait_brut`. La table `cadre_element_lieu` n'est pas lisible en anon : la vue suffit.
 
-`lib/themes.ts` lit `v_theme`, `v_theme_entite`, `v_theme_evenement` et `v_theme_connexion`. Les pages `/entites` et `/evenements` filtrent ces lignes selon l'URL. Une entité présente dans plusieurs thèmes reste une seule ligne. Le tag `lecture-2` et `POST /api/revalidate` purgent aussi ces pages.
+`lib/themes.ts` lit `v_theme`, `v_theme_entite`, `v_theme_evenement` et `v_theme_connexion`. Les pages `/entites`, `/evenements` et `/connexions` filtrent ces lignes selon l'URL. Une entité présente dans plusieurs thèmes reste une seule ligne. Ces pages et les pages jour se revalident en 60 s et expirent à 300 s. Le tag `lecture-2` et `POST /api/revalidate` les purgent.
+
+Une page jour qui a déjà un texte publié garde ce texte. Les lignes de `v_episode_qui` et `v_episode_quand` s'ajoutent en bas, avec des liens. Une page sans ce texte, si ces vues ont des lignes, garde l'affichage du modèle simplifié.
 
 ## Conventions
 
