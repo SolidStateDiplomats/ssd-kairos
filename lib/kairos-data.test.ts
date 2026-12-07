@@ -12,8 +12,6 @@ import {
   lireQuestionsPubliees,
   preparerJalons,
   projeterElements,
-  lireNoeuds,
-  rangsCites,
   type ReponseTransport,
   type Transport,
 } from "./kairos-data.ts";
@@ -641,102 +639,4 @@ test("un identifiant inconnu ne devient un jour sans carte que dans les exemples
     if (precedent == null) delete process.env[nom];
     else process.env[nom] = precedent;
   }
-});
-
-test("la synthèse lit v_question_noeuds seulement quand les sept jours sont visibles", async () => {
-  const jours = [1, 2, 3, 4, 5, 6, 7].map((rang) => element(rang, "2026-12-06"));
-  const commun = {
-    v_questions: { statut: 200, corps: [question({ accroche: "Déjà écrite" })] },
-    v_element_noeuds: { statut: 200, corps: [{ libelle: "Ne pas utiliser" }] },
-  };
-  const incomplet = transportDe({
-    ...commun,
-    v_question_elements: { statut: 200, corps: [element(1, "2026-12-06")] },
-    v_question_noeuds: { statut: 200, corps: [{ noeud_id: "n", libelle: "Trop tôt", affichage_rang: 1 }] },
-  });
-  const sansSept = await lireQuestion("question-a", incomplet.transport, MAINTENANT);
-  assert.equal(sansSept.etat, "ok");
-  if (sansSept.etat !== "ok") return;
-  assert.deepEqual(sansSept.noeuds, []);
-  assert.equal(incomplet.appels.some((url) => url.includes("v_question_noeuds")), false);
-  assert.equal(incomplet.appels.some((url) => url.includes("v_element_noeuds")), false);
-
-  const absente = transportDe({
-    ...commun,
-    v_question_elements: { statut: 200, corps: jours },
-    v_question_noeuds: { statut: 404, corps: { code: "42P01" } },
-  });
-  const sansVue = await lireQuestion("question-a", absente.transport, MAINTENANT);
-  assert.equal(sansVue.etat, "ok");
-  if (sansVue.etat !== "ok") return;
-  assert.deepEqual(sansVue.noeuds, []);
-  assert.equal(absente.appels.some((url) => url.includes("v_element_noeuds")), false);
-
-  const presente = transportDe({
-    ...commun,
-    v_question_elements: { statut: 200, corps: jours },
-    v_question_noeuds: {
-      statut: 200,
-      corps: [
-        { noeud_id: "b", libelle: "Ensuite", affichage_rang: 12, affichage_groupe: "quand", couche: "quand" },
-        { noeud_id: "a", libelle: "D'abord", affichage_rang: 2, affichage_groupe: "qui", couche: "fait" },
-        { noeud_id: "vide", libelle: "Sans rang", affichage_rang: null, affichage_groupe: "fait" },
-      ],
-    },
-    v_element_noeuds: {
-      statut: 200,
-      corps: [
-        { noeud_id: "b", description_courte: "Texte de B" },
-        { noeud_id: "a", description_courte: "Texte de A" },
-        { noeud_id: "a", description_courte: "Doublon ignoré" },
-      ],
-    },
-  });
-  const avecVue = await lireQuestion("question-a", presente.transport, MAINTENANT);
-  assert.equal(avecVue.etat, "ok");
-  if (avecVue.etat !== "ok") return;
-  assert.deepEqual(
-    avecVue.noeuds.map((noeud) => [noeud.ordre, noeud.libelle, noeud.bloc, noeud.description]),
-    [
-      [2, "D'abord", "qui", "Texte de A"],
-      [12, "Ensuite", "quand", "Texte de B"],
-    ],
-  );
-  const lecturesDescriptions = presente.appels.filter((url) => url.includes("v_element_noeuds"));
-  assert.equal(lecturesDescriptions.length, 1);
-  assert.equal(lecturesDescriptions[0]?.includes("noeud_id=in."), true);
-});
-
-test("un nœud qui cite un jour fermé est entièrement masqué", async () => {
-  assert.deepEqual(rangsCites("des jours 1 à 4"), [1, 2, 3, 4]);
-  assert.deepEqual(rangsCites("trois jours de la Volga"), []);
-  const { transport } = transportDe({
-    v_element_noeuds: {
-      statut: 200,
-      corps: [
-        {
-          episode_id: "element-1",
-          noeud_id: "mixte",
-          libelle: "Deux temps",
-          description_courte: "Au jour 1, il part. Au jour 4, il arrive.",
-          ordre: 1,
-          role: null,
-        },
-        {
-          episode_id: "element-1",
-          noeud_id: "seul",
-          libelle: "Le camp",
-          description_courte: "Au jour 1, le camp est une ville.",
-          ordre: 2,
-          role: null,
-        },
-      ],
-    },
-    v_noeud_liens: { statut: 200, corps: [] },
-  });
-  const lus = await lireNoeuds("element-1", transport, new Set(), new Set([1]));
-  assert.equal(lus.etat, "ok");
-  if (lus.etat !== "ok") return;
-  assert.deepEqual(lus.noeuds.map((noeud) => noeud.id), ["seul"]);
-  assert.equal(lus.noeuds[0]?.description, "Au jour 1, le camp est une ville.");
 });

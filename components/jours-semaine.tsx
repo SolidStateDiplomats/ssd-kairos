@@ -22,7 +22,6 @@ export function JoursSemaine({ jours }: { jours: readonly JourAffiche[] }) {
           <li key={jour.id}>
             <Link
               href={`/jour/${jour.id}`}
-              prefetch={false}
               className="flex h-full gap-4 rounded-2xl border border-ligne bg-ciel p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-mer"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-terre font-serif text-xl text-white">

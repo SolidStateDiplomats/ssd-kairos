@@ -176,8 +176,6 @@ export type QuestionLue =
       elements: ElementCarte[];
       /** Présente lorsqu'un jour de la série n'est pas encore visible. */
       mentionSuite: string | null;
-      /** Synthèse affichée seulement une fois le jour 7 visible. Sinon tableau vide, sans lecture. */
-      noeuds: NoeudAffiche[];
     })
   | { etat: "vide" }
   | { etat: "erreur" };
@@ -210,8 +208,6 @@ export type NoeudAffiche = {
   description: string | null;
   groupe: GroupeNoeud;
   couche: Couche | null;
-  /** Bloc de la synthèse, lorsque `v_question_noeuds` expose une colonne de groupe. */
-  bloc?: "qui" | "quand" | "fait" | null;
   liens: LienAffiche[];
   ordre: number;
   fictif: boolean;
@@ -295,10 +291,6 @@ export type ElementLu =
       precedent: VoisinElement | null;
       suivant: VoisinElement | null;
       mentionSuite: string | null;
-      /** Jours de la question pas encore visibles. Sert au filtre des fils, sans nouvelle lecture. */
-      joursFermes: readonly { id: string; rang: number }[];
-      /** Rangs déjà visibles. Un numéro cité en dehors de cet ensemble masque le nœud. */
-      rangsOuverts: readonly number[];
     }
   | {
       etat: "verrouille";
@@ -680,18 +672,12 @@ export async function lireQuestion(
   const elements = await chargerElements(id, transport);
   if (elements.etat === "erreur") return { etat: "erreur" };
   const projetes = projeterElements(elements.elements, maintenant);
-  const visibles = elements.elements.filter((element) => jourEstVisible(element.datePublication, element.publieLe, maintenant));
-  let noeuds: NoeudAffiche[] = [];
-  if (visibles.length >= 7) {
-    noeuds = await lireSyntheseNoeuds(id, transport);
-  }
   return {
     etat: "ok",
     ...versCarte(question.question),
     presentation: question.question.presentation,
     elements: projetes,
     mentionSuite: texteJourSuivant(question.question.prochainePublication, maintenant),
-    noeuds,
   };
 }
 
@@ -887,115 +873,29 @@ async function lireJalons(
   return { etat: "ok", jalons: [] };
 }
 
-export async function lireNoeuds(
+async function lireNoeuds(
   id: string,
-  transport: Transport = transportParDefaut(),
-  verrouilles: ReadonlySet<string> = new Set(),
-  rangsOuverts: ReadonlySet<number> = new Set(),
-): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
-  return lireNoeudsDesEpisodes([id], transport, verrouilles, rangsOuverts);
-}
-
-function blocSynthese(valeur: unknown): "qui" | "quand" | "fait" | null {
-  const brut = texte(valeur);
-  if (brut === "qui" || brut === "quand" || brut === "fait") return brut;
-  return null;
-}
-
-/**
- * Synthèse du dimanche. Uniquement `v_question_noeuds`, triée par `affichage_rang`.
- * Vue absente (404, 42P01, PGRST205) : aucun nœud, sans repli vers `v_element_noeuds`.
- * Le texte de carte vient d'une seule lecture groupée de `description_courte`.
- */
-async function lireSyntheseNoeuds(questionId: string, transport: Transport): Promise<NoeudAffiche[]> {
-  const vue = await lireVue(
-    transport,
-    "v_question_noeuds",
-    `select=question_id,noeud_id,libelle,couche,affichage_groupe,affichage_rang&question_id=eq.${encodeURIComponent(questionId)}&affichage_rang=not.is.null&order=affichage_rang.asc`,
-  );
-  if (vue.etat !== "ok") return [];
-  const brouillon = vue.lignes.flatMap((ligne) => {
-    const libelle = texte(ligne.libelle);
-    const id = texte(ligne.noeud_id);
-    const rang = nombre(ligne.affichage_rang);
-    if (!libelle || !id || rang == null) return [];
-    return [{ id, libelle, rang, bloc: blocSynthese(ligne.affichage_groupe) }];
-  });
-  if (brouillon.length === 0) return [];
-  const descriptions = await lireDescriptionsNoeuds(brouillon.map((noeud) => noeud.id), transport);
-  return brouillon
-    .flatMap((noeud) => {
-      const description = descriptions.get(noeud.id) ?? null;
-      return [
-        {
-          id: noeud.id,
-          libelle: noeud.libelle,
-          description,
-          groupe: "lie" as const,
-          couche: null,
-          bloc: noeud.bloc,
-          liens: [] as LienAffiche[],
-          ordre: noeud.rang,
-          fictif: false,
-        },
-      ];
-    })
-    .sort((a, b) => a.ordre - b.ordre || a.id.localeCompare(b.id));
-}
-
-async function lireDescriptionsNoeuds(ids: readonly string[], transport: Transport): Promise<Map<string, string>> {
-  const descriptions = new Map<string, string>();
-  const uniques = [...new Set(ids)].filter((id) => id.length > 0);
-  if (uniques.length === 0) return descriptions;
-  const vue = await lireVue(
-    transport,
-    VUES_KAIROS.noeuds,
-    `select=noeud_id,description_courte&noeud_id=in.(${uniques.map(encodeURIComponent).join(",")})`,
-  );
-  if (vue.etat !== "ok") return descriptions;
-  for (const ligne of vue.lignes) {
-    const id = texte(ligne.noeud_id);
-    const description = texte(ligne.description_courte);
-    if (id && description && !descriptions.has(id)) descriptions.set(id, description);
-  }
-  return descriptions;
-}
-
-/** Une lecture des nœuds de plusieurs épisodes, puis une lecture de leurs liens. */
-export async function lireNoeudsDesEpisodes(
-  episodeIds: readonly string[],
   transport: Transport,
   verrouilles: ReadonlySet<string>,
-  rangsOuverts: ReadonlySet<number> = new Set(),
-  rangsEpisodes: ReadonlyMap<string, number> = new Map(),
 ): Promise<{ etat: "ok"; noeuds: NoeudAffiche[] } | { etat: "erreur" }> {
-  const idsEpisodes = episodeIds.filter((id) => id.length > 0);
-  if (idsEpisodes.length === 0) return { etat: "ok", noeuds: [] };
   const vue = await lireVue(
     transport,
     VUES_KAIROS.noeuds,
-    `select=${COLONNES.noeuds}&episode_id=in.(${idsEpisodes.map(encodeURIComponent).join(",")})&order=ordre.asc`,
+    `select=${COLONNES.noeuds}&episode_id=eq.${encodeURIComponent(id)}&order=ordre.asc`,
   );
   if (vue.etat === "erreur") return { etat: "erreur" };
   if (vue.etat === "absente" && transport.mock) {
-    const episode = idsEpisodes[0] ?? "";
-    const lignes = noeudsFictifs(episode).map((noeud) => ({
+    const lignes = noeudsFictifs(id).map((noeud) => ({
       noeud_id: noeud.noeudId,
       libelle: noeud.libelle,
       role: noeud.role,
       description_courte: noeud.descriptionCourte,
       ordre: noeud.ordre,
     }));
-    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], episode, verrouilles, true, rangsOuverts) };
+    return { etat: "ok", noeuds: noeudsDepuis(lignes, [], id, verrouilles, true) };
   }
   if (vue.etat !== "ok" || vue.lignes.length === 0) return { etat: "ok", noeuds: [] };
-  const lignes = [...vue.lignes].sort((a, b) => {
-    const rangA = rangsEpisodes.get(texte(a.episode_id) ?? "") ?? 0;
-    const rangB = rangsEpisodes.get(texte(b.episode_id) ?? "") ?? 0;
-    if (rangA !== rangB) return rangA - rangB;
-    return (nombre(a.ordre) ?? 0) - (nombre(b.ordre) ?? 0);
-  });
-  const ids = lignes.flatMap((ligne) => {
+  const ids = vue.lignes.flatMap((ligne) => {
     const noeud = texte(ligne.noeud_id);
     return noeud ? [noeud] : [];
   });
@@ -1009,45 +909,7 @@ export async function lireNoeudsDesEpisodes(
     if (lus.etat === "erreur") return { etat: "erreur" };
     if (lus.etat === "ok") liens = lus.lignes;
   }
-  return { etat: "ok", noeuds: noeudsDepuis(lignes, liens, idsEpisodes[0] ?? "", verrouilles, false, rangsOuverts) };
-}
-
-/** Numéros de jour cités : « au jour 4 », « des jours 1 à 4 », « J6 ». Pas « trois jours ». */
-export function rangsCites(texte: string): number[] {
-  const rangs = new Set<number>();
-  for (const correspondance of texte.matchAll(/\bJ(\d+)\b/gi)) rangs.add(Number(correspondance[1]));
-  for (const correspondance of texte.matchAll(/\bjours?\s+(\d+(?:\s*(?:,|et|à)\s*\d+)*)/gi)) {
-    const morceau = correspondance[1];
-    const nombres = [...morceau.matchAll(/\d+/g)].map((piece) => Number(piece[0]));
-    if (morceau.includes("à") && nombres.length >= 2) {
-      const bas = Math.min(nombres[0], nombres[nombres.length - 1]);
-      const haut = Math.max(nombres[0], nombres[nombres.length - 1]);
-      for (let rang = bas; rang <= haut; rang += 1) rangs.add(rang);
-    } else {
-      for (const rang of nombres) rangs.add(rang);
-    }
-  }
-  return [...rangs];
-}
-
-function noeudToucheJourFerme(
-  libelle: string,
-  description: string | null,
-  liens: readonly Ligne[],
-  ouverts: ReadonlySet<number>,
-  verrouilles: ReadonlySet<string>,
-): boolean {
-  const citeFerme = (valeur: string) => rangsCites(valeur).some((rang) => !ouverts.has(rang));
-  if (citeFerme(libelle) || (description != null && citeFerme(description))) return true;
-  return liens.some((lien) => {
-    const cible = texte(lien.cible_id);
-    const type = texte(lien.cible_type);
-    if (type === "element" && cible && verrouilles.has(cible)) return true;
-    const rang = nombre(lien.cible_rang);
-    if (rang != null && !ouverts.has(rang)) return true;
-    const titre = texte(lien.cible_titre);
-    return titre != null && citeFerme(titre);
-  });
+  return { etat: "ok", noeuds: noeudsDepuis(vue.lignes, liens, id, verrouilles, false) };
 }
 
 function noeudsDepuis(
@@ -1056,19 +918,16 @@ function noeudsDepuis(
   episodeId: string,
   verrouilles: ReadonlySet<string>,
   fictif: boolean,
-  rangsOuverts: ReadonlySet<number>,
 ): NoeudAffiche[] {
   return lignes.flatMap((ligne) => {
     const libelle = texte(ligne.libelle);
     const id = texte(ligne.noeud_id);
     if (!libelle || !id) return [];
-    const description = texte(ligne.description_courte);
     const duNoeud = liens.filter((lien) => texte(lien.noeud_id) === id);
-    if (noeudToucheJourFerme(libelle, description, duNoeud, rangsOuverts, verrouilles)) return [];
     const noeud: NoeudAffiche = {
       id,
       libelle,
-      description,
+      description: texte(ligne.description_courte),
       groupe: classerRole(texte(ligne.role)),
       couche: coucheDe(texte(ligne.couche)),
       liens: duNoeud.flatMap((lien) => {
@@ -1210,8 +1069,6 @@ export function elementFictifSansCarte(id: string): Extract<ElementLu, { etat: "
     precedent: null,
     suivant: null,
     mentionSuite: null,
-    joursFermes: [],
-    rangsOuverts: [],
   };
 }
 
@@ -1222,7 +1079,6 @@ async function chargerSections(
   jours: ReadonlyMap<string, number>,
   dates: ReadonlyMap<string, { repereUsuel: boolean }>,
   annee: number | null,
-  avecNoeuds: boolean,
 ) {
   const [references, cadrage, jalons, noeuds, civilisations, phrases, liensCausaux] = await Promise.all([
     lireVue(
@@ -1232,14 +1088,7 @@ async function chargerSections(
     ),
     lireCadrage(id, transport, annee),
     lireJalons(id, transport, verrouilles, jours, dates),
-    avecNoeuds
-      ? lireNoeuds(
-          id,
-          transport,
-          verrouilles,
-          new Set([...jours.entries()].filter(([idJour]) => !verrouilles.has(idJour)).map(([, rang]) => rang)),
-        )
-      : Promise.resolve({ etat: "ok" as const, noeuds: [] as NoeudAffiche[] }),
+    lireNoeuds(id, transport, verrouilles),
     lireCivilisations(id, transport, annee),
     lirePhrases(id, transport),
     lireLiensCausaux(id, transport),
@@ -1270,7 +1119,6 @@ export async function lireElement(
   transport: Transport = transportParDefaut(),
   maintenant: Date = new Date(),
   exemples: boolean = exemplesActifs(),
-  avecNoeuds = true,
 ): Promise<ElementLu> {
   if (!identifiantSur(id)) return { etat: "vide" };
   const place = await situerElement(id, transport);
@@ -1280,7 +1128,7 @@ export async function lireElement(
     const episode = await lireEpisode(id, transport);
     if (episode.etat !== "ok" || episode.lignes.length === 0) return { etat: "erreur" };
     const ligne = episode.lignes[0];
-    const sections = await chargerSections(id, transport, new Set(), new Map(), new Map(), null, avecNoeuds);
+    const sections = await chargerSections(id, transport, new Set(), new Map(), new Map(), null);
     return {
       etat: "ouvert",
       id,
@@ -1299,8 +1147,6 @@ export async function lireElement(
       precedent: null,
       suivant: null,
       mentionSuite: null,
-      joursFermes: [],
-      rangsOuverts: [],
     };
   }
   const sources = [...place.sources].sort((a, b) => a.rang - b.rang);
@@ -1322,7 +1168,7 @@ export async function lireElement(
   const dates = new Map(sources.map((element) => [element.id, { repereUsuel: element.repereUsuel }]));
   const [episode, sections] = await Promise.all([
     lireEpisode(id, transport),
-    chargerSections(id, transport, verrouilles, jours, dates, source.annee, avecNoeuds),
+    chargerSections(id, transport, verrouilles, jours, dates, source.annee),
   ]);
   if (episode.etat === "erreur") return { etat: "erreur" };
   const ligne = episode.etat === "ok" ? episode.lignes[0] : undefined;
@@ -1347,12 +1193,6 @@ export async function lireElement(
       voisinDepuis(sources[index + 1], maintenant)?.etat === "ouvert"
         ? null
         : texteJourSuivant(place.question.prochainePublication, maintenant),
-    joursFermes: sources
-      .filter((element) => !jourEstVisible(element.datePublication, element.publieLe, maintenant))
-      .map((element) => ({ id: element.id, rang: element.rang })),
-    rangsOuverts: sources
-      .filter((element) => jourEstVisible(element.datePublication, element.publieLe, maintenant))
-      .map((element) => element.rang),
   };
 }
 
