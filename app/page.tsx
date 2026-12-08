@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { themesEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
-import { FriseSimple } from "@/components/frise-simple";
+import { FriseBandes } from "@/components/frise-periode";
+import { nomVisible } from "@/lib/affichage";
 import { libelleEpoque, type ThemeFiche } from "@/lib/fiches";
 
 export default function PageAccueil() {
@@ -27,26 +28,41 @@ async function Accueil() {
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <h1 className="font-serif text-4xl leading-tight">Thèmes</h1>
       <p className="mt-3 text-mute">La trame des époques et des régions couvertes.</p>
-      <FriseSimple
-        debut={null}
-        fin={null}
-        evenements={themes.map((theme) => ({
-          id: theme.id,
-          titre: theme.titre,
-          href: `/themes/${theme.id}`,
-          debut: theme.debutAnnee,
-          fin: theme.finAnnee,
-          couleur: null,
-        }))}
-        entites={[]}
-        sansDate={[]}
-      />
+      <FriseAccueil themes={themes} />
       <ul className="mt-8 grid gap-4">
         {themes.map((theme) => (
           <CarteTheme key={theme.id} theme={theme} />
         ))}
       </ul>
     </article>
+  );
+}
+
+function FriseAccueil({ themes }: { themes: readonly ThemeFiche[] }) {
+  const bandes = themes.flatMap((theme) =>
+    theme.debutAnnee == null || theme.finAnnee == null
+      ? []
+      : [
+          {
+            id: theme.id,
+            titre: nomVisible(theme.titre, "Thème"),
+            href: `/themes/${theme.id}`,
+            debut: theme.debutAnnee,
+            fin: theme.finAnnee,
+            hors: false,
+            date: libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee) ?? "",
+            description: theme.accroche,
+            cle: false,
+          },
+        ],
+  );
+  if (bandes.length === 0) return null;
+  return (
+    <FriseBandes
+      debut={Math.min(...bandes.map((bande) => bande.debut))}
+      fin={Math.max(...bandes.map((bande) => bande.fin))}
+      bandes={bandes}
+    />
   );
 }
 

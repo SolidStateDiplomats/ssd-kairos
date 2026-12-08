@@ -65,7 +65,7 @@ Les pages lisent `v_theme_fiche`, `v_sujet`, `v_sujet_entite`, `v_sujet_evenemen
 
 ## État en cours
 
-Le site suit le schéma HEP-57 (8 décembre). L'accueil est la trame des thèmes. Le seul thème est encore en brouillon : `v_theme_fiche` et `v_sujet` sont vides en anon, l'accueil affiche « Contenu en préparation ». Les entités et les événements valides restent sur `/entites` et `/evenements`. Un identifiant absent répond 404.
+Le site suit le schéma HEP-57, complété par les vues HEP-58 : `v_sujet_carte`, `v_sujet_frise`, `v_sujet_cause`, `v_sujet_connexion`. La carte d'un sujet charge Leaflet côté client (`default` de l'export) et cadre les points. La frise se cale sur la période du sujet. Les noms viennent de la vue connexion ; un uuid ne s'affiche pas.
 
 Encore ouverte :
 

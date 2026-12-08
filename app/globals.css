@@ -24,6 +24,15 @@
   /* Terre cuite. #c4623a est la référence ; #b34e39 reste dans la même
      famille et passe le contraste AA en pastille et en petit texte. */
   --color-terre: #b34e39;
+  /* Code couleur des fiches, le même partout. */
+  --color-entite: #2f5d8a;
+  --color-entite-fond: #eaf1f8;
+  --color-evenement: #b5523b;
+  --color-evenement-fond: #fbede8;
+  --color-cause: #3f7d58;
+  --color-cause-fond: #eaf4ee;
+  --color-ardoise: #4a5568;
+  --color-ardoise-fond: #f1f3f5;
   /* Alias des liens déjà utilisés par la carte. Pas les polygones. */
   --color-brique: #1f6fa8;
 }

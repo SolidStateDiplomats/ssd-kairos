@@ -1,4 +1,5 @@
 import { DIMENSIONS, libelleDimension } from "@/lib/dimensions";
+import { IconeDimension } from "@/components/icones-fiche";
 
 const LIBELLES_FIABILITE: Record<string, string> = {
   sure: "sûre",
@@ -24,18 +25,23 @@ export function EtiquettesDimensions({
   });
   return (
     <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Dimensions">
-      {tries.map((code) => (
-        <li
-          key={code}
-          className={
-            code === principale
-              ? "rounded-full bg-terre px-2 py-0.5 text-xs font-medium text-white"
-              : "rounded-full border border-ligne bg-papier px-2 py-0.5 text-xs text-encre"
-          }
-        >
-          {libelleDimension(code)}
-        </li>
-      ))}
+      {tries.map((code) => {
+        const remplie = code === principale;
+        return (
+          <li
+            key={code}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs"
+            style={
+              remplie
+                ? { background: "#4A5568", color: "#fff" }
+                : { background: "#F1F3F5", color: "#4A5568", border: "1px solid #D5DAE0" }
+            }
+          >
+            <IconeDimension code={code} />
+            {libelleDimension(code)}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -50,10 +56,10 @@ export function MarqueFiabilite({ valeur }: { valeur: string | null }) {
   if (!valeur) return null;
   const libelle = LIBELLES_FIABILITE[valeur] ?? valeur;
   return (
-    <p className="mt-1 text-sm text-mute">
-      <span aria-hidden="true">{ICONES_FIABILITE[valeur] ?? "●"} </span>
+    <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 text-xs text-mute">
+      <span aria-hidden="true">{ICONES_FIABILITE[valeur] ?? "●"}</span>
       <span className="sr-only">Fiabilité </span>
       {libelle}
-    </p>
+    </span>
   );
 }

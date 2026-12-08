@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { themeEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
-import { CarteGeo } from "@/components/carte-geo";
+import { CarteAffichee } from "@/components/carte-affichee";
+import { FriseBandes } from "@/components/frise-periode";
+import { nomVisible, type ElementPose } from "@/lib/affichage";
 import { libelleEpoque, paragraphe } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
@@ -44,15 +46,16 @@ async function Theme({ params }: Props) {
           {bloc}
         </p>
       ))}
-      <CarteGeo
+      <CarteAffichee
         annee={theme.debutAnnee}
-        bbox={null}
         features={
           theme.regionGeometrie
-            ? [{ geojson: theme.regionGeometrie, titre: theme.regionLibelle ?? theme.titre, href: null, cle: true }]
+            ? [{ geojson: theme.regionGeometrie, titre: nomVisible(theme.regionLibelle, theme.titre), href: null, cle: true, genre: "entite", localisation: "region" }]
             : []
         }
       />
+      <h2 className="mt-10 font-serif text-2xl">Frise</h2>
+      <FriseDuTheme theme={theme} />
       <h2 className="mt-10 font-serif text-2xl">Sujets</h2>
       {theme.sujets.length === 0 ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
@@ -82,4 +85,27 @@ async function Theme({ params }: Props) {
       </p>
     </article>
   );
+}
+
+function FriseDuTheme({ theme }: { theme: NonNullable<Awaited<ReturnType<typeof themeEnCache>>> }) {
+  const bandes: ElementPose[] = theme.sujets.flatMap((sujet) => {
+    if (sujet.debutAnnee == null || sujet.finAnnee == null) return [];
+    return [
+      {
+        id: sujet.id,
+        titre: nomVisible(sujet.titre, "Sujet"),
+        href: `/sujets/${sujet.id}`,
+        debut: sujet.debutAnnee,
+        fin: sujet.finAnnee,
+        hors: false,
+        date: libelleEpoque(sujet.epoqueLibelle, sujet.debutAnnee, sujet.finAnnee) ?? "",
+        description: sujet.accroche,
+        cle: false,
+      },
+    ];
+  });
+  const debuts = [theme.debutAnnee, ...bandes.map((bande) => bande.debut)].filter((annee): annee is number => annee != null);
+  const fins = [theme.finAnnee, ...bandes.map((bande) => bande.fin)].filter((annee): annee is number => annee != null);
+  if (debuts.length === 0 || fins.length === 0) return <p className="mt-3 text-mute">Contenu en préparation.</p>;
+  return <FriseBandes debut={Math.min(...debuts)} fin={Math.max(...fins)} bandes={bandes} />;
 }

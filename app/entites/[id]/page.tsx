@@ -5,9 +5,8 @@ import { Suspense } from "react";
 import { entiteEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
-import { CarteGeo } from "@/components/carte-geo";
+import { CarteAffichee } from "@/components/carte-affichee";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
-import { FriseSimple } from "@/components/frise-simple";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import {
   evenementsLiesDepuis,
@@ -58,10 +57,9 @@ async function Fiche({ params }: Props) {
       {geo ? (
         <>
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>
-          <CarteGeo
+          <CarteAffichee
             annee={entier(ligne.debut_annee)}
-            bbox={null}
-            features={[{ geojson: geo, titre, href: null, cle: true }]}
+            features={[{ geojson: geo, titre, href: null, cle: true, genre: "entite", latitude: nombre(ligne.latitude), longitude: nombre(ligne.longitude), localisation: texte(ligne.localisation) }]}
           />
         </>
       ) : null}
@@ -83,38 +81,6 @@ async function Fiche({ params }: Props) {
               </li>
             ))}
           </ul>
-          <FriseSimple
-            debut={entier(ligne.debut_annee)}
-            fin={entier(ligne.fin_annee)}
-            evenements={evenements.map((evenement) => ({
-              id: evenement.id,
-              titre: evenement.titre,
-              href: `/evenements/${evenement.id}`,
-              debut: evenement.debutAnnee,
-              fin: evenement.finAnnee,
-              couleur: null,
-            }))}
-            entites={[
-              {
-                id: texte(ligne.entite_id) ?? titre,
-                titre,
-                href: `/entites/${texte(ligne.entite_id)}`,
-                debut: entier(ligne.debut_annee),
-                fin: entier(ligne.fin_annee),
-                couleur: lireDimensionPrincipale(ligne.dimension_principale),
-              },
-            ]}
-            sansDate={evenements
-              .filter((evenement) => evenement.debutAnnee == null && evenement.finAnnee == null)
-              .map((evenement) => ({
-                id: evenement.id,
-                titre: evenement.titre,
-                href: `/evenements/${evenement.id}`,
-                debut: null,
-                fin: null,
-                couleur: null,
-              }))}
-          />
         </>
       )}
       <LiensThemesSujets themes={themesDepuis(ligne.themes)} sujets={sujetsLiensDepuis(ligne.sujets)} />
@@ -141,6 +107,12 @@ function texte(valeur: unknown): string | null {
   if (typeof valeur !== "string") return null;
   const propre = valeur.trim();
   return propre || null;
+}
+
+function nombre(valeur: unknown): number | null {
+  if (typeof valeur === "number" && Number.isFinite(valeur)) return valeur;
+  if (typeof valeur === "string" && valeur.trim() !== "" && Number.isFinite(Number(valeur))) return Number(valeur);
+  return null;
 }
 
 function entier(valeur: unknown): number | null {

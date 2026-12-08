@@ -76,8 +76,8 @@ function styleHydro(feature?: Feature): PathOptions {
 }
 
 async function bibliotheque(): Promise<typeof import("leaflet")> {
-  const moduleLeaflet = await import("leaflet");
-  return moduleLeaflet.default ?? moduleLeaflet;
+  const { chargerLeaflet } = await import("@/components/leaflet-chargeur");
+  return chargerLeaflet();
 }
 
 let hydroPromise: Promise<Couche[]> | null = null;

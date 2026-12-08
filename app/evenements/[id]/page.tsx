@@ -5,9 +5,9 @@ import { Suspense } from "react";
 import { evenementEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
-import { CarteGeo } from "@/components/carte-geo";
+import { CarteAffichee } from "@/components/carte-affichee";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
-import { FriseSimple } from "@/components/frise-simple";
+import { nomVisible } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { geometrieAffichee, libelleEpoque, participantsDepuis, sourcesDepuis, sujetsLiensDepuis, themesDepuis } from "@/lib/fiches";
 
@@ -34,21 +34,22 @@ async function Fiche({ params }: Props) {
   const { fiche, causes, consequences } = await evenementEnCache((await params).id);
   if (!fiche || !texte(fiche.titre)) notFound();
   const titre = texte(fiche.titre)!;
-  const id = texte(fiche.evenement_id)!;
   const participants = participantsDepuis(fiche.participants);
   const geo = geometrieAffichee(fiche);
   const lieuId = texte(fiche.lieu_id);
   const features = [
-    ...(geo ? [{ geojson: geo, titre: texte(fiche.lieu_titre) ?? titre, href: lieuId ? `/entites/${lieuId}` : null, cle: true }] : []),
+    ...(geo
+      ? [{ geojson: geo, titre: nomVisible(fiche.lieu_titre, titre), href: lieuId ? `/entites/${lieuId}` : null, cle: true, genre: "evenement" as const, latitude: nombre(fiche.latitude), longitude: nombre(fiche.longitude), localisation: texte(fiche.localisation) }]
+      : []),
     ...participants.flatMap((participant) =>
       participant.geojson
-        ? [{ geojson: participant.geojson, titre: participant.titre, href: `/entites/${participant.id}`, cle: participant.id === lieuId }]
+        ? [{ geojson: participant.geojson, titre: nomVisible(participant.titre, "Entité"), href: `/entites/${participant.id}`, cle: participant.id === lieuId, genre: "entite" as const }]
         : [],
     ),
   ];
   const epoque = texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee));
   return (
-    <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+    <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="font-serif text-4xl leading-tight">{titre}</h1>
       {epoque ? <p className="mt-2 text-sm text-terre">{epoque}</p> : null}
       {texte(fiche.lieu_titre) ? <p className="text-sm text-mute">{texte(fiche.lieu_titre)}</p> : null}
@@ -58,102 +59,58 @@ async function Fiche({ params }: Props) {
       {features.length > 0 ? (
         <>
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>
-          <CarteGeo annee={entier(fiche.debut_annee)} bbox={null} features={features} />
+          <CarteAffichee annee={entier(fiche.debut_annee)} features={features} />
         </>
       ) : null}
-      <h2 className="mt-10 font-serif text-2xl">Frise</h2>
-      <FriseSimple
-        debut={entier(fiche.debut_annee)}
-        fin={entier(fiche.fin_annee)}
-        evenements={[
-          {
-            id,
-            titre,
-            href: `/evenements/${id}`,
-            debut: entier(fiche.debut_annee),
-            fin: entier(fiche.fin_annee),
-            couleur: lireDimensionPrincipale(fiche.dimension_principale),
-          },
-          ...causes.flatMap((cause) => {
-            const debut = entier(cause.debut_annee) ?? entier(cause.evenement_cause_debut_annee);
-            const causeId = texte(cause.evenement_cause_id) ?? texte(cause.cause_id);
-            const causeTitre = texte(cause.evenement_cause_titre) ?? texte(cause.titre);
-            if (debut == null || !causeId || !causeTitre) return [];
-            return [
-              {
-                id: causeId,
-                titre: causeTitre,
-                href: texte(cause.evenement_cause_id) ? `/evenements/${texte(cause.evenement_cause_id)}` : `/evenements/${id}`,
-                debut,
-                fin: debut,
-                couleur: null,
-              },
-            ];
-          }),
-        ]}
-        entites={participants.map((participant) => ({
-          id: participant.id,
-          titre: participant.titre,
-          href: `/entites/${participant.id}`,
-          debut: participant.debutAnnee,
-          fin: participant.finAnnee,
-          couleur: null,
-        }))}
-        sansDate={causes.flatMap((cause) => {
-          if (entier(cause.debut_annee) != null || entier(cause.evenement_cause_debut_annee) != null) return [];
-          const causeTitre = texte(cause.titre);
-          if (!causeTitre) return [];
-          return [
-            {
-              id: texte(cause.cause_id) ?? causeTitre,
-              titre: causeTitre,
-              href: texte(cause.evenement_cause_id) ? `/evenements/${texte(cause.evenement_cause_id)}` : `/evenements/${id}`,
-              debut: null,
-              fin: null,
-              couleur: null,
-            },
-          ];
-        })}
-      />
-      <section className="mt-10">
-        <h2 className="font-serif text-2xl">Causes</h2>
-        {causes.length === 0 ? (
-          <p className="mt-3 text-mute">Contenu en préparation.</p>
-        ) : (
-          <ol className="mt-3 space-y-4">
-            {causes.map((cause) => (
-              <li key={texte(cause.cause_id) ?? texte(cause.titre)}>
-                <p className="font-medium">{texte(cause.titre)}</p>
-                {texte(cause.texte) ? <p className="mt-1 text-sm leading-relaxed">{texte(cause.texte)}</p> : null}
-                {texte(cause.date_libelle) ? <p className="text-sm text-mute">{texte(cause.date_libelle)}</p> : null}
-                {texte(cause.evenement_cause_id) ? (
-                  <p className="mt-1 text-sm">
-                    <Link href={`/evenements/${texte(cause.evenement_cause_id)}`} className="text-mer underline-offset-2 hover:underline">
-                      ← {texte(cause.evenement_cause_titre) ?? "Événement cause"}
+      <section className="mt-10" aria-label="Chaîne causale">
+        <h2 className="font-serif text-2xl">Chaîne causale</h2>
+        <div className="mt-4 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
+          <div className="rounded-2xl bg-cause-fond p-4">
+            <h3 className="font-serif text-lg text-cause">Causes</h3>
+            {causes.length === 0 ? (
+              <p className="mt-2 text-sm text-mute">Contenu en préparation.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {causes.map((cause) => (
+                  <li key={texte(cause.cause_id) ?? nomVisible(cause.titre)} className="text-sm">
+                    {texte(cause.evenement_cause_id) ? (
+                      <Link href={`/evenements/${texte(cause.evenement_cause_id)}`} className="font-medium text-cause underline-offset-2 hover:underline">
+                        {nomVisible(cause.evenement_cause_titre, nomVisible(cause.titre, "Cause"))}
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-cause">{nomVisible(cause.titre, "Cause")}</span>
+                    )}
+                    <span className="px-1 text-cause" aria-hidden>→</span>
+                    {texte(cause.texte) ? <p className="mt-1 leading-relaxed">{texte(cause.texte)}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="rounded-2xl border-4 border-evenement bg-evenement-fond p-4">
+            <p className="text-xs uppercase tracking-wide text-evenement">Événement</p>
+            <p className="mt-1 font-serif text-xl">{titre}</p>
+            {epoque ? <p className="text-sm text-mute">{epoque}</p> : null}
+          </div>
+          <div className="rounded-2xl bg-cause-fond p-4">
+            <h3 className="font-serif text-lg text-cause">Conséquences</h3>
+            {consequences.length === 0 ? (
+              <p className="mt-2 text-sm text-mute">Contenu en préparation.</p>
+            ) : (
+              <ul className="mt-3 space-y-3">
+                {consequences.map((suite) => (
+                  <li key={texte(suite.cause_id) ?? texte(suite.evenement_id)} className="text-sm">
+                    <span className="text-cause" aria-hidden>→ </span>
+                    <Link href={`/evenements/${texte(suite.evenement_id)}`} className="font-medium text-cause underline-offset-2 hover:underline">
+                      {nomVisible(suite.evenement_titre, "Événement")}
                     </Link>
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-      <section className="mt-10">
-        <h2 className="font-serif text-2xl">Conséquences</h2>
-        {consequences.length === 0 ? (
-          <p className="mt-3 text-mute">Contenu en préparation.</p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {consequences.map((suite) => (
-              <li key={texte(suite.cause_id) ?? texte(suite.evenement_id)}>
-                <Link href={`/evenements/${texte(suite.evenement_id)}`} className="text-mer underline-offset-2 hover:underline">
-                  a contribué à → {texte(suite.evenement_titre) ?? "Événement"}
-                </Link>
-                {texte(suite.texte) ? <p className="mt-1 text-sm leading-relaxed">{texte(suite.texte)}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
+                    {texte(suite.texte) ? <p className="mt-1 leading-relaxed">{texte(suite.texte)}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </section>
       <section className="mt-10">
         <h2 className="font-serif text-2xl">Participants</h2>
@@ -184,6 +141,12 @@ function texte(valeur: unknown): string | null {
   if (typeof valeur !== "string") return null;
   const propre = valeur.trim();
   return propre || null;
+}
+
+function nombre(valeur: unknown): number | null {
+  if (typeof valeur === "number" && Number.isFinite(valeur)) return valeur;
+  if (typeof valeur === "string" && valeur.trim() !== "" && Number.isFinite(Number(valeur))) return Number(valeur);
+  return null;
 }
 
 function entier(valeur: unknown): number | null {

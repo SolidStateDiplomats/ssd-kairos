@@ -1,35 +1,30 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { COULEUR_ENTITE, COULEUR_EVENEMENT, pointDepuis, type MarqueurCarte } from "@/lib/affichage";
+import { chargerLeaflet } from "@/components/leaflet-chargeur";
 
-type FeatureAffichee = {
-  geojson: unknown;
-  titre: string;
-  href: string | null;
-  cle: boolean;
-};
+export type { MarqueurCarte };
 
 export function CarteGeo({
   annee,
-  bbox,
   features,
 }: {
   annee: number | null;
-  bbox: [number, number, number, number] | null;
-  features: readonly FeatureAffichee[];
+  features: readonly MarqueurCarte[];
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const cle = JSON.stringify({ annee, bbox, features });
+  const cle = JSON.stringify({ annee, features });
 
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || features.length === 0) return;
     let detruit = false;
-    let carte: { remove: () => void } | null = null;
+    let carte: { remove: () => void; invalidateSize: () => void } | null = null;
     void (async () => {
-      const L = await import("leaflet");
-      if (detruit) return;
-      const vue = L.map(element, { attributionControl: true });
+      const L = await chargerLeaflet();
+      if (detruit || !element.isConnected) return;
+      const vue = L.map(element, { attributionControl: true, scrollWheelZoom: false });
       carte = vue;
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
         attribution: "© Esri, USGS, NOAA",
@@ -40,35 +35,35 @@ export function CarteGeo({
           const reponse = await fetch(`/api/couche/${annee}`);
           if (reponse.ok && !detruit) {
             const couche = await reponse.json();
-            L.geoJSON(couche, {
-              interactive: false,
-              style: { color: "#7c6f64", weight: 1, fillOpacity: 0.12 },
-            }).addTo(vue);
+            L.geoJSON(couche, { interactive: false, style: { color: "#7c6f64", weight: 1, fillOpacity: 0.12 } }).addTo(vue);
           }
         } catch {
           /* Le relief reste lisible si la couche d'époque manque. */
         }
       }
+      if (detruit) return;
       const groupe = L.featureGroup();
       for (const feature of features) {
-        if (!feature.geojson || typeof feature.geojson !== "object") continue;
-        const geo = normaliser(feature.geojson);
+        const geo = geometrie(feature);
         if (!geo) continue;
+        const couleur = feature.genre === "evenement" ? COULEUR_EVENEMENT : COULEUR_ENTITE;
         const couche = L.geoJSON(geo as never, {
           style: {
-            color: "#b34e39",
-            weight: feature.cle ? 4 : 2,
-            fillOpacity: feature.cle ? 0.35 : 0.2,
+            color: couleur,
+            weight: feature.cle ? 5 : 3,
+            fillColor: couleur,
+            fillOpacity: 0.28,
           },
           pointToLayer: (_geo, latlng) =>
             L.circleMarker(latlng, {
-              radius: feature.cle ? 9 : 6,
-              color: "#b34e39",
-              fillColor: "#b34e39",
-              fillOpacity: 0.9,
+              radius: feature.cle ? 11 : 7,
+              color: "#ffffff",
+              weight: 2,
+              fillColor: couleur,
+              fillOpacity: 0.95,
             }),
         });
-        couche.bindTooltip(feature.titre);
+        couche.bindTooltip(feature.titre, { sticky: true });
         if (feature.href) {
           couche.on("click", () => {
             window.location.assign(feature.href as string);
@@ -78,29 +73,51 @@ export function CarteGeo({
       }
       if (detruit) return;
       groupe.addTo(vue);
-      if (bbox) {
-        vue.fitBounds(
-          [
-            [bbox[1], bbox[0]],
-            [bbox[3], bbox[2]],
-          ],
-          { padding: [24, 24] },
-        );
-      } else if (groupe.getLayers().length > 0) {
+      const ajuster = () => {
+        vue.invalidateSize();
+        if (groupe.getLayers().length === 0) {
+          vue.setView([48, 90], 3);
+          return;
+        }
         const bornes = groupe.getBounds();
-        if (bornes.isValid()) vue.fitBounds(bornes, { padding: [24, 24] });
-      } else {
-        vue.setView([30, 20], 3);
-      }
+        if (bornes.isValid()) vue.fitBounds(bornes, { padding: [28, 28], maxZoom: 6 });
+      };
+      ajuster();
+      requestAnimationFrame(ajuster);
+      window.setTimeout(ajuster, 200);
     })();
     return () => {
       detruit = true;
       carte?.remove();
     };
-  }, [cle, annee, bbox, features]);
+  }, [cle, annee, features]);
 
-  if (features.length === 0 && !bbox) return null;
-  return <div ref={ref} className="mt-4 h-80 w-full rounded-2xl border border-ligne" role="application" aria-label="Carte" />;
+  if (features.length === 0) return null;
+  return (
+    <div
+      ref={ref}
+      className="h-80 w-full overflow-hidden rounded-2xl border border-ligne"
+      style={{ height: "20rem", minHeight: "20rem" }}
+      role="application"
+      aria-label="Carte"
+    />
+  );
+}
+
+function geometrie(feature: MarqueurCarte): unknown {
+  const localisation = feature.localisation ?? typeLocalisation(feature.geojson);
+  if (localisation !== "region" && localisation !== "chemin" && feature.latitude != null && feature.longitude != null) {
+    return pointDepuis(feature.latitude, feature.longitude);
+  }
+  return normaliser(feature.geojson);
+}
+
+function typeLocalisation(geo: unknown): string | null {
+  const brut = geo && typeof geo === "object" && "type" in geo ? String((geo as { type: string }).type) : "";
+  if (brut === "Polygon" || brut === "MultiPolygon") return "region";
+  if (brut === "LineString" || brut === "MultiLineString") return "chemin";
+  if (brut === "Point" || brut === "MultiPoint") return "point";
+  return null;
 }
 
 function normaliser(geo: unknown): unknown {
