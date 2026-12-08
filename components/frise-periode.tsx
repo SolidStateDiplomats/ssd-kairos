@@ -120,8 +120,15 @@ export function FriseBandes({
 function Graduation({ ticks, debut, fin }: { ticks: readonly number[]; debut: number; fin: number }) {
   return (
     <div className="relative h-8 border-b border-ardoise/40">
-      {ticks.map((annee) => (
-        <span key={annee} className="absolute top-0 -translate-x-1/2 text-[11px] text-ardoise" style={{ left: `${placer(annee, debut, fin, false).gauche}%` }}>
+      {ticks.map((annee, index) => (
+        <span
+          key={annee}
+          className="absolute top-0 text-[11px] text-ardoise"
+          style={{
+            left: `${placer(annee, debut, fin, false).gauche}%`,
+            transform: index === 0 ? "none" : index === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+          }}
+        >
           <span className="block h-2 w-px bg-ardoise" />
           {formaterAnnee(annee)}
         </span>
