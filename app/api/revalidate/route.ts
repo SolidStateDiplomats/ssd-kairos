@@ -10,7 +10,7 @@ function secretFourni(requete: Request): string {
   return bearer?.[1]?.trim() ?? "";
 }
 
-/** Purge l'accueil, les questions et les jours. 503 si le secret n'est pas configuré. */
+/** Purge les pages de lecture. 503 si le secret n'est pas configuré. */
 export async function POST(requete: Request) {
   const attendu = process.env.KAIROS_REVALIDATE_SECRET?.trim() ?? "";
   if (!attendu) {
@@ -21,11 +21,10 @@ export async function POST(requete: Request) {
   }
   revalidateTag(`lecture-${VERSION_LECTURE}`, { expire: 0 });
   revalidatePath("/");
-  revalidatePath("/question", "layout");
-  revalidatePath("/jour", "layout");
-  revalidatePath("/entites");
-  revalidatePath("/evenements");
-  revalidatePath("/connexions");
+  revalidatePath("/themes", "layout");
+  revalidatePath("/sujets", "layout");
+  revalidatePath("/entites", "layout");
+  revalidatePath("/evenements", "layout");
   revalidatePath("/carte");
   return NextResponse.json({ ok: true }, { headers: SANS_CACHE });
 }

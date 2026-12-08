@@ -1,0 +1,96 @@
+import { themeDepuis, type Ligne, type PageListe, type ThemeFiche } from "./fiches.ts";
+
+type Lecture = { ok: boolean; lignes: Ligne[]; total: number };
+
+export async function lireThemes(): Promise<ThemeFiche[]> {
+  const lecture = await lire("/rest/v1/v_theme_fiche?select=*&order=ordre_trame.asc.nullslast");
+  return lecture.lignes.flatMap((ligne) => {
+    const theme = themeDepuis(ligne);
+    return theme ? [theme] : [];
+  });
+}
+
+export async function lireTheme(id: string): Promise<ThemeFiche | null> {
+  const lecture = await lire(`/rest/v1/v_theme_fiche?select=*&theme_id=eq.${encodeURIComponent(id)}&limit=1`);
+  return themeDepuis(lecture.lignes[0]);
+}
+
+export async function lireSujet(id: string): Promise<Ligne | null> {
+  const lecture = await lire(`/rest/v1/v_sujet?select=*&sujet_id=eq.${encodeURIComponent(id)}&limit=1`);
+  return lecture.lignes[0] ?? null;
+}
+
+export async function lireSujetEntites(id: string): Promise<Ligne[]> {
+  const lecture = await lire(
+    `/rest/v1/v_sujet_entite?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=ordre.asc.nullslast`,
+  );
+  return lecture.lignes;
+}
+
+export async function lireSujetEvenements(id: string): Promise<Ligne[]> {
+  const lecture = await lire(
+    `/rest/v1/v_sujet_evenement?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=debut_annee.asc.nullslast,ordre.asc.nullslast`,
+  );
+  return lecture.lignes;
+}
+
+export async function lireEntite(id: string): Promise<Ligne | null> {
+  const lecture = await lire(`/rest/v1/v_entite_fiche?select=*&entite_id=eq.${encodeURIComponent(id)}&limit=1`);
+  return lecture.lignes[0] ?? null;
+}
+
+export async function lireEvenement(id: string): Promise<Ligne | null> {
+  const lecture = await lire(`/rest/v1/v_evenement_fiche?select=*&evenement_id=eq.${encodeURIComponent(id)}&limit=1`);
+  return lecture.lignes[0] ?? null;
+}
+
+export async function lireCauses(id: string): Promise<Ligne[]> {
+  const lecture = await lire(
+    `/rest/v1/v_evenement_cause?select=*&evenement_id=eq.${encodeURIComponent(id)}&order=ordre.asc.nullslast`,
+  );
+  return lecture.lignes;
+}
+
+export async function lireConsequences(id: string): Promise<Ligne[]> {
+  const lecture = await lire(`/rest/v1/v_evenement_cause?select=*&evenement_cause_id=eq.${encodeURIComponent(id)}`);
+  return lecture.lignes;
+}
+
+export async function lireConnexionsSujet(ids: readonly string[]): Promise<Ligne[]> {
+  const propres = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (propres.length === 0) return [];
+  const liste = propres.join(",");
+  const lecture = await lire(`/rest/v1/connexion?select=*&or=(de_id.in.(${liste}),vers_id.in.(${liste}))`);
+  return lecture.lignes;
+}
+
+export async function lireListe(chemin: string): Promise<PageListe<Ligne>> {
+  const lecture = await lire(chemin);
+  return { lignes: lecture.lignes, total: lecture.total };
+}
+
+async function lire(chemin: string): Promise<Lecture> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "").trim();
+  const cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !cle) return { ok: false, lignes: [], total: 0 };
+  try {
+    const reponse = await fetch(`${url}${chemin}`, {
+      headers: { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json", Prefer: "count=exact" },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!reponse.ok) return { ok: false, lignes: [], total: 0 };
+    const json: unknown = await reponse.json();
+    const lignes = Array.isArray(json) ? (json as Ligne[]) : [];
+    const total = totalDepuis(reponse.headers.get("content-range"), lignes.length);
+    return { ok: true, lignes, total };
+  } catch {
+    return { ok: false, lignes: [], total: 0 };
+  }
+}
+
+function totalDepuis(entete: string | null, repli: number): number {
+  const compte = /\/(\d+)\s*$/.exec(entete ?? "");
+  if (!compte) return repli;
+  const total = Number(compte[1]);
+  return Number.isFinite(total) ? total : repli;
+}

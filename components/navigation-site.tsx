@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LIENS = [
-  { href: "/carte", libelle: "Carte du monde" },
-  { href: "/entites", libelle: "Entités" },
-  { href: "/evenements", libelle: "Événements" },
-  { href: "/connexions", libelle: "Connexions" },
+  { href: "/", libelle: "Thèmes", actif: (chemin: string) => chemin === "/" || chemin.startsWith("/themes") || chemin.startsWith("/sujets") },
+  { href: "/carte", libelle: "Carte du monde", actif: (chemin: string) => chemin.startsWith("/carte") },
+  { href: "/entites", libelle: "Entités", actif: (chemin: string) => chemin.startsWith("/entites") },
+  { href: "/evenements", libelle: "Événements", actif: (chemin: string) => chemin.startsWith("/evenements") },
 ];
 
 export function NavigationSite() {
@@ -15,7 +15,7 @@ export function NavigationSite() {
   return (
     <nav aria-label="Navigation" className="flex flex-wrap justify-end gap-1.5">
       {LIENS.map((lien) => {
-        const actif = chemin === lien.href;
+        const actif = lien.actif(chemin);
         return (
           <Link
             key={lien.href}

@@ -8,7 +8,7 @@ const serif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-seri
 
 export const metadata: Metadata = {
   title: { default: "Kairos", template: "%s — Kairos" },
-  description: "Apprendre l'histoire du monde, une question par semaine.",
+  description: "Apprendre l'histoire du monde, thème par thème.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

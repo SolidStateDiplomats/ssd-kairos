@@ -8,7 +8,7 @@ export function EnTete() {
         <Link href="/" className="group shrink-0">
           <span className="font-serif text-xl tracking-tight text-white">Kairos</span>
           <span className="mt-0.5 block text-xs text-ciel group-hover:text-white">
-            Une question par semaine
+            L'histoire, par thèmes
           </span>
         </Link>
         <NavigationSite />
