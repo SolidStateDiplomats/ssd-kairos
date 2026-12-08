@@ -298,6 +298,7 @@ function friseDepuis(lignes: readonly Ligne[], descriptions: ReadonlyMap<string,
       date: nomVisible(ligne.date_affichage, ""),
       description: descriptions.get(id) ?? texte(ligne.sous_titre),
       cle: ligne.element_cle === true,
+      dateOrigine: texte(ligne.date_origine),
     };
     if (type === "entite") entites.push(pose);
     if (type === "evenement") evenements.push(pose);

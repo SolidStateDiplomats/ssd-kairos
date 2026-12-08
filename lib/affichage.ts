@@ -64,6 +64,8 @@ export type ElementPose = {
   date: string;
   description: string | null;
   cle: boolean;
+  /** `undefined` : bande de thème. `null` ou vide : pas de date propre. */
+  dateOrigine?: string | null;
 };
 
 export function pasGraduation(etendue: number): number {

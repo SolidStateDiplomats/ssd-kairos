@@ -1,7 +1,20 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { formaterAnnee } from "@/lib/annees";
-import { COULEUR_CAUSE, COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, placer, rangerLibelles, type ElementPose } from "@/lib/affichage";
+import { COULEUR_CAUSE, COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, type ElementPose } from "@/lib/affichage";
+import {
+  largeurPiste,
+  poserBarres,
+  poserPoints,
+  roleEntite,
+  xDepuis,
+} from "@/lib/frise-placement";
+
+const OR = "#C4A35A";
+
+type LienCause = { id: string; de: number; vers: number; titre: string; href: string };
 
 export function FriseSujet({
   debut,
@@ -14,67 +27,58 @@ export function FriseSujet({
   fin: number;
   entites: readonly ElementPose[];
   evenements: readonly ElementPose[];
-  liens: readonly { id: string; de: number; vers: number; titre: string; href: string; hors: boolean; date: string }[];
+  liens: readonly LienCause[];
 }) {
-  const ticks = graduations(debut, fin);
+  const largeur = largeurPiste(debut, fin);
+  const puces = entites.filter((element) => roleEntite(element, debut, fin) === "puce");
+  const barres = entites.filter((element) => roleEntite(element, debut, fin) === "barre");
+  const margesEntites = entites.filter((element) => roleEntite(element, debut, fin) === "marge");
+  const marges = [...evenements.filter((element) => element.hors), ...margesEntites];
+  const points = evenements.filter((element) => !element.hors);
+  const posesBarres = poserBarres(barres, debut, fin, largeur);
+  const posesPoints = poserPoints(
+    points.map((element) => ({ annee: element.debut, titre: element.titre })),
+    debut,
+    fin,
+    largeur,
+  );
+  const lignesBarres = Math.max(1, ...posesBarres.map((pose) => pose.ligne + 1));
+  const lignesPoints = Math.max(1, ...posesPoints.map((pose) => (pose.ligne < 0 ? 0 : pose.ligne + 1)));
   return (
-    <div className="mt-4">
+    <div className="mt-4" data-frise>
       <p className="text-sm text-mute">
         {formaterAnnee(debut)} – {formaterAnnee(fin)}
       </p>
-      <div className="mt-3 overflow-x-auto pb-2">
-        <div className="min-w-[44rem]">
-          <Graduation ticks={ticks} debut={debut} fin={fin} />
-          <Couloir titre="Entités" couleur={COULEUR_ENTITE} fond="var(--color-entite-fond)" lignes={lignesDe(entites, debut, fin)}>
-            {placerLignes(entites, debut, fin).map(({ element, ligne }) => (
-              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_ENTITE} ligne={ligne} />
+      {puces.length > 0 ? (
+        <div className="mt-3">
+          <p className="text-sm text-entite">Présents tout au long de la période</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {puces.map((element) => (
+              <li key={element.id}>
+                <Link href={element.href} title={element.date || element.titre} className="inline-flex items-center gap-1 rounded-full bg-entite-fond px-3 py-1 text-sm text-entite">
+                  {element.cle ? <Etoile /> : null}
+                  {element.titre}
+                </Link>
+              </li>
             ))}
-          </Couloir>
-          <Couloir titre="Événements" couleur={COULEUR_EVENEMENT} fond="var(--color-evenement-fond)" lignes={lignesDe(evenements, debut, fin)}>
-            {placerLignes(evenements, debut, fin).map(({ element, ligne }) => (
-              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_EVENEMENT} ligne={ligne} point />
-            ))}
-          </Couloir>
-          <Couloir titre="Causes" couleur={COULEUR_CAUSE} fond="var(--color-cause-fond)">
-            <svg className="absolute inset-x-0 top-6 h-10 w-full" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
-              {liens.map((lien) => {
-                const depart = placer(lien.de, debut, fin, lien.hors && lien.de < debut);
-                const arrivee = placer(lien.vers, debut, fin, false);
-                return (
-                  <line
-                    key={lien.id}
-                    x1={depart.gauche}
-                    y1="8"
-                    x2={arrivee.gauche}
-                    y2="32"
-                    stroke={COULEUR_CAUSE}
-                    strokeWidth="1.6"
-                    vectorEffect="non-scaling-stroke"
-                    markerEnd="url(#fleche-cause)"
-                  />
-                );
-              })}
-              <defs>
-                <marker id="fleche-cause" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                  <path d="M0 0 L6 3 L0 6 Z" fill={COULEUR_CAUSE} />
-                </marker>
-              </defs>
-            </svg>
-            {liens.map((lien) => (
-              <Link
-                key={`${lien.id}-libelle`}
-                href={lien.href}
-                title={lien.titre}
-                className="absolute top-1 max-w-[8rem] truncate text-[11px] text-cause"
-                style={{ left: `${placer(lien.de, debut, fin, lien.hors && lien.de < debut).gauche}%` }}
-              >
-                {lien.hors ? (lien.de < debut ? "← " : "→ ") : ""}
-                {lien.titre}
-              </Link>
-            ))}
-          </Couloir>
+          </ul>
         </div>
-      </div>
+      ) : null}
+      <Marges elements={marges.filter((element) => element.debut < debut)} cote="avant" />
+      <Piste debut={debut} fin={fin} largeur={largeur}>
+        <Couloir titre="Entités" couleur={COULEUR_ENTITE} fond="var(--color-entite-fond)" lignes={lignesBarres}>
+          {barres.map((element, index) => (
+            <BarreNom key={element.id} element={element} pose={posesBarres[index]} couleur={COULEUR_ENTITE} />
+          ))}
+        </Couloir>
+        <Couloir titre="Événements" couleur={COULEUR_EVENEMENT} fond="var(--color-evenement-fond)" lignes={lignesPoints}>
+          {points.map((element, index) => (
+            <PointNom key={element.id} element={element} pose={posesPoints[index]} voisins={points} />
+          ))}
+        </Couloir>
+        <CouloirCauses largeur={largeur} debut={debut} fin={fin} liens={liens} />
+      </Piste>
+      <Marges elements={marges.filter((element) => element.debut >= debut)} cote="apres" />
       <p className="mt-1 text-xs text-mute sm:hidden">Faites défiler la frise horizontalement.</p>
     </div>
   );
@@ -89,79 +93,92 @@ export function FriseBandes({
   fin: number;
   bandes: readonly ElementPose[];
 }) {
+  const largeur = largeurPiste(debut, fin);
+  const poses = poserBarres(bandes, debut, fin, largeur);
+  const lignes = Math.max(1, ...poses.map((pose) => pose.ligne + 1));
+  return (
+    <div className="mt-4" data-frise>
+      <Piste debut={debut} fin={fin} largeur={largeur}>
+        <Couloir titre="Sujets" couleur={COULEUR_ENTITE} fond="var(--color-entite-fond)" lignes={lignes}>
+          {bandes.map((element, index) => (
+            <BarreNom key={element.id} element={element} pose={poses[index]} couleur={COULEUR_ENTITE} />
+          ))}
+        </Couloir>
+      </Piste>
+    </div>
+  );
+}
+
+function Piste({
+  debut,
+  fin,
+  largeur,
+  children,
+}: {
+  debut: number;
+  fin: number;
+  largeur: number;
+  children: ReactNode;
+}) {
+  const [x, setX] = useState<number | null>(null);
   const ticks = graduations(debut, fin);
   return (
-    <div className="mt-4 overflow-x-auto">
-      <div className="min-w-[44rem]">
-        <Graduation ticks={ticks} debut={debut} fin={fin} />
-        <div className="relative mt-2 h-36 rounded-2xl border border-ligne bg-entite-fond">
-          {bandes.map((bande, index) => {
-            const gauche = placer(bande.debut, debut, fin, false).gauche;
-            const droite = placer(bande.fin, debut, fin, false).gauche;
-            const largeur = Math.max(droite - gauche, 2);
+    <div className="mt-3 overflow-x-auto pb-3">
+      <div
+        className="relative"
+        style={{ width: largeur }}
+        onMouseMove={(event) => {
+          const boite = event.currentTarget.getBoundingClientRect();
+          setX(event.clientX - boite.left);
+        }}
+        onMouseLeave={() => setX(null)}
+      >
+        <div className="relative h-7 border-b border-ardoise/40">
+          {ticks.map((annee, index) => {
+            const gauche = xDepuis(annee, debut, fin, largeur);
             return (
-              <Link
-                key={bande.id}
-                href={bande.href}
-                title={`${bande.titre} · ${bande.date}`}
-                className="absolute flex h-7 items-center overflow-hidden rounded-full bg-entite px-2 text-xs text-white"
-                style={{ left: `${gauche}%`, width: `${Math.min(largeur, 100 - gauche)}%`, top: `${12 + (index % 3) * 32}px` }}
+              <span
+                key={`${annee}-${index}`}
+                className="absolute top-0 text-[11px] text-ardoise"
+                style={{
+                  left: gauche,
+                  transform: index === 0 ? "none" : index === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
+                }}
               >
-                <span className="truncate">{bande.titre}</span>
-              </Link>
+                <span className="mx-auto block h-2 w-px bg-ardoise" />
+                {formaterAnnee(annee)}
+              </span>
             );
           })}
         </div>
+        {children}
+        {x != null ? (
+          <div className="pointer-events-none absolute inset-y-0 z-20 w-px bg-ardoise/70" style={{ left: x }} data-repere>
+            <span className="absolute top-0 -translate-x-1/2 rounded bg-papier px-1 text-[10px] text-ardoise">
+              {formaterAnnee(debut + ((fin - debut) * x) / largeur)}
+            </span>
+          </div>
+        ) : null}
       </div>
     </div>
   );
-}
-
-function Graduation({ ticks, debut, fin }: { ticks: readonly number[]; debut: number; fin: number }) {
-  return (
-    <div className="relative h-8 border-b border-ardoise/40">
-      {ticks.map((annee, index) => (
-        <span
-          key={annee}
-          className="absolute top-0 text-[11px] text-ardoise"
-          style={{
-            left: `${placer(annee, debut, fin, false).gauche}%`,
-            transform: index === 0 ? "none" : index === ticks.length - 1 ? "translateX(-100%)" : "translateX(-50%)",
-          }}
-        >
-          <span className="block h-2 w-px bg-ardoise" />
-          {formaterAnnee(annee)}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function lignesDe(elements: readonly ElementPose[], debut: number, fin: number): number {
-  return Math.max(1, ...placerLignes(elements, debut, fin).map((pose) => pose.ligne + 1));
-}
-
-function placerLignes(elements: readonly ElementPose[], debut: number, fin: number) {
-  const gauches = elements.map((element) => placer(element.debut, debut, fin, element.hors && element.debut < debut).gauche);
-  const lignes = rangerLibelles(gauches, 16);
-  return elements.map((element, index) => ({ element, ligne: lignes[index] ?? 0 }));
 }
 
 function Couloir({
   titre,
   couleur,
   fond,
-  lignes = 2,
+  lignes,
   children,
 }: {
   titre: string;
   couleur: string;
   fond: string;
-  lignes?: number;
+  lignes: number;
   children: ReactNode;
 }) {
   return (
-    <div className="relative mt-2 rounded-2xl border border-ligne" style={{ background: fond, height: `${2.2 + lignes * 2.3}rem` }}>
+    <div className="relative mt-2 rounded-2xl border border-ligne" style={{ background: fond, height: `${1.8 + lignes * 2.05}rem` }} data-couloir={titre}>
       <p className="absolute left-2 top-1 text-[11px] font-medium" style={{ color: couleur }}>
         {titre}
       </p>
@@ -170,48 +187,114 @@ function Couloir({
   );
 }
 
-function Barre({
-  element,
-  debut,
-  fin,
-  couleur,
-  ligne,
-  point = false,
-}: {
-  element: ElementPose;
-  debut: number;
-  fin: number;
-  couleur: string;
-  ligne: number;
-  point?: boolean;
-}) {
-  const depart = placer(element.debut, debut, fin, element.hors && element.debut < debut);
-  const arrivee = placer(Math.max(element.fin, element.debut), debut, fin, element.hors && element.fin > fin);
-  const gauche = depart.bord === "apres" ? 92 : depart.gauche;
-  const largeur = element.hors ? 8 : Math.max((point ? Math.max(arrivee.gauche - gauche, 1.4) : arrivee.gauche - gauche), 1.4);
+function BarreNom({ element, pose, couleur }: { element: ElementPose; pose: { ligne: number; x: number; w: number; libelle: string; nomDedans: boolean }; couleur: string }) {
   const info = [element.titre, element.date, element.description].filter(Boolean).join(" — ");
   return (
     <Link
       href={element.href}
       title={info}
-      className="group absolute"
-      style={{ left: `${gauche}%`, width: `${Math.min(largeur, 100 - gauche)}%`, top: `${1.5 + ligne * 2.3}rem`, minWidth: "0.7rem" }}
+      data-libelle={element.titre}
+      className="absolute flex items-center"
+      style={{ left: pose.nomDedans ? pose.x : pose.x, top: `${1.45 + pose.ligne * 2.05}rem`, width: pose.nomDedans ? pose.w : undefined }}
     >
+      {!pose.nomDedans ? <span className="mr-1 shrink-0 whitespace-nowrap text-[11px] text-encre">{pose.libelle}</span> : null}
       <span
-        className="block h-2.5 rounded-full"
-        style={{ background: couleur, outline: element.cle ? `2px solid ${couleur}` : undefined, outlineOffset: element.cle ? "2px" : undefined }}
-      />
-      <span className="absolute left-0 mt-1 block w-36 truncate text-[11px] text-encre">
-        {depart.bord === "avant" ? "← " : depart.bord === "apres" ? "→ " : ""}
-        {element.cle ? "Clé · " : ""}
-        {element.titre}
-        {element.hors ? ` · ${element.date}` : ""}
-      </span>
-      <span className="pointer-events-none absolute bottom-full z-10 mb-1 hidden w-52 rounded-lg border border-ligne bg-papier p-2 text-xs leading-snug text-encre shadow-md group-hover:block">
-        <span className="block font-medium">{element.titre}</span>
-        <span className="block text-mute">{element.date}</span>
-        {element.description ? <span className="mt-1 block">{element.description}</span> : null}
+        className="flex h-6 min-w-2 items-center overflow-hidden rounded-full px-2 text-[11px] text-white"
+        style={{ width: pose.nomDedans ? "100%" : pose.w, background: couleur, boxShadow: element.cle ? `0 0 0 2px ${OR}` : undefined }}
+      >
+        {element.cle ? <Etoile /> : null}
+        {pose.nomDedans ? <span className="truncate">{pose.libelle}</span> : null}
       </span>
     </Link>
+  );
+}
+
+function PointNom({
+  element,
+  pose,
+  voisins,
+}: {
+  element: ElementPose;
+  pose: { ligne: number; x: number; libelle: string; grappe: number[] | null };
+  voisins: readonly ElementPose[];
+}) {
+  const [ouvert, setOuvert] = useState(false);
+  if (pose.ligne < 0) return null;
+  const info = [element.titre, element.date, element.description].filter(Boolean).join(" — ");
+  if (pose.grappe && pose.grappe.length > 1) {
+    return (
+      <div className="absolute" style={{ left: pose.x, top: `${1.35 + pose.ligne * 2.05}rem` }} data-libelle={pose.libelle}>
+        <button type="button" className="rounded-full bg-evenement px-2 py-0.5 text-[11px] text-white" onClick={() => setOuvert((valeur) => !valeur)} aria-expanded={ouvert}>
+          {pose.libelle}
+        </button>
+        {ouvert ? (
+          <ul className="absolute z-30 mt-1 w-64 rounded-xl border border-ligne bg-papier p-2 text-xs shadow-md">
+            {pose.grappe.map((index) => (
+              <li key={voisins[index].id}>
+                <Link href={voisins[index].href} className="text-evenement underline-offset-2 hover:underline">
+                  {voisins[index].titre}
+                </Link>
+                <span className="text-mute"> · {voisins[index].date}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    );
+  }
+  return (
+    <Link href={element.href} title={info} data-libelle={pose.libelle} className="absolute flex items-center gap-1 whitespace-nowrap text-[11px] text-encre" style={{ left: pose.x, top: `${1.45 + pose.ligne * 2.05}rem` }}>
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COULEUR_EVENEMENT, boxShadow: element.cle ? `0 0 0 2px ${OR}` : undefined }} />
+      {element.cle ? <Etoile /> : null}
+      {pose.libelle}
+    </Link>
+  );
+}
+
+function CouloirCauses({ largeur, debut, fin, liens }: { largeur: number; debut: number; fin: number; liens: readonly LienCause[] }) {
+  return (
+    <div className="relative mt-2 h-24 rounded-2xl border border-ligne bg-cause-fond" data-couloir="Causes">
+      <p className="absolute left-2 top-1 text-[11px] font-medium text-cause">Causes</p>
+      <svg className="absolute inset-x-0 bottom-1 h-16 w-full" viewBox={`0 0 ${largeur} 64`} role="img" aria-label="Liens de cause à effet">
+        {liens.map((lien) => {
+          const x1 = xDepuis(lien.de, debut, fin, largeur);
+          const x2 = xDepuis(lien.vers, debut, fin, largeur);
+          const creux = Math.max(18, Math.min(56, Math.abs(x2 - x1) / 3));
+          return (
+            <a key={lien.id} href={lien.href}>
+              <path d={`M ${x1} 58 Q ${(x1 + x2) / 2} ${58 - creux} ${x2} 58`} fill="none" stroke={COULEUR_CAUSE} strokeWidth="2" vectorEffect="non-scaling-stroke">
+                <title>{lien.titre}</title>
+              </path>
+            </a>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function Marges({ elements, cote }: { elements: readonly ElementPose[]; cote: "avant" | "apres" }) {
+  if (elements.length === 0) return null;
+  return (
+    <ul className={`mt-2 flex flex-wrap gap-2 ${cote === "apres" ? "justify-end" : ""}`}>
+      {elements.map((element) => (
+        <li key={element.id}>
+          <Link href={element.href} title={[element.titre, element.description].filter(Boolean).join(" — ")} className="text-xs text-evenement underline-offset-2 hover:underline">
+            {cote === "avant" ? "← " : ""}
+            {element.titre}
+            {element.date ? ` · ${element.date}` : ""}
+            {cote === "apres" ? " →" : ""}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Etoile() {
+  return (
+    <span className="mr-1 text-[11px]" style={{ color: OR }} aria-hidden>
+      ★
+    </span>
   );
 }
