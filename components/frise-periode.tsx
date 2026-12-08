@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { formaterAnnee } from "@/lib/annees";
-import { COULEUR_CAUSE, COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, placer, type ElementPose } from "@/lib/affichage";
+import { COULEUR_CAUSE, COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, placer, rangerLibelles, type ElementPose } from "@/lib/affichage";
 
 export function FriseSujet({
   debut,
@@ -25,14 +25,14 @@ export function FriseSujet({
       <div className="mt-3 overflow-x-auto pb-2">
         <div className="min-w-[44rem]">
           <Graduation ticks={ticks} debut={debut} fin={fin} />
-          <Couloir titre="Entités" couleur={COULEUR_ENTITE} fond="var(--color-entite-fond)">
-            {entites.map((element, index) => (
-              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_ENTITE} haut={index % 2 === 0} />
+          <Couloir titre="Entités" couleur={COULEUR_ENTITE} fond="var(--color-entite-fond)" lignes={lignesDe(entites, debut, fin)}>
+            {placerLignes(entites, debut, fin).map(({ element, ligne }) => (
+              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_ENTITE} ligne={ligne} />
             ))}
           </Couloir>
-          <Couloir titre="Événements" couleur={COULEUR_EVENEMENT} fond="var(--color-evenement-fond)">
-            {evenements.map((element, index) => (
-              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_EVENEMENT} haut={index % 2 === 0} point />
+          <Couloir titre="Événements" couleur={COULEUR_EVENEMENT} fond="var(--color-evenement-fond)" lignes={lignesDe(evenements, debut, fin)}>
+            {placerLignes(evenements, debut, fin).map(({ element, ligne }) => (
+              <Barre key={element.id} element={element} debut={debut} fin={fin} couleur={COULEUR_EVENEMENT} ligne={ligne} point />
             ))}
           </Couloir>
           <Couloir titre="Causes" couleur={COULEUR_CAUSE} fond="var(--color-cause-fond)">
@@ -130,19 +130,31 @@ function Graduation({ ticks, debut, fin }: { ticks: readonly number[]; debut: nu
   );
 }
 
+function lignesDe(elements: readonly ElementPose[], debut: number, fin: number): number {
+  return Math.max(1, ...placerLignes(elements, debut, fin).map((pose) => pose.ligne + 1));
+}
+
+function placerLignes(elements: readonly ElementPose[], debut: number, fin: number) {
+  const gauches = elements.map((element) => placer(element.debut, debut, fin, element.hors && element.debut < debut).gauche);
+  const lignes = rangerLibelles(gauches, 16);
+  return elements.map((element, index) => ({ element, ligne: lignes[index] ?? 0 }));
+}
+
 function Couloir({
   titre,
   couleur,
   fond,
+  lignes = 2,
   children,
 }: {
   titre: string;
   couleur: string;
   fond: string;
+  lignes?: number;
   children: ReactNode;
 }) {
   return (
-    <div className="relative mt-2 h-28 rounded-2xl border border-ligne" style={{ background: fond }}>
+    <div className="relative mt-2 rounded-2xl border border-ligne" style={{ background: fond, height: `${2.2 + lignes * 2.3}rem` }}>
       <p className="absolute left-2 top-1 text-[11px] font-medium" style={{ color: couleur }}>
         {titre}
       </p>
@@ -156,14 +168,14 @@ function Barre({
   debut,
   fin,
   couleur,
-  haut,
+  ligne,
   point = false,
 }: {
   element: ElementPose;
   debut: number;
   fin: number;
   couleur: string;
-  haut: boolean;
+  ligne: number;
   point?: boolean;
 }) {
   const depart = placer(element.debut, debut, fin, element.hors && element.debut < debut);
@@ -176,7 +188,7 @@ function Barre({
       href={element.href}
       title={info}
       className="group absolute"
-      style={{ left: `${gauche}%`, width: `${Math.min(largeur, 100 - gauche)}%`, top: haut ? "1.7rem" : "3.8rem", minWidth: "0.7rem" }}
+      style={{ left: `${gauche}%`, width: `${Math.min(largeur, 100 - gauche)}%`, top: `${1.5 + ligne * 2.3}rem`, minWidth: "0.7rem" }}
     >
       <span
         className="block h-2.5 rounded-full"

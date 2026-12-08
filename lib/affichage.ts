@@ -86,6 +86,22 @@ export function graduations(debut: number, fin: number): number[] {
   return ticks;
 }
 
+/** Chaque libellé prend une ligne libre pour ne pas recouvrir le précédent. */
+export function rangerLibelles(gauches: readonly number[], largeur = 14): number[] {
+  const occupees: number[] = [];
+  return gauches.map((gauche) => {
+    const fin = gauche + largeur;
+    let ligne = occupees.findIndex((jusqua) => gauche >= jusqua);
+    if (ligne < 0) {
+      ligne = occupees.length;
+      occupees.push(fin);
+    } else {
+      occupees[ligne] = fin;
+    }
+    return ligne;
+  });
+}
+
 export function placer(annee: number, debut: number, fin: number, hors: boolean): { gauche: number; bord: "avant" | "apres" | null } {
   if (hors) return annee < debut ? { gauche: 0, bord: "avant" } : { gauche: 100, bord: "apres" };
   const largeur = Math.max(fin - debut, 1);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { graduations, nomVisible, pasGraduation, phraseConnexion, placer, pointDepuis } from "./affichage.ts";
+import { graduations, nomVisible, pasGraduation, phraseConnexion, placer, pointDepuis, rangerLibelles } from "./affichage.ts";
 
 test("un uuid ne s'affiche pas", () => {
   assert.equal(nomVisible("9cd6c25c-1111-4222-8333-444455556666"), "");
@@ -36,4 +36,8 @@ test("l'échelle reste la période du sujet, les hors-période vont au bord", ()
   const milieu = placer(1162, 1120, 1205, false);
   assert.ok(milieu.gauche > 40 && milieu.gauche < 60);
   assert.equal(milieu.bord, null);
+});
+
+test("les libellés proches changent de ligne", () => {
+  assert.deepEqual(rangerLibelles([0, 3, 20, 22]), [0, 1, 0, 1]);
 });
