@@ -26,11 +26,12 @@ test("un point GeoJSON met la longitude en premier", () => {
 });
 
 test("l'échelle reste la période du sujet, les hors-période vont au bord", () => {
-  assert.equal(pasGraduation(85), 10);
+  assert.equal(pasGraduation(85), 25);
+  assert.equal(pasGraduation(248), 50);
   const ticks = graduations(1120, 1205);
   assert.ok(ticks.includes(1120));
   assert.ok(ticks.includes(1205));
-  assert.ok(ticks.every((annee) => annee === 1120 || annee === 1205 || annee % 10 === 0));
+  assert.ok(ticks.every((annee) => annee === 1120 || annee === 1205 || annee % 25 === 0));
   assert.deepEqual(placer(732, 1120, 1205, true), { gauche: 0, bord: "avant" });
   assert.deepEqual(placer(1517, 1120, 1205, true), { gauche: 100, bord: "apres" });
   const milieu = placer(1162, 1120, 1205, false);

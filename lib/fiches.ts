@@ -9,6 +9,7 @@ export type ThemeFiche = {
   accroche: string | null;
   description: string | null;
   visuelUrl: string | null;
+  visuelAlt: string | null;
   debutAnnee: number | null;
   finAnnee: number | null;
   epoqueLibelle: string | null;
@@ -25,6 +26,7 @@ export type SujetResume = {
   titre: string;
   accroche: string | null;
   visuelUrl: string | null;
+  visuelAlt: string | null;
   debutAnnee: number | null;
   finAnnee: number | null;
   epoqueLibelle: string | null;
@@ -33,6 +35,11 @@ export type SujetResume = {
 export type PageListe<T> = { lignes: T[]; total: number };
 
 const LIMITE_PAGE = 50;
+
+export function altVisuel(alt: string | null | undefined, titre: string): string {
+  const propre = alt?.trim();
+  return propre || titre;
+}
 
 export function libelleEpoque(
   epoque: string | null,
@@ -169,6 +176,7 @@ export function themeDepuis(ligne: Ligne | undefined): ThemeFiche | null {
     accroche: texte(ligne.accroche),
     description: texte(ligne.description),
     visuelUrl: texte(ligne.visuel_url),
+    visuelAlt: texte(ligne.visuel_alt),
     debutAnnee: entier(ligne.debut_annee),
     finAnnee: entier(ligne.fin_annee),
     epoqueLibelle: texte(ligne.epoque_libelle),
@@ -195,6 +203,7 @@ export function sujetsDepuis(valeur: unknown): SujetResume[] {
         titre,
         accroche: texte(ligne.accroche),
         visuelUrl: texte(ligne.visuel_url),
+        visuelAlt: texte(ligne.visuel_alt),
         debutAnnee: entier(ligne.debut_annee),
         finAnnee: entier(ligne.fin_annee),
         epoqueLibelle: texte(ligne.epoque_libelle),

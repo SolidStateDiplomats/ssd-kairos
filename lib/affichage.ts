@@ -70,11 +70,12 @@ export type ElementPose = {
 
 export function pasGraduation(etendue: number): number {
   const abs = Math.abs(etendue);
-  if (abs <= 90) return 10;
-  if (abs <= 220) return 20;
-  if (abs <= 600) return 50;
-  if (abs <= 2000) return 100;
-  return 500;
+  if (abs <= 40) return 5;
+  if (abs <= 80) return 10;
+  if (abs <= 160) return 25;
+  if (abs <= 400) return 50;
+  if (abs <= 900) return 100;
+  return 200;
 }
 
 export function graduations(debut: number, fin: number): number[] {
@@ -83,7 +84,7 @@ export function graduations(debut: number, fin: number): number[] {
   const premier = Math.ceil(debut / pas) * pas;
   const ticks: number[] = [];
   for (let annee = premier; annee < fin; annee += pas) ticks.push(annee);
-  if (ticks.length === 0 || ticks[0] - debut > pas / 2) ticks.unshift(debut);
+  if (ticks.length === 0 || ticks[0] !== debut) ticks.unshift(debut);
   if (ticks[ticks.length - 1] !== fin) ticks.push(fin);
   return ticks;
 }

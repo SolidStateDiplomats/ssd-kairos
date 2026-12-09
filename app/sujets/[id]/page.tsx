@@ -6,7 +6,7 @@ import { sujetEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { CarteEntiteFiche, CarteEvenementFiche, GrilleFiches } from "@/components/fiches-cartes";
-import { FriseSujet } from "@/components/frise-periode";
+import { Frise } from "@/components/frise";
 import { LegendeCouleurs } from "@/components/legende-couleurs";
 import { nomVisible, TEINTES_TYPE, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
@@ -74,7 +74,7 @@ async function Sujet({ params }: Props) {
       </nav>
       {texte(sujet.visuel_url) ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={texte(sujet.visuel_url)!} alt="" className="mt-4 aspect-video w-full rounded-2xl bg-papier object-contain" />
+        <img src={texte(sujet.visuel_url)!} alt={nomVisible(sujet.visuel_alt, nomVisible(sujet.titre, ""))} className="mt-4 aspect-video w-full rounded-2xl bg-papier object-contain" />
       ) : null}
       <h1 className="mt-4 font-serif text-4xl leading-tight">{nomVisible(sujet.titre)}</h1>
       {texte(sujet.accroche) ? <p className="mt-3 text-lg text-mute">{texte(sujet.accroche)}</p> : null}
@@ -102,7 +102,7 @@ async function Sujet({ params }: Props) {
       {posee.debut == null || posee.fin == null ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
       ) : (
-        <FriseSujet debut={posee.debut} fin={posee.fin} entites={posee.entites} evenements={posee.evenements} liens={posee.liens} />
+        <Frise debut={posee.debut} fin={posee.fin} entites={posee.entites} evenements={posee.evenements} liens={posee.liens} titreBarres="Entités" />
       )}
       <section className="mt-10" id="dans-ce-sujet" aria-labelledby="dans-ce-sujet-titre">
         <h2 id="dans-ce-sujet-titre" className="font-serif text-2xl">

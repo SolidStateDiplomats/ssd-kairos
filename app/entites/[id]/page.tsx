@@ -6,6 +6,8 @@ import { entiteEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
+import { Frise } from "@/components/frise";
+import { nomVisible } from "@/lib/affichage";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import {
@@ -63,6 +65,7 @@ async function Fiche({ params }: Props) {
           />
         </>
       ) : null}
+      <FriseEntite titre={titre} id={texte(ligne.entite_id) ?? ""} debut={entier(ligne.debut_annee)} fin={entier(ligne.fin_annee)} date={epoque} evenements={evenements} />
       <h2 className="mt-10 font-serif text-2xl">Événements</h2>
       {evenements.length === 0 ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
@@ -100,6 +103,64 @@ async function Fiche({ params }: Props) {
       ) : null}
       <ListeSources sources={sourcesDepuis(ligne.sources)} />
     </article>
+  );
+}
+
+function FriseEntite({
+  titre,
+  id,
+  debut,
+  fin,
+  date,
+  evenements,
+}: {
+  titre: string;
+  id: string;
+  debut: number | null;
+  fin: number | null;
+  date: string | null;
+  evenements: readonly { id: string; titre: string; dateLibelle: string | null; debutAnnee: number | null; finAnnee: number | null }[];
+}) {
+  const points = evenements.flatMap((evenement) =>
+    evenement.debutAnnee == null
+      ? []
+      : [
+          {
+            id: evenement.id,
+            titre: nomVisible(evenement.titre, "Événement"),
+            href: `/evenements/${evenement.id}`,
+            debut: evenement.debutAnnee,
+            fin: evenement.finAnnee ?? evenement.debutAnnee,
+            hors: false,
+            date: evenement.dateLibelle ?? "",
+            description: null,
+            cle: false,
+          },
+        ],
+  );
+  const barres =
+    debut == null
+      ? []
+      : [
+          {
+            id,
+            titre: nomVisible(titre, "Entité"),
+            href: `/entites/${id}`,
+            debut,
+            fin: fin ?? debut,
+            hors: false,
+            date: date ?? "",
+            description: null,
+            cle: false,
+          },
+        ];
+  const annees = [...barres.flatMap((barre) => [barre.debut, barre.fin]), ...points.flatMap((point) => [point.debut, point.fin])];
+  if (annees.length === 0) return null;
+  return (
+    <>
+      <h2 className="mt-10 font-serif text-2xl">Frise</h2>
+      <Frise debut={Math.min(...annees)} fin={Math.max(...annees)} barres={barres} points={points} titreBarres="Entité" />
+    </>
   );
 }
 

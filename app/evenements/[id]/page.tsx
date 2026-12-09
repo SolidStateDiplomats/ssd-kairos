@@ -6,6 +6,7 @@ import { evenementEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
+import { Frise } from "@/components/frise";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { nomVisible } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
@@ -62,6 +63,15 @@ async function Fiche({ params }: Props) {
           <CarteAffichee annee={entier(fiche.debut_annee)} features={features} />
         </>
       ) : null}
+      <FriseEvenement
+        id={texte(fiche.evenement_id) ?? ""}
+        titre={titre}
+        debut={entier(fiche.debut_annee)}
+        fin={entier(fiche.fin_annee)}
+        date={epoque}
+        causes={causes}
+        participants={participants}
+      />
       <section className="mt-10" aria-label="Chaîne causale">
         <h2 className="font-serif text-2xl">Chaîne causale</h2>
         <div className="mt-4 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
@@ -136,6 +146,76 @@ async function Fiche({ params }: Props) {
     </article>
   );
 }
+
+function FriseEvenement({
+  id,
+  titre,
+  debut,
+  fin,
+  date,
+  causes,
+  participants,
+}: {
+  id: string;
+  titre: string;
+  debut: number | null;
+  fin: number | null;
+  date: string | null;
+  causes: readonly LigneCause[];
+  participants: readonly { id: string; titre: string; debutAnnee: number | null; finAnnee: number | null }[];
+}) {
+  const point =
+    debut == null
+      ? []
+      : [
+          {
+            id,
+            titre: nomVisible(titre, "Événement"),
+            href: `/evenements/${id}`,
+            debut,
+            fin: fin ?? debut,
+            hors: false,
+            date: date ?? "",
+            description: null,
+            cle: true,
+          },
+        ];
+  const barres = participants.flatMap((participant) =>
+    participant.debutAnnee == null
+      ? []
+      : [
+          {
+            id: participant.id,
+            titre: nomVisible(participant.titre, "Entité"),
+            href: `/entites/${participant.id}`,
+            debut: participant.debutAnnee,
+            fin: participant.finAnnee ?? participant.debutAnnee,
+            hors: false,
+            date: "",
+            description: null,
+            cle: false,
+          },
+        ],
+  );
+  const liens = causes.flatMap((cause) => {
+    const annee = entier(cause.debut_annee) ?? entier(cause.evenement_cause_debut_annee);
+    const vers = debut;
+    const causeId = texte(cause.cause_id);
+    const libelle = nomVisible(cause.evenement_cause_titre, nomVisible(cause.titre, ""));
+    if (annee == null || vers == null || !causeId || !libelle) return [];
+    return [{ id: causeId, de: annee, vers, titre: libelle, href: texte(cause.evenement_cause_id) ? `/evenements/${texte(cause.evenement_cause_id)}` : `/evenements/${id}` }];
+  });
+  const annees = [...point.flatMap((item) => [item.debut, item.fin]), ...barres.flatMap((item) => [item.debut, item.fin]), ...liens.flatMap((lien) => [lien.de, lien.vers])];
+  if (annees.length === 0) return null;
+  return (
+    <>
+      <h2 className="mt-10 font-serif text-2xl">Frise</h2>
+      <Frise debut={Math.min(...annees)} fin={Math.max(...annees)} barres={barres} points={point} liens={liens} titreBarres="Participants" />
+    </>
+  );
+}
+
+type LigneCause = Record<string, unknown>;
 
 function texte(valeur: unknown): string | null {
   if (typeof valeur !== "string") return null;

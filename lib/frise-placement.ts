@@ -1,10 +1,19 @@
 import type { ElementPose } from "./affichage.ts";
 
-export const PX_PAR_ANNEE = 46;
 export const MAX_LIGNES_POINTS = 5;
 
-export function largeurPiste(debut: number, fin: number): number {
-  return Math.max(880, Math.max(1, fin - debut) * PX_PAR_ANNEE);
+/** Bureau : la piste a exactement la largeur du conteneur. Mobile : au plus deux écrans. */
+export function largeurAffichee(conteneur: number, mobile: boolean): number {
+  if (conteneur <= 0) return 0;
+  const utile = Math.floor(conteneur);
+  return mobile ? utile * 2 : utile;
+}
+
+/** Petite marge autour de la période réelle, pour que les barres ne collent pas au bord. */
+export function periodeAvecMarge(debut: number, fin: number): { debut: number; fin: number } {
+  const span = Math.max(1, fin - debut);
+  const marge = Math.max(2, Math.round(span * 0.03));
+  return { debut: debut - marge, fin: fin + marge };
 }
 
 export function xDepuis(annee: number, debut: number, fin: number, largeur: number): number {
@@ -59,26 +68,20 @@ export function poserBarres(
   fin: number,
   largeur: number,
 ): PoseBarre[] {
-  const span = Math.max(fin - debut, 1);
   const prepares = barres.map((barre) => {
     const libelle = libelleCourt(barre.titre, 42);
     const x = xDepuis(barre.debut, debut, fin, largeur);
-    const w = Math.max(10, xDepuis(Math.max(barre.fin, barre.debut), debut, fin, largeur) - x);
-    const nomDedans = w >= largeurLibelle(libelle);
-    const labelAns = nomDedans ? 0 : (largeurLibelle(libelle) / largeur) * span;
-    return { ...barre, libelle, x, w, nomDedans, occupeDebut: barre.debut - labelAns, occupeFin: barre.fin };
+    const w = Math.max(8, xDepuis(Math.max(barre.fin, barre.debut), debut, fin, largeur) - x);
+    return { ...barre, libelle, x, w, nomDedans: true, occupeDebut: barre.debut, occupeFin: Math.max(barre.fin, barre.debut) };
   });
   const lignes = rangerIntervalles(prepares.map((barre) => ({ debut: barre.occupeDebut, fin: barre.occupeFin })));
-  return prepares.map((barre, index) => {
-    const forceDedans = !barre.nomDedans && barre.x < largeurLibelle(barre.libelle);
-    return {
-      ligne: lignes[index] ?? 0,
-      x: barre.nomDedans || forceDedans ? barre.x : barre.x - largeurLibelle(barre.libelle),
-      w: barre.w,
-      libelle: barre.libelle,
-      nomDedans: barre.nomDedans || forceDedans,
-    };
-  });
+  return prepares.map((barre, index) => ({
+    ligne: lignes[index] ?? 0,
+    x: barre.x,
+    w: Math.min(barre.w, Math.max(8, largeur - barre.x)),
+    libelle: barre.libelle,
+    nomDedans: true,
+  }));
 }
 
 export function poserPoints(

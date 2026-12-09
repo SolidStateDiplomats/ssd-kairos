@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ElementPose } from "./affichage.ts";
-import { libelleCourt, poserPoints, rangerIntervalles, roleEntite } from "./frise-placement.ts";
+import { largeurAffichee, libelleCourt, periodeAvecMarge, poserPoints, rangerIntervalles, roleEntite } from "./frise-placement.ts";
 
 function entite(partiel: Partial<ElementPose>): ElementPose {
   return {
@@ -17,6 +17,16 @@ function entite(partiel: Partial<ElementPose>): ElementPose {
     ...partiel,
   };
 }
+
+test("la piste tient dans le conteneur, et le mobile ne dépasse pas deux écrans", () => {
+  assert.equal(largeurAffichee(960, false), 960);
+  assert.equal(largeurAffichee(390, true), 780);
+  assert.equal(largeurAffichee(0, false), 0);
+  const marge = periodeAvecMarge(1120, 1368);
+  assert.ok(marge.debut < 1120);
+  assert.ok(marge.fin > 1368);
+  assert.ok(1120 - marge.debut <= 20);
+});
 
 test("une entité sans date propre ou qui couvre tout le sujet quitte la frise", () => {
   assert.equal(roleEntite(entite({ dateOrigine: "periode_sujet" }), 1120, 1205), "puce");

@@ -5,9 +5,9 @@ import { Suspense } from "react";
 import { themeEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
-import { FriseBandes } from "@/components/frise-periode";
+import { Frise } from "@/components/frise";
 import { nomVisible, type ElementPose } from "@/lib/affichage";
-import { libelleEpoque, paragraphe } from "@/lib/fiches";
+import { altVisuel, libelleEpoque, paragraphe } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -36,7 +36,7 @@ async function Theme({ params }: Props) {
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       {theme.visuelUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={theme.visuelUrl} alt="" className="aspect-video w-full rounded-2xl bg-papier object-contain" />
+        <img src={theme.visuelUrl} alt={altVisuel(theme.visuelAlt, theme.titre)} className="aspect-video w-full rounded-2xl bg-papier object-contain" />
       ) : null}
       <h1 className="mt-4 font-serif text-4xl leading-tight">{theme.titre}</h1>
       {theme.accroche ? <p className="mt-3 text-lg text-mute">{theme.accroche}</p> : null}
@@ -107,5 +107,5 @@ function FriseDuTheme({ theme }: { theme: NonNullable<Awaited<ReturnType<typeof 
   const debuts = [theme.debutAnnee, ...bandes.map((bande) => bande.debut)].filter((annee): annee is number => annee != null);
   const fins = [theme.finAnnee, ...bandes.map((bande) => bande.fin)].filter((annee): annee is number => annee != null);
   if (debuts.length === 0 || fins.length === 0) return <p className="mt-3 text-mute">Contenu en préparation.</p>;
-  return <FriseBandes debut={Math.min(...debuts)} fin={Math.max(...fins)} bandes={bandes} />;
+  return <Frise debut={Math.min(...debuts)} fin={Math.max(...fins)} barres={bandes} titreBarres="Sujets" />;
 }
