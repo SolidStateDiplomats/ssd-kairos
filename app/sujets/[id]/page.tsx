@@ -10,6 +10,7 @@ import { Frise } from "@/components/frise";
 import { LegendeCouleurs } from "@/components/legende-couleurs";
 import { nomVisible, TEINTES_TYPE, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
+import { dateAffichee } from "@/lib/annees";
 import { libelleEpoque, paragraphe, participantsDepuis, type Ligne } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
@@ -17,7 +18,7 @@ type Props = { params: Promise<{ id: string }> };
 const GROUPES = [
   ["personne", "Personnes"],
   ["peuple", "Peuples"],
-  ["institution", "Institutions"],
+  ["organisation", "Organisations"],
   ["lieu", "Lieux"],
 ] as const;
 
@@ -40,14 +41,18 @@ export default function PageSujet({ params }: Props) {
 
 async function Sujet({ params }: Props) {
   const id = (await params).id;
-  const { sujet, entites, evenements, carte, frise, causes, connexions } = await sujetEnCache(id);
+  const { sujet, entites, evenements, carte, frise, connexions } = await sujetEnCache(id);
   if (!sujet || !nomVisible(sujet.titre)) notFound();
-  const epoque = libelleEpoque(texte(sujet.epoque_libelle), entier(sujet.periode_debut), entier(sujet.periode_fin));
+  const epoque = dateAffichee(
+    libelleEpoque(texte(sujet.epoque_libelle), entier(sujet.periode_debut), entier(sujet.periode_fin)),
+    sujet.approximatif === true,
+  );
   const annee = entier(sujet.periode_debut);
   const marqueurs = marqueursDepuis(carte);
-  const descriptions = descriptionsDepuis(entites, evenements, causes);
+  const descriptions = descriptionsDepuis(entites, evenements);
   const posee = friseDepuis(frise, descriptions);
-  const causesVues = causes.map(causeDepuis).filter((cause) => cause.effet || cause.origine);
+  const causesMacro = macrosDepuis(sujet.causes_macro);
+  const consequencesMacro = macrosDepuis(sujet.consequences_macro);
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <p className="text-sm text-mute">
@@ -85,6 +90,12 @@ async function Sujet({ params }: Props) {
           <p key={bloc.slice(0, 32)}>{bloc}</p>
         ))}
       </div>
+      {causesMacro.length > 0 || consequencesMacro.length > 0 ? (
+        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
+          {causesMacro.length > 0 ? <BlocMacro titre="Causes" items={causesMacro} vert /> : null}
+          {consequencesMacro.length > 0 ? <BlocMacro titre="Conséquences" items={consequencesMacro} /> : null}
+        </div>
+      ) : null}
       <h2 className="mt-10 font-serif text-2xl">Carte</h2>
       {marqueurs.length === 0 ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
@@ -102,14 +113,14 @@ async function Sujet({ params }: Props) {
       {posee.debut == null || posee.fin == null ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
       ) : (
-        <Frise debut={posee.debut} fin={posee.fin} entites={posee.entites} evenements={posee.evenements} liens={posee.liens} titreBarres="Entités" />
+        <Frise debut={posee.debut} fin={posee.fin} entites={posee.entites} evenements={posee.evenements} titreBarres="Entités" />
       )}
       <section className="mt-10" id="dans-ce-sujet" aria-labelledby="dans-ce-sujet-titre">
         <h2 id="dans-ce-sujet-titre" className="font-serif text-2xl">
           Dans ce sujet
         </h2>
         {GROUPES.map(([type, titre]) => {
-          const lignes = trierCles(entites.filter((ligne) => texte(ligne.type) === type));
+          const lignes = trierCles(entites.filter((ligne) => typeEntite(texte(ligne.type)) === type));
           if (lignes.length === 0) return null;
           return (
             <div key={type} className="mt-6">
@@ -120,8 +131,8 @@ async function Sujet({ params }: Props) {
                     key={texte(ligne.entite_id)}
                     id={texte(ligne.entite_id) ?? ""}
                     titre={texte(ligne.titre) ?? ""}
-                    type={texte(ligne.type)}
-                    date={texte(ligne.date_libelle)}
+                    type={typeEntite(texte(ligne.type))}
+                    date={dateAffichee(texte(ligne.date_libelle), ligne.approximatif === true)}
                     description={texte(ligne.description_courte)}
                     dimensions={lireDimensions(ligne.dimensions)}
                     principale={lireDimensionPrincipale(ligne.dimension_principale)}
@@ -144,16 +155,13 @@ async function Sujet({ params }: Props) {
                     key={evenementId}
                     id={evenementId}
                     titre={texte(ligne.titre) ?? ""}
-                    date={texte(ligne.date_libelle)}
+                    date={dateAffichee(texte(ligne.date_libelle), ligne.approximatif === true)}
                     description={texte(ligne.description_courte)}
                     dimensions={lireDimensions(ligne.dimensions)}
                     principale={lireDimensionPrincipale(ligne.dimension_principale)}
                     fiabilite={texte(ligne.fiabilite)}
                     cle={ligne.element_cle === true}
                     participants={participantsDepuis(ligne.participants).map((participant) => ({ id: participant.id, titre: participant.titre }))}
-                    causes={causesVues
-                      .filter((cause) => cause.effetId === evenementId)
-                      .map((cause) => ({ id: cause.id, titre: cause.origine || cause.titre }))}
                   />
                 );
               })}
@@ -161,40 +169,28 @@ async function Sujet({ params }: Props) {
           </div>
         ) : null}
       </section>
-      <section className="mt-10">
-        <h2 className="font-serif text-2xl">Causes</h2>
-        {causesVues.length === 0 ? (
-          <p className="mt-3 text-mute">Contenu en préparation.</p>
-        ) : (
-          <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            {causesVues.map((cause) => (
-              <li key={cause.id} className="rounded-2xl border border-cause/20 bg-cause-fond p-4 shadow-sm">
-                <p className="text-sm leading-snug">
-                  {cause.origineId ? (
-                    <Link href={`/evenements/${cause.origineId}`} className="font-medium text-cause underline-offset-2 hover:underline">
-                      {cause.origine}
-                    </Link>
-                  ) : (
-                    <span className="font-medium text-cause">{cause.origine || cause.titre}</span>
-                  )}
-                  <span className="px-1 text-cause" aria-hidden>→</span>
-                  {cause.effetId ? (
-                    <Link href={`/evenements/${cause.effetId}`} className="font-medium text-cause underline-offset-2 hover:underline">
-                      {cause.effet}
-                    </Link>
-                  ) : (
-                    <span className="font-medium text-cause">{cause.effet}</span>
-                  )}
-                </p>
-                {cause.texte ? <p className="mt-2 text-sm leading-relaxed">{cause.texte}</p> : null}
-                {cause.date ? <p className="mt-1 text-xs text-mute">{cause.date}</p> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       <Connexions lignes={connexions} />
     </article>
+  );
+}
+
+function BlocMacro({ titre, items, vert = false }: { titre: string; items: readonly { titre: string; texte: string | null }[]; vert?: boolean }) {
+  return (
+    <section>
+      <h2 className="font-serif text-2xl" style={vert ? { color: "#3F7D58" } : undefined}>
+        {titre}
+      </h2>
+      <ul className="mt-3 space-y-3">
+        {items.map((item) => (
+          <li key={item.titre}>
+            <p className="font-semibold" style={vert ? { color: "#3F7D58" } : undefined}>
+              {item.titre}
+            </p>
+            {item.texte ? <p className="mt-1 text-sm leading-relaxed">{item.texte}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -279,23 +275,22 @@ function friseDepuis(lignes: readonly Ligne[], descriptions: ReadonlyMap<string,
   const fin = entier(lignes[0]?.sujet_fin_annee);
   const entites: ElementPose[] = [];
   const evenements: ElementPose[] = [];
-  const positions = new Map<string, number>();
   for (const ligne of lignes) {
     const type = texte(ligne.element_type);
     const id = texte(ligne.element_id);
     const titre = nomVisible(ligne.titre);
     const triDebut = entier(ligne.tri_debut);
     const triFin = entier(ligne.tri_fin) ?? triDebut;
-    if (!type || !id || !titre || triDebut == null || triFin == null) continue;
-    if (type === "evenement") positions.set(id, triDebut);
+    if (type !== "entite" && type !== "evenement") continue;
+    if (!id || !titre || triDebut == null || triFin == null) continue;
     const pose: ElementPose = {
       id,
       titre,
-      href: type === "entite" ? `/entites/${id}` : type === "evenement" ? `/evenements/${id}` : `/evenements/${texte(ligne.evenement_id) ?? id}`,
+      href: type === "entite" ? `/entites/${id}` : `/evenements/${id}`,
       debut: triDebut,
       fin: triFin,
       hors: ligne.hors_periode_sujet === true,
-      date: nomVisible(ligne.date_affichage, ""),
+      date: dateAffichee(nomVisible(ligne.date_affichage, ""), ligne.approximatif === true) ?? "",
       description: descriptions.get(id) ?? texte(ligne.sous_titre),
       cle: ligne.element_cle === true,
       dateOrigine: texte(ligne.date_origine),
@@ -303,20 +298,10 @@ function friseDepuis(lignes: readonly Ligne[], descriptions: ReadonlyMap<string,
     if (type === "entite") entites.push(pose);
     if (type === "evenement") evenements.push(pose);
   }
-  const liens = lignes.flatMap((ligne) => {
-    if (texte(ligne.element_type) !== "cause") return [];
-    const id = texte(ligne.element_id);
-    const titre = nomVisible(ligne.titre);
-    const de = entier(ligne.tri_debut);
-    const effet = texte(ligne.evenement_id);
-    const vers = effet ? positions.get(effet) : null;
-    if (!id || !titre || de == null || vers == null) return [];
-    return [{ id, de, vers, titre, href: effet ? `/evenements/${effet}` : `/evenements/${id}`, hors: ligne.hors_periode_sujet === true, date: nomVisible(ligne.date_affichage, "") }];
-  });
-  return { debut, fin, entites, evenements, liens };
+  return { debut, fin, entites, evenements };
 }
 
-function descriptionsDepuis(entites: readonly Ligne[], evenements: readonly Ligne[], causes: readonly Ligne[]) {
+function descriptionsDepuis(entites: readonly Ligne[], evenements: readonly Ligne[]) {
   const descriptions = new Map<string, string | null>();
   for (const ligne of entites) {
     const id = texte(ligne.entite_id);
@@ -326,24 +311,23 @@ function descriptionsDepuis(entites: readonly Ligne[], evenements: readonly Lign
     const id = texte(ligne.evenement_id);
     if (id) descriptions.set(id, texte(ligne.description_courte));
   }
-  for (const ligne of causes) {
-    const id = texte(ligne.cause_id);
-    if (id) descriptions.set(id, texte(ligne.texte));
-  }
   return descriptions;
 }
 
-function causeDepuis(ligne: Ligne) {
-  return {
-    id: texte(ligne.cause_id) ?? nomVisible(ligne.titre, "cause"),
-    titre: nomVisible(ligne.titre, "Cause"),
-    texte: texte(ligne.texte),
-    date: texte(ligne.date_libelle),
-    origine: nomVisible(ligne.evenement_cause_titre, nomVisible(ligne.titre, "")),
-    origineId: texte(ligne.evenement_cause_id),
-    effet: nomVisible(ligne.evenement_titre, "Événement"),
-    effetId: texte(ligne.evenement_id),
-  };
+function macrosDepuis(valeur: unknown): { titre: string; texte: string | null }[] {
+  const brut = Array.isArray(valeur) ? valeur : [];
+  return brut.flatMap((entree) => {
+    if (!entree || typeof entree !== "object") return [];
+    const ligne = entree as Ligne;
+    const titre = nomVisible(ligne.titre);
+    if (!titre) return [];
+    return [{ titre, texte: texte(ligne.texte) }];
+  });
+}
+
+function typeEntite(type: string | null): string | null {
+  if (type === "institution") return "organisation";
+  return type;
 }
 
 function trierCles(lignes: Ligne[]): Ligne[] {

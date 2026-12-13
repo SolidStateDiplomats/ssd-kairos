@@ -59,7 +59,6 @@ export function CarteEvenementFiche({
   fiabilite,
   cle,
   participants,
-  causes,
 }: {
   id: string;
   titre: string;
@@ -70,7 +69,6 @@ export function CarteEvenementFiche({
   fiabilite: string | null;
   cle: boolean;
   participants: readonly { id: string; titre: string }[];
-  causes: readonly { id: string; titre: string }[];
 }) {
   return (
     <li className="flex flex-col rounded-2xl border border-ligne bg-evenement-fond p-4 shadow-sm" style={{ borderLeftWidth: 4, borderLeftColor: "#B5523B" }}>
@@ -94,13 +92,6 @@ export function CarteEvenementFiche({
                 {nomVisible(participant.titre, "Entité")}
               </Link>
             </li>
-          ))}
-        </ul>
-      ) : null}
-      {causes.length > 0 ? (
-        <ul className="mt-2 space-y-1 text-sm text-cause">
-          {causes.map((cause) => (
-            <li key={cause.id}>→ {nomVisible(cause.titre, "Cause")}</li>
           ))}
         </ul>
       ) : null}

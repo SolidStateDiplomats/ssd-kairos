@@ -85,7 +85,10 @@ export function requeteEntites(filtres: {
 }): string {
   const params = [`select=entite_id,type,titre,date_libelle,debut_annee,fin_annee,description_courte,dimensions,dimension_principale,fiabilite,theme_ids,localisation`, `order=titre.asc`];
   ajouterFiltresCommuns(params, filtres, "titre");
-  if (filtres.types.length > 0) params.push(`type=in.(${filtres.types.join(",")})`);
+  if (filtres.types.length > 0) {
+    const types = filtres.types.flatMap((type) => (type === "organisation" ? ["organisation", "institution"] : [type]));
+    params.push(`type=in.(${[...new Set(types)].join(",")})`);
+  }
   params.push(`limit=${LIMITE_PAGE}`, `offset=${Math.max(0, filtres.page - 1) * LIMITE_PAGE}`);
   return `/rest/v1/v_entite_fiche?${params.join("&")}`;
 }
@@ -150,7 +153,7 @@ export function lireFiltresListe(params: Record<string, string | string[] | unde
   const types = (premier(params.type) ?? "")
     .split(",")
     .map((type) => type.trim())
-    .filter((type) => ["personne", "lieu", "peuple", "institution"].includes(type));
+    .filter((type) => ["personne", "lieu", "peuple", "organisation", "institution"].includes(type));
   const page = Math.max(1, entier(premier(params.page)) ?? 1);
   return {
     theme: uuid(premier(params.theme)),

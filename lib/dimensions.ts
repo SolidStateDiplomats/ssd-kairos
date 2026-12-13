@@ -1,10 +1,11 @@
 export const DIMENSIONS = [
   { code: "militaire", libelle: "Militaire" },
   { code: "politique", libelle: "Politique" },
-  { code: "culturelle", libelle: "Culturelle" },
+  { code: "culturelle", libelle: "Culturel" },
   { code: "scientifique", libelle: "Scientifique" },
   { code: "economique", libelle: "Économique" },
-  { code: "religieuse", libelle: "Religieuse" },
+  { code: "religieuse", libelle: "Religieux" },
+  { code: "naturelle", libelle: "Naturel" },
 ] as const;
 
 const CODES = new Set<string>(DIMENSIONS.map((dimension) => dimension.code));

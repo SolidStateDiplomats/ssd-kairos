@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formaterAnnee, formaterAnneeEre } from "./annees.ts";
+import { dateAffichee, formaterAnnee, formaterAnneeEre } from "./annees.ts";
 
 test("les années négatives portent av. J.-C., les positives restent nues", () => {
   assert.equal(formaterAnnee(-196), "196 av. J.-C.");
@@ -10,6 +10,13 @@ test("les années négatives portent av. J.-C., les positives restent nues", () 
   assert.equal(formaterAnnee(1900), "1900");
   assert.equal(formaterAnnee(1960), "1960");
   assert.equal(formaterAnnee(0), "0");
+});
+
+test("une date approximative est préfixée par vers, une seule fois", () => {
+  assert.equal(dateAffichee("1162 – 1205", true), "vers 1162 – 1205");
+  assert.equal(dateAffichee("vers 732", true), "vers 732");
+  assert.equal(dateAffichee("1162", false), "1162");
+  assert.equal(dateAffichee(null, true), null);
 });
 
 test("l'ère est écrite pour la lecture, y compris une année positive", () => {

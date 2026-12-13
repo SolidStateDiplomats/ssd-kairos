@@ -8,6 +8,7 @@ import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc
 import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
+import { dateAffichee } from "@/lib/annees";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import {
@@ -18,7 +19,6 @@ import {
   sujetsLiensDepuis,
   themesDepuis,
 } from "@/lib/fiches";
-import { libelleRole } from "@/lib/themes";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -45,12 +45,15 @@ async function Fiche({ params }: Props) {
   const titre = texte(ligne.titre)!;
   const geo = geometrieAffichee(ligne);
   const evenements = evenementsLiesDepuis(ligne.evenements);
-  const epoque = texte(ligne.date_libelle) ?? libelleEpoque(null, entier(ligne.debut_annee), entier(ligne.fin_annee));
+  const epoque = dateAffichee(
+    texte(ligne.date_libelle) ?? libelleEpoque(null, entier(ligne.debut_annee), entier(ligne.fin_annee)),
+    ligne.approximatif === true,
+  );
   const wikidata = identifiant(ligne.wikidata_id);
   const geonames = identifiant(ligne.geonames_id);
   return (
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <p className="text-sm text-terre">{texte(ligne.type)}</p>
+      <p className="text-sm text-terre">{typeEntite(texte(ligne.type))}</p>
       <h1 className="mt-1 font-serif text-4xl leading-tight">{titre}</h1>
       {epoque ? <p className="mt-2 text-sm text-mute">{epoque}</p> : null}
       <EtiquettesDimensions dimensions={lireDimensions(ligne.dimensions)} principale={lireDimensionPrincipale(ligne.dimension_principale)} />
@@ -78,9 +81,7 @@ async function Fiche({ params }: Props) {
                   {evenement.titre}
                 </Link>
                 {evenement.dateLibelle ? <span className="text-sm text-mute"> · {evenement.dateLibelle}</span> : null}
-                {evenement.role ? (
-                  <span className="text-sm text-mute"> · {evenement.role === "lieu" ? "lieu de l'événement" : libelleRole(evenement.role)}</span>
-                ) : null}
+                {evenement.role ? <span className="text-sm text-mute"> · {libelleRole(evenement.role)}</span> : null}
               </li>
             ))}
           </ul>
@@ -162,6 +163,18 @@ function FriseEntite({
       <Frise debut={Math.min(...annees)} fin={Math.max(...annees)} barres={barres} points={points} titreBarres="Entité" />
     </>
   );
+}
+
+function typeEntite(type: string | null): string | null {
+  if (type === "institution") return "organisation";
+  return type;
+}
+
+function libelleRole(role: string | null): string | null {
+  if (!role) return null;
+  if (role === "lieu") return "lieu de l'événement";
+  const connus: Record<string, string> = { acteur: "acteur", temoin: "témoin", victime: "victime", organisateur: "organisateur" };
+  return connus[role] ?? role.replaceAll("_", " ");
 }
 
 function texte(valeur: unknown): string | null {

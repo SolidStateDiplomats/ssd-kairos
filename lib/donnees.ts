@@ -1,21 +1,11 @@
 import type { FeatureCollection } from "geojson";
-import { cache } from "react";
-import { empriseSaison } from "../config/saison.ts";
-import { anneeChronologiqueLaPlusProche } from "./annees.ts";
-import { lireCadreExplicite, normaliserEmprise, positionIndisponible, resoudreCadrage } from "./cadrage.ts";
 import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
-import { projeterJours, type JourAffiche, type JourSource } from "./parution.ts";
 
 /**
  * Seul endroit où les noms des vues Supabase sont écrits.
  * Héphaïstos peut encore les renommer : on ne change que ce bloc.
  */
 export const VUES = {
-  accueilSemaine: "v_accueil_semaine",
-  semaineJours: "v_semaine_jours",
-  episodePublie: "v_episode_publie",
-  episodeReferences: "v_episode_references",
-  episodePosition: "v_episode_position",
   carteDates: "v_carte_dates",
 } as const;
 
@@ -40,14 +30,6 @@ export function refusSignatureLegere(statut: number, code: string | null): boole
 }
 
 const COLONNES = {
-  accueil:
-    "question_id,saison_code,saison_nom,semaine,intitule,description,debut_annee,fin_annee,sommet_id,sommet_titre,sommet_resume,sommet_corps,sommet_date_publication,sommet_publie_le",
-  jours: "id,rang,titre,resume,date_publication,region,type,question_id,semaine",
-  episode: "id,type,rang,region,titre,resume,corps,date_publication,publie_le,version",
-  references:
-    "episode_id,ordre,passage,fait_id,fait_enonce,source_id,source_titre,source_auteur,source_url,source_licence,source_attribution",
-  position: "episode_id,annee,snapshot_id,ouest,sud,est,nord",
-  positionAvecCadre: "episode_id,annee,snapshot_id,ouest,sud,est,nord,cadre_explicite",
   dates: "annee,saison_id,nb_zones,source_titre,source_libelle,source_url",
 } as const;
 
@@ -85,48 +67,6 @@ export type RaisonVide = "configuration" | "indisponible" | "reseau";
 
 export type Resultat<T> = { ok: true; donnees: T } | { ok: false; raison: RaisonVide };
 
-export type Sommet = {
-  id: string | null;
-  titre: string | null;
-  resume: string | null;
-  corps: string | null;
-};
-
-export type Accueil = {
-  intitule: string;
-  description: string | null;
-  saison: string | null;
-  semaine: number | null;
-  debutAnnee: number | null;
-  finAnnee: number | null;
-  sommet: Sommet;
-  jours: JourAffiche[];
-};
-
-export type ReferenceEpisode = {
-  ordre: number;
-  passage: string | null;
-  faitId: string | null;
-  faitEnonce: string | null;
-  sourceId: string | null;
-  sourceTitre: string | null;
-  sourceAuteur: string | null;
-  sourceUrl: string | null;
-  sourceLicence: string | null;
-  sourceAttribution: string | null;
-};
-
-export type PositionEpisode = {
-  annee: number;
-  bbox: [number, number, number, number];
-};
-
-export type CadrageJour = {
-  annee: number | null;
-  bbox: [number, number, number, number];
-  repriseSaison: boolean;
-};
-
 export type DetailZone = {
   noteMethode: string | null;
   sourceLibelle: string | null;
@@ -136,26 +76,6 @@ export type DetailZone = {
   toYear: number | null;
   wikipedia: string | null;
 };
-
-export type VoisinJour = { etat: "ouvert"; id: string; rang: number; titre: string };
-
-export type EpisodeOuvert = {
-  etat: "ouvert";
-  id: string;
-  rang: number;
-  titre: string;
-  resume: string;
-  corps: string;
-  references: ReferenceEpisode[];
-  cadrage: CadrageJour;
-  precedent: VoisinJour | null;
-  suivant: VoisinJour | null;
-};
-
-export type EpisodeLu =
-  | EpisodeOuvert
-  | { etat: "vide" }
-  | { etat: "erreur" };
 
 export type DateCarte = {
   annee: number;
@@ -288,218 +208,6 @@ function entier(valeur: unknown): number | null {
   }
   return null;
 }
-
-function mapperJour(ligne: Ligne): JourSource | null {
-  const id = texte(ligne.episode_id) ?? texte(ligne.id);
-  const rang = entier(ligne.rang);
-  const datePublication = texte(ligne.date_publication);
-  if (!id || rang == null || !datePublication) return null;
-  return {
-    id,
-    rang,
-    titre: texte(ligne.titre) ?? "",
-    resume: texte(ligne.resume) ?? "",
-    datePublication,
-  };
-}
-
-export async function lireAccueil(): Promise<Resultat<Accueil>> {
-  const [accueil, jours] = await Promise.all([
-    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`, undefined, LECTURE_FRAICHE),
-    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`, undefined, LECTURE_FRAICHE),
-  ]);
-
-  if (!accueil.ok && !jours.ok) return accueil;
-  if (!accueil.ok) return { ok: false, raison: accueil.raison };
-
-  const ligne = Array.isArray(accueil.json) ? (accueil.json[0] as Ligne | undefined) : null;
-  if (!ligne) return { ok: false, raison: "indisponible" };
-
-  const intitule = texte(ligne.intitule);
-  if (!intitule) return { ok: false, raison: "indisponible" };
-
-  const bruts = jours.ok && Array.isArray(jours.json) ? (jours.json as Ligne[]) : [];
-  const sources = lignesDeLaQuestion(bruts, texte(ligne.question_id));
-  const joursSources = sources.flatMap((entree) => {
-    const jour = mapperJour(entree);
-    return jour ? [jour] : [];
-  });
-
-  return {
-    ok: true,
-    donnees: {
-      intitule,
-      description: texte(ligne.description),
-      saison: texte(ligne.saison_code),
-      semaine: entier(ligne.semaine),
-      debutAnnee: entier(ligne.debut_annee),
-      finAnnee: entier(ligne.fin_annee),
-      sommet: {
-        id: texte(ligne.sommet_id),
-        titre: texte(ligne.sommet_titre),
-        resume: texte(ligne.sommet_resume),
-        corps: texte(ligne.sommet_corps),
-      },
-      jours: projeterJours(joursSources),
-    },
-  };
-}
-
-function lignesDeLaQuestion(lignes: Ligne[], questionId: string | null): Ligne[] {
-  if (!questionId) return lignes;
-  const filtre = lignes.filter((ligne) => texte(ligne.question_id) === questionId);
-  return filtre.length > 0 ? filtre : lignes;
-}
-
-function mapperReference(ligne: Ligne): ReferenceEpisode | null {
-  const ordre = entier(ligne.ordre);
-  if (ordre == null) return null;
-  return {
-    ordre,
-    passage: texte(ligne.passage),
-    faitId: texte(ligne.fait_id),
-    faitEnonce: texte(ligne.fait_enonce),
-    sourceId: texte(ligne.source_id),
-    sourceTitre: texte(ligne.source_titre),
-    sourceAuteur: texte(ligne.source_auteur),
-    sourceUrl: texte(ligne.source_url),
-    sourceLicence: texte(ligne.source_licence),
-    sourceAttribution: texte(ligne.source_attribution),
-  };
-}
-
-function nombreCoordonnee(valeur: unknown): number | null {
-  return typeof valeur === "number" && Number.isFinite(valeur) ? valeur : entier(valeur);
-}
-
-function mapperPosition(ligne: Ligne | undefined): { annee: number; bbox: [number, number, number, number]; cadreExplicite: boolean } | null {
-  if (!ligne) return null;
-  const annee = entier(ligne.annee);
-  const ouest = nombreCoordonnee(ligne.ouest);
-  const sud = nombreCoordonnee(ligne.sud);
-  const est = nombreCoordonnee(ligne.est);
-  const nord = nombreCoordonnee(ligne.nord);
-  if (annee == null) return null;
-  const bbox =
-    ouest != null && sud != null && est != null && nord != null
-      ? normaliserEmprise(ouest, sud, est, nord)
-      : null;
-  return {
-    annee,
-    bbox: bbox ?? empriseSaison(),
-    cadreExplicite: lireCadreExplicite(ligne.cadre_explicite, "cadre_explicite" in ligne) && bbox != null,
-  };
-}
-
-const POSITION_VIDE = { ok: true as const, json: [] as unknown[] };
-
-async function lirePositionEpisode(id: string) {
-  const filtre = `episode_id=eq.${encodeURIComponent(id)}&limit=1`;
-  const avecCadre = await appeler(
-    `/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.positionAvecCadre}`,
-    undefined,
-    LECTURE_FRAICHE,
-  );
-  if (!avecCadre.ok && positionIndisponible(avecCadre.statut)) return POSITION_VIDE;
-  if (!avecCadre.ok && (avecCadre.statut === 400 || avecCadre.code === "42703" || avecCadre.code === "PGRST204")) {
-    const sansCadre = await appeler(
-      `/rest/v1/${VUES.episodePosition}?${filtre}&select=${COLONNES.position}`,
-      undefined,
-      LECTURE_FRAICHE,
-    );
-    if (!sansCadre.ok && positionIndisponible(sansCadre.statut)) return POSITION_VIDE;
-    return sansCadre;
-  }
-  return avecCadre;
-}
-
-function voisinDepuis(jour: JourAffiche): VoisinJour {
-  return { etat: "ouvert", id: jour.id, rang: jour.rang, titre: jour.titre };
-}
-
-async function lireJourInterne(id: string): Promise<EpisodeLu> {
-  if (!identifiantSur(id)) return { etat: "vide" };
-
-  const [accueil, jours] = await Promise.all([
-    appeler(`/rest/v1/${VUES.accueilSemaine}?select=${COLONNES.accueil}&limit=1`, undefined, LECTURE_FRAICHE),
-    appeler(`/rest/v1/${VUES.semaineJours}?select=${COLONNES.jours}&order=rang`, undefined, LECTURE_FRAICHE),
-  ]);
-
-  if (!jours.ok) return jours.raison === "reseau" || jours.raison === "configuration" ? { etat: "erreur" } : { etat: "vide" };
-  if (!Array.isArray(jours.json)) return { etat: "erreur" };
-
-  const ligneAccueil = accueil.ok && Array.isArray(accueil.json) ? (accueil.json[0] as Ligne | undefined) : undefined;
-  const sources = lignesDeLaQuestion(jours.json as Ligne[], texte(ligneAccueil?.question_id)).flatMap((ligne) => {
-    const jour = mapperJour(ligne);
-    return jour ? [jour] : [];
-  });
-  const affiches = projeterJours(sources);
-  const index = sources.findIndex((jour) => jour.id === id);
-  if (index < 0) return accueil.ok ? { etat: "vide" } : { etat: "erreur" };
-
-  const affiche = affiches[index];
-  if (!affiche) return { etat: "vide" };
-
-  const [episode, references, position] = await Promise.all([
-    appeler(
-      `/rest/v1/${VUES.episodePublie}?id=eq.${encodeURIComponent(id)}&select=${COLONNES.episode}&limit=1`,
-      undefined,
-      LECTURE_FRAICHE,
-    ),
-    appeler(
-      `/rest/v1/${VUES.episodeReferences}?episode_id=eq.${encodeURIComponent(id)}&select=${COLONNES.references}&order=ordre`,
-      undefined,
-      LECTURE_FRAICHE,
-    ),
-    lirePositionEpisode(id),
-  ]);
-
-  if (!episode.ok) return episode.raison === "indisponible" ? { etat: "vide" } : { etat: "erreur" };
-  if (!Array.isArray(episode.json)) return { etat: "erreur" };
-  const ligneEpisode = episode.json[0] as Ligne | undefined;
-  if (!ligneEpisode) return { etat: "vide" };
-  if (!references.ok || !Array.isArray(references.json)) return { etat: "erreur" };
-
-  const titre = texte(ligneEpisode.titre) ?? affiche.titre;
-  const corps = texte(ligneEpisode.corps) ?? "";
-  const refs = (references.json as Ligne[]).flatMap((ligne) => {
-    const ref = mapperReference(ligne);
-    return ref ? [ref] : [];
-  });
-  const positionLigne =
-    position.ok && Array.isArray(position.json) ? (position.json[0] as Ligne | undefined) : undefined;
-  const placee = mapperPosition(positionLigne);
-  const cadrage = placee
-    ? resoudreCadrage({ ...placee, empriseSaison: empriseSaison() })
-    : await cadrageSaison(entier(ligneAccueil?.debut_annee));
-
-  const precedentSource = index > 0 ? sources[index - 1] : null;
-  const suivantSource = index < sources.length - 1 ? sources[index + 1] : null;
-
-  return {
-    etat: "ouvert",
-    id,
-    rang: affiche.rang,
-    titre,
-    resume: texte(ligneEpisode.resume) ?? affiche.resume,
-    corps,
-    references: refs,
-    cadrage,
-    precedent: precedentSource && affiches[index - 1] ? voisinDepuis(affiches[index - 1]) : null,
-    suivant: suivantSource && affiches[index + 1] ? voisinDepuis(affiches[index + 1]) : null,
-  };
-}
-
-async function cadrageSaison(debutAnnee: number | null): Promise<CadrageJour> {
-  const dates = await lireDatesCarte();
-  const annees = dates.ok ? dates.donnees.map((date) => date.annee) : [];
-  const cible = debutAnnee ?? annees[0] ?? null;
-  const annee = cible == null ? null : (anneeChronologiqueLaPlusProche(cible, annees) ?? cible);
-  return { annee, bbox: empriseSaison(), repriseSaison: true };
-}
-
-/** Une lecture par requête. Le corps n'est lu que si l'épisode est dans la vue. */
-export const lireJour = cache(lireJourInterne);
 
 export async function lireDatesCarte(): Promise<Resultat<DateCarte[]>> {
   const reponse = await appeler(`/rest/v1/${VUES.carteDates}?select=${COLONNES.dates}&order=annee`);
@@ -640,15 +348,6 @@ async function lireCoucheDistante(
   const collection = reponse.ok ? extraireCollection(reponse.json) : null;
   if (!collection) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
   return preparerCouche(collection) as FeatureCollection<GeometryLike, ProprietesEntite>;
-}
-
-export async function lireIdsJours(): Promise<string[]> {
-  const reponse = await appeler(`/rest/v1/${VUES.semaineJours}?select=id&order=rang`, undefined, LECTURE_FRAICHE);
-  if (!reponse.ok || !Array.isArray(reponse.json)) return [];
-  return (reponse.json as Ligne[]).flatMap((ligne) => {
-    const id = texte(ligne.id);
-    return id ? [id] : [];
-  });
 }
 
 const cacheDetails = new Map<string, DetailZone | null>();

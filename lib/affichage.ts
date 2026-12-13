@@ -10,6 +10,7 @@ export const FOND_CAUSE = "#EAF4EE";
 export const TEINTES_TYPE: Record<string, string> = {
   personne: "#2F5D8A",
   peuple: "#3E6F9E",
+  organisation: "#1E4568",
   institution: "#1E4568",
   lieu: "#4C7EAA",
 };

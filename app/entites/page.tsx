@@ -6,9 +6,10 @@ import { listeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { EtiquettesDimensions } from "@/components/etiquettes-dimensions";
 import { DIMENSIONS } from "@/lib/dimensions";
+import { dateAffichee } from "@/lib/annees";
 import { TAILLE_PAGE, lienPage, lireFiltresListe, libelleEpoque, requeteEntites } from "@/lib/fiches";
 
-export const metadata: Metadata = { title: "Entités", description: "Personnes, lieux, peuples et institutions." };
+export const metadata: Metadata = { title: "Entités", description: "Personnes, lieux, peuples et organisations." };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -43,7 +44,7 @@ async function Liste({ searchParams }: Props) {
         <Champ label="Type">
           <select name="type" defaultValue={filtres.types.join(",")} className={champ}>
             <option value="">Tous</option>
-            {["personne", "lieu", "peuple", "institution"].map((type) => (
+            {["personne", "lieu", "peuple", "organisation"].map((type) => (
               <option key={type} value={type}>
                 {type}
               </option>
@@ -102,15 +103,15 @@ async function Liste({ searchParams }: Props) {
                 <Link href={`/entites/${id}`} className="font-serif text-lg text-mer underline-offset-2 hover:underline">
                   {String(ligne.titre ?? "")}
                 </Link>
-                <span className="text-sm text-mute"> · {String(ligne.type ?? "")}</span>
+                <span className="text-sm text-mute"> · {ligne.type === "institution" ? "organisation" : String(ligne.type ?? "")}</span>
                 {typeof ligne.description_courte === "string" ? <p className="mt-1 text-sm leading-relaxed">{ligne.description_courte}</p> : null}
-                {typeof ligne.date_libelle === "string" ? <span className="text-sm text-mute"> · {ligne.date_libelle}</span> : null}
-                {!ligne.date_libelle ? (
-                  <span className="text-sm text-mute">
-                    {" "}
-                    · {libelleEpoque(null, nombre(ligne.debut_annee), nombre(ligne.fin_annee))}
-                  </span>
-                ) : null}
+                <span className="text-sm text-mute">
+                  {" "}
+                  · {dateAffichee(
+                    typeof ligne.date_libelle === "string" ? ligne.date_libelle : libelleEpoque(null, nombre(ligne.debut_annee), nombre(ligne.fin_annee)),
+                    ligne.approximatif === true,
+                  )}
+                </span>
                 <EtiquettesDimensions
                   dimensions={dimensions}
                   principale={typeof ligne.dimension_principale === "string" ? ligne.dimension_principale : null}

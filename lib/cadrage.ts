@@ -21,7 +21,7 @@ export function normaliserEmprise(ouest: number, sud: number, est: number, nord:
   return [ouest, sud, estCorrige, nord];
 }
 
-/** 401 ou 403 sur v_episode_position : pas de position, repli saison, sans échec. */
+/** 401 ou 403 : pas de position, repli saison, sans échec. */
 export function positionIndisponible(statut: number): boolean {
   return statut === 401 || statut === 403;
 }

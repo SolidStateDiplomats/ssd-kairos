@@ -1,3 +1,10 @@
+/** Préfixe « vers » quand la date est marquée approximative, sans le doubler. */
+export function dateAffichee(libelle: string | null, approximatif: boolean): string | null {
+  if (!libelle) return null;
+  if (!approximatif || /^(vers|env\.)\b/i.test(libelle)) return libelle;
+  return `vers ${libelle}`;
+}
+
 /** Année affichée : « 196 av. J.-C. » si elle est négative, nombre nu sinon (« 50 », « 121 »). */
 export function formaterAnnee(annee: number): string {
   if (!Number.isFinite(annee)) return "—";

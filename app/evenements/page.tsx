@@ -5,6 +5,7 @@ import { listeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { EtiquettesDimensions } from "@/components/etiquettes-dimensions";
 import { DIMENSIONS } from "@/lib/dimensions";
+import { dateAffichee } from "@/lib/annees";
 import { TAILLE_PAGE, lienPage, lireFiltresListe, requeteEvenements } from "@/lib/fiches";
 
 export const metadata: Metadata = { title: "Événements", description: "Événements publiés." };
@@ -93,7 +94,9 @@ async function Liste({ searchParams }: Props) {
                 <Link href={`/evenements/${id}`} className="font-serif text-lg text-mer underline-offset-2 hover:underline">
                   {String(ligne.titre ?? "")}
                 </Link>
-                {typeof ligne.date_libelle === "string" ? <p className="text-sm text-terre">{ligne.date_libelle}</p> : null}
+                {typeof ligne.date_libelle === "string" ? (
+                  <p className="text-sm text-terre">{dateAffichee(ligne.date_libelle, ligne.approximatif === true)}</p>
+                ) : null}
                 {typeof ligne.description_courte === "string" ? <p className="mt-1 text-sm leading-relaxed">{ligne.description_courte}</p> : null}
                 <EtiquettesDimensions
                   dimensions={dimensions}

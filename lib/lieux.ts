@@ -107,21 +107,6 @@ export function empriseLieux(couche: CoucheLieux): [number, number, number, numb
   return [ouest, sud, est, nord];
 }
 
-export async function lireLieuxEpisode(
-  episodeId: string,
-  lire: (chemin: string) => Promise<Lecture> = lireParDefaut,
-): Promise<CoucheLieux> {
-  if (!UUID.test(episodeId)) return LIEUX_VIDES;
-  const filtre = `episode_id=eq.${encodeURIComponent(episodeId)}`;
-  const [lieux, trajets] = await Promise.all([
-    lire(`/rest/v1/v_element_lieux?select=${COLONNES_LIEUX}&${filtre}&order=ordre.asc`),
-    lire(`/rest/v1/v_element_trajet?select=${COLONNES_TRAJET}&${filtre}&order=ordre.asc`),
-  ]);
-  const lignesLieux = lieux.etat === "ok" ? lieux.lignes : [];
-  const lignesTrajets = trajets.etat === "ok" ? trajets.lignes : [];
-  return assembler(lignesLieux, lignesTrajets);
-}
-
 function assembler(lignesLieux: Ligne[], lignesTrajets: Ligne[]): CoucheLieux {
   const noms = new Map<string, string>();
   const points = new Map<string, { latitude: number; longitude: number }>();

@@ -1,8 +1,8 @@
 export function IconeType({ type }: { type: string | null }) {
-  const cle = type ?? "lieu";
+  const cle = type === "institution" ? "organisation" : (type ?? "lieu");
   return (
     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-entite" aria-hidden>
-      {cle === "personne" ? <Personne /> : cle === "peuple" ? <Peuple /> : cle === "institution" ? <Institution /> : <Lieu />}
+      {cle === "personne" ? <Personne /> : cle === "peuple" ? <Peuple /> : cle === "organisation" ? <Organisation /> : <Lieu />}
     </span>
   );
 }
@@ -46,7 +46,7 @@ function Peuple() {
   );
 }
 
-function Institution() {
+function Organisation() {
   return (
     <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
       <path d="M3 19.5h18V21H3zM5 18V11h2.4v7H5zm5.8 0V9.5h2.4V18h-2.4zM16.6 18V12H19v6h-2.4zM2 9.5 12 3l10 6.5V11H2z" />

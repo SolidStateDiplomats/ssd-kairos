@@ -4,7 +4,7 @@ function propre(valeur: string | null | undefined): string | null {
 }
 
 /**
- * Époque et région telles que `v_questions` les publie.
+ * Époque et région publiées.
  * Une valeur absente ou vide ne s'affiche pas, pas même un tiret.
  * Les années ne servent pas de repli.
  */

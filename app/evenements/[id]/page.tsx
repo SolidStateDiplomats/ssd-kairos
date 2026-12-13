@@ -10,6 +10,7 @@ import { Frise } from "@/components/frise";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { nomVisible } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
+import { dateAffichee } from "@/lib/annees";
 import { geometrieAffichee, libelleEpoque, participantsDepuis, sourcesDepuis, sujetsLiensDepuis, themesDepuis } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
@@ -19,7 +20,7 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { fiche } = await evenementEnCache((await params).id);
+  const fiche = await evenementEnCache((await params).id);
   return { title: texte(fiche?.titre) ?? "Introuvable" };
 }
 
@@ -32,7 +33,7 @@ export default function PageEvenement({ params }: Props) {
 }
 
 async function Fiche({ params }: Props) {
-  const { fiche, causes, consequences } = await evenementEnCache((await params).id);
+  const fiche = await evenementEnCache((await params).id);
   if (!fiche || !texte(fiche.titre)) notFound();
   const titre = texte(fiche.titre)!;
   const participants = participantsDepuis(fiche.participants);
@@ -48,7 +49,10 @@ async function Fiche({ params }: Props) {
         : [],
     ),
   ];
-  const epoque = texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee));
+  const epoque = dateAffichee(
+    texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee)),
+    fiche.approximatif === true,
+  );
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="font-serif text-4xl leading-tight">{titre}</h1>
@@ -69,59 +73,8 @@ async function Fiche({ params }: Props) {
         debut={entier(fiche.debut_annee)}
         fin={entier(fiche.fin_annee)}
         date={epoque}
-        causes={causes}
         participants={participants}
       />
-      <section className="mt-10" aria-label="Chaîne causale">
-        <h2 className="font-serif text-2xl">Chaîne causale</h2>
-        <div className="mt-4 grid grid-cols-1 items-stretch gap-3 lg:grid-cols-3">
-          <div className="rounded-2xl bg-cause-fond p-4">
-            <h3 className="font-serif text-lg text-cause">Causes</h3>
-            {causes.length === 0 ? (
-              <p className="mt-2 text-sm text-mute">Contenu en préparation.</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {causes.map((cause) => (
-                  <li key={texte(cause.cause_id) ?? nomVisible(cause.titre)} className="text-sm">
-                    {texte(cause.evenement_cause_id) ? (
-                      <Link href={`/evenements/${texte(cause.evenement_cause_id)}`} className="font-medium text-cause underline-offset-2 hover:underline">
-                        {nomVisible(cause.evenement_cause_titre, nomVisible(cause.titre, "Cause"))}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-cause">{nomVisible(cause.titre, "Cause")}</span>
-                    )}
-                    <span className="px-1 text-cause" aria-hidden>→</span>
-                    {texte(cause.texte) ? <p className="mt-1 leading-relaxed">{texte(cause.texte)}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="rounded-2xl border-4 border-evenement bg-evenement-fond p-4">
-            <p className="text-xs uppercase tracking-wide text-evenement">Événement</p>
-            <p className="mt-1 font-serif text-xl">{titre}</p>
-            {epoque ? <p className="text-sm text-mute">{epoque}</p> : null}
-          </div>
-          <div className="rounded-2xl bg-cause-fond p-4">
-            <h3 className="font-serif text-lg text-cause">Conséquences</h3>
-            {consequences.length === 0 ? (
-              <p className="mt-2 text-sm text-mute">Contenu en préparation.</p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {consequences.map((suite) => (
-                  <li key={texte(suite.cause_id) ?? texte(suite.evenement_id)} className="text-sm">
-                    <span className="text-cause" aria-hidden>→ </span>
-                    <Link href={`/evenements/${texte(suite.evenement_id)}`} className="font-medium text-cause underline-offset-2 hover:underline">
-                      {nomVisible(suite.evenement_titre, "Événement")}
-                    </Link>
-                    {texte(suite.texte) ? <p className="mt-1 leading-relaxed">{texte(suite.texte)}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </section>
       <section className="mt-10">
         <h2 className="font-serif text-2xl">Participants</h2>
         {participants.length === 0 ? (
@@ -153,7 +106,6 @@ function FriseEvenement({
   debut,
   fin,
   date,
-  causes,
   participants,
 }: {
   id: string;
@@ -161,7 +113,6 @@ function FriseEvenement({
   debut: number | null;
   fin: number | null;
   date: string | null;
-  causes: readonly LigneCause[];
   participants: readonly { id: string; titre: string; debutAnnee: number | null; finAnnee: number | null }[];
 }) {
   const point =
@@ -197,25 +148,15 @@ function FriseEvenement({
           },
         ],
   );
-  const liens = causes.flatMap((cause) => {
-    const annee = entier(cause.debut_annee) ?? entier(cause.evenement_cause_debut_annee);
-    const vers = debut;
-    const causeId = texte(cause.cause_id);
-    const libelle = nomVisible(cause.evenement_cause_titre, nomVisible(cause.titre, ""));
-    if (annee == null || vers == null || !causeId || !libelle) return [];
-    return [{ id: causeId, de: annee, vers, titre: libelle, href: texte(cause.evenement_cause_id) ? `/evenements/${texte(cause.evenement_cause_id)}` : `/evenements/${id}` }];
-  });
-  const annees = [...point.flatMap((item) => [item.debut, item.fin]), ...barres.flatMap((item) => [item.debut, item.fin]), ...liens.flatMap((lien) => [lien.de, lien.vers])];
+  const annees = [...point.flatMap((item) => [item.debut, item.fin]), ...barres.flatMap((item) => [item.debut, item.fin])];
   if (annees.length === 0) return null;
   return (
     <>
       <h2 className="mt-10 font-serif text-2xl">Frise</h2>
-      <Frise debut={Math.min(...annees)} fin={Math.max(...annees)} barres={barres} points={point} liens={liens} titreBarres="Participants" />
+      <Frise debut={Math.min(...annees)} fin={Math.max(...annees)} barres={barres} points={point} titreBarres="Participants" />
     </>
   );
 }
-
-type LigneCause = Record<string, unknown>;
 
 function texte(valeur: unknown): string | null {
   if (typeof valeur !== "string") return null;

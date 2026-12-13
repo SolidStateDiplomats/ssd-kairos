@@ -2,10 +2,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { VERSION_LECTURE } from "@/lib/donnees";
 import type { Ligne, PageListe, ThemeFiche } from "@/lib/fiches";
 import {
-  lireCauses,
-  lireConsequences,
   lireCarteSujet,
-  lireCausesSujet,
   lireConnexionsSujet,
   lireEntite,
   lireEvenement,
@@ -43,21 +40,19 @@ export async function sujetEnCache(id: string): Promise<{
   evenements: Ligne[];
   carte: Ligne[];
   frise: Ligne[];
-  causes: Ligne[];
   connexions: Ligne[];
 }> {
   "use cache";
   marquer();
-  const [sujet, entites, evenements, carte, frise, causes, connexions] = await Promise.all([
+  const [sujet, entites, evenements, carte, frise, connexions] = await Promise.all([
     lireSujet(id),
     lireSujetEntites(id),
     lireSujetEvenements(id),
     lireCarteSujet(id),
     lireFriseSujet(id),
-    lireCausesSujet(id),
     lireConnexionsSujet(id),
   ]);
-  return { sujet, entites, evenements, carte, frise, causes, connexions };
+  return { sujet, entites, evenements, carte, frise, connexions };
 }
 
 export async function entiteEnCache(id: string): Promise<Ligne | null> {
@@ -66,11 +61,10 @@ export async function entiteEnCache(id: string): Promise<Ligne | null> {
   return lireEntite(id);
 }
 
-export async function evenementEnCache(id: string): Promise<{ fiche: Ligne | null; causes: Ligne[]; consequences: Ligne[] }> {
+export async function evenementEnCache(id: string): Promise<Ligne | null> {
   "use cache";
   marquer();
-  const [fiche, causes, consequences] = await Promise.all([lireEvenement(id), lireCauses(id), lireConsequences(id)]);
-  return { fiche, causes, consequences };
+  return lireEvenement(id);
 }
 
 export async function listeEnCache(chemin: string): Promise<PageListe<Ligne>> {

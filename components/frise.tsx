@@ -3,12 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { formaterAnnee } from "@/lib/annees";
-import { COULEUR_CAUSE, COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, type ElementPose } from "@/lib/affichage";
+import { COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, type ElementPose } from "@/lib/affichage";
 import { largeurAffichee, periodeAvecMarge, poserBarres, poserPoints, roleEntite, xDepuis } from "@/lib/frise-placement";
 
 const OR = "#C4A35A";
-
-export type LienFrise = { id: string; de: number; vers: number; titre: string; href: string };
 
 export type FriseProps = {
   debut: number;
@@ -21,7 +19,6 @@ export type FriseProps = {
   entites?: readonly ElementPose[];
   /** Événements d'un sujet : dans la piste, ou en marge s'ils sont hors période. */
   evenements?: readonly ElementPose[];
-  liens?: readonly LienFrise[];
   titreBarres?: string;
   titrePoints?: string;
   couleurBarres?: string;
@@ -35,7 +32,6 @@ export function Frise({
   points = [],
   entites = [],
   evenements = [],
-  liens = [],
   titreBarres = "Périodes",
   titrePoints = "Événements",
   couleurBarres = COULEUR_ENTITE,
@@ -77,7 +73,6 @@ export function Frise({
             {pointsPoses.length > 0 ? (
               <CouloirPoints elements={pointsPoses} debut={echelle.debut} fin={echelle.fin} largeur={largeur} titre={titrePoints} />
             ) : null}
-            {liens.length > 0 ? <CouloirCauses largeur={largeur} debut={echelle.debut} fin={echelle.fin} liens={liens} /> : null}
           </>
         )}
       </Piste>
@@ -288,28 +283,6 @@ function PointNom({
       {element.cle ? <Etoile /> : null}
       <span className="truncate">{pose.libelle}</span>
     </Link>
-  );
-}
-
-function CouloirCauses({ largeur, debut, fin, liens }: { largeur: number; debut: number; fin: number; liens: readonly LienFrise[] }) {
-  return (
-    <div className="relative mt-2 h-24 rounded-2xl border border-ligne bg-cause-fond" data-couloir="Causes">
-      <p className="absolute left-2 top-1 text-[11px] font-medium text-cause">Causes</p>
-      <svg className="absolute inset-x-0 bottom-1 h-16 w-full" viewBox={`0 0 ${largeur} 64`} role="img" aria-label="Liens de cause à effet">
-        {liens.map((lien) => {
-          const x1 = xDepuis(lien.de, debut, fin, largeur);
-          const x2 = xDepuis(lien.vers, debut, fin, largeur);
-          const creux = Math.max(16, Math.min(52, Math.abs(x2 - x1) / 3));
-          return (
-            <a key={lien.id} href={lien.href}>
-              <path d={`M ${x1} 58 Q ${(x1 + x2) / 2} ${58 - creux} ${x2} 58`} fill="none" stroke={COULEUR_CAUSE} strokeWidth="2" vectorEffect="non-scaling-stroke">
-                <title>{lien.titre}</title>
-              </path>
-            </a>
-          );
-        })}
-      </svg>
-    </div>
   );
 }
 

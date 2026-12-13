@@ -44,18 +44,6 @@ export async function lireEvenement(id: string): Promise<Ligne | null> {
   return lecture.lignes[0] ?? null;
 }
 
-export async function lireCauses(id: string): Promise<Ligne[]> {
-  const lecture = await lire(
-    `/rest/v1/v_evenement_cause?select=*&evenement_id=eq.${encodeURIComponent(id)}&order=ordre.asc.nullslast`,
-  );
-  return lecture.lignes;
-}
-
-export async function lireConsequences(id: string): Promise<Ligne[]> {
-  const lecture = await lire(`/rest/v1/v_evenement_cause?select=*&evenement_cause_id=eq.${encodeURIComponent(id)}`);
-  return lecture.lignes;
-}
-
 export async function lireConnexionsSujet(id: string): Promise<Ligne[]> {
   const lecture = await lire(
     `/rest/v1/v_sujet_connexion?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=relation.asc,source_titre.asc`,
@@ -70,11 +58,6 @@ export async function lireCarteSujet(id: string): Promise<Ligne[]> {
 
 export async function lireFriseSujet(id: string): Promise<Ligne[]> {
   const lecture = await lire(`/rest/v1/v_sujet_frise?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=tri_debut.asc.nullslast`);
-  return lecture.lignes;
-}
-
-export async function lireCausesSujet(id: string): Promise<Ligne[]> {
-  const lecture = await lire(`/rest/v1/v_sujet_cause?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=ordre.asc.nullslast`);
   return lecture.lignes;
 }
 
