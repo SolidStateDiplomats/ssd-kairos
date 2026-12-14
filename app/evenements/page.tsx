@@ -6,6 +6,7 @@ import { AttenteContenu } from "@/components/attente-contenu";
 import { EtiquettesDimensions } from "@/components/etiquettes-dimensions";
 import { DIMENSIONS } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
+import { TexteInterp } from "@/lib/interp";
 import { TAILLE_PAGE, lienPage, lireFiltresListe, requeteEvenements } from "@/lib/fiches";
 
 export const metadata: Metadata = { title: "Événements", description: "Événements publiés." };
@@ -92,12 +93,16 @@ async function Liste({ searchParams }: Props) {
             return (
               <li key={id} className="rounded-xl border border-ligne bg-ciel px-4 py-3">
                 <Link href={`/evenements/${id}`} className="font-serif text-lg text-mer underline-offset-2 hover:underline">
-                  {String(ligne.titre ?? "")}
+                  <TexteInterp texte={String(ligne.titre ?? "")} />
                 </Link>
                 {typeof ligne.date_libelle === "string" ? (
                   <p className="text-sm text-terre">{dateAffichee(ligne.date_libelle, ligne.approximatif === true)}</p>
                 ) : null}
-                {typeof ligne.description_courte === "string" ? <p className="mt-1 text-sm leading-relaxed">{ligne.description_courte}</p> : null}
+                {typeof ligne.description_courte === "string" ? (
+                  <p className="mt-1 text-sm leading-relaxed">
+                    <TexteInterp texte={ligne.description_courte} />
+                  </p>
+                ) : null}
                 <EtiquettesDimensions
                   dimensions={dimensions}
                   principale={typeof ligne.dimension_principale === "string" ? ligne.dimension_principale : null}

@@ -45,6 +45,14 @@ html {
   scroll-margin-top: 8.5rem;
 }
 
+.interp {
+  font-style: italic;
+  color: var(--color-mute);
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
 body {
   margin: 0;
   min-height: 100%;

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { COULEUR_ENTITE, COULEUR_EVENEMENT, pointDepuis, type MarqueurCarte } from "@/lib/affichage";
 import { chargerLeaflet } from "@/components/leaflet-chargeur";
+import { htmlInterp } from "@/lib/interp";
 
 export type { MarqueurCarte };
 
@@ -63,7 +64,7 @@ export function CarteGeo({
               fillOpacity: 0.95,
             }),
         });
-        couche.bindTooltip(feature.titre, { sticky: true });
+        couche.bindTooltip(htmlInterp(feature.titre), { sticky: true });
         if (feature.href) {
           couche.on("click", () => {
             window.location.assign(feature.href as string);

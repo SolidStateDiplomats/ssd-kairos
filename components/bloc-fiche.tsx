@@ -1,14 +1,21 @@
 import Link from "next/link";
 import { paragraphe, type LienSujet, type LienTheme, type SourceFiche } from "@/lib/fiches";
+import { TexteInterp } from "@/lib/interp";
 
 export function Descriptions({ courte, longue }: { courte: string | null; longue: string | null }) {
   const blocs = paragraphe(longue);
   if (!courte && blocs.length === 0) return null;
   return (
     <div className="mt-4 max-w-[70ch] space-y-4 leading-relaxed">
-      {courte ? <p className="text-lg">{courte}</p> : null}
-      {blocs.map((bloc) => (
-        <p key={bloc.slice(0, 32)}>{bloc}</p>
+      {courte ? (
+        <p className="text-lg">
+          <TexteInterp texte={courte} />
+        </p>
+      ) : null}
+      {blocs.map((bloc, index) => (
+        <p key={index}>
+          <TexteInterp texte={bloc} />
+        </p>
       ))}
     </div>
   );
@@ -47,7 +54,7 @@ export function LiensThemesSujets({ themes, sujets }: { themes: readonly LienThe
           {themes.map((theme) => (
             <li key={theme.id}>
               <Link href={`/themes/${theme.id}`} className="text-mer underline-offset-2 hover:underline">
-                {theme.titre}
+                <TexteInterp texte={theme.titre} />
               </Link>
             </li>
           ))}
@@ -59,7 +66,7 @@ export function LiensThemesSujets({ themes, sujets }: { themes: readonly LienThe
             <li key={sujet.id}>
               <Link href={`/sujets/${sujet.id}`} className="text-mer underline-offset-2 hover:underline">
                 {sujet.rang != null ? `Sujet ${sujet.rang} · ` : ""}
-                {sujet.titre}
+                <TexteInterp texte={sujet.titre} />
               </Link>
             </li>
           ))}

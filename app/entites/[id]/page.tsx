@@ -9,6 +9,7 @@ import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
 import { dateAffichee } from "@/lib/annees";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import {
@@ -28,7 +29,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const fiche = await entiteEnCache((await params).id);
-  return { title: texte(fiche?.titre) ?? "Introuvable" };
+  return { title: sansInterp(texte(fiche?.titre)) || "Introuvable" };
 }
 
 export default function PageEntite({ params }: Props) {
@@ -54,7 +55,9 @@ async function Fiche({ params }: Props) {
   return (
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <p className="text-sm text-terre">{typeEntite(texte(ligne.type))}</p>
-      <h1 className="mt-1 font-serif text-4xl leading-tight">{titre}</h1>
+      <h1 className="mt-1 font-serif text-4xl leading-tight">
+        <TexteInterp texte={titre} />
+      </h1>
       {epoque ? <p className="mt-2 text-sm text-mute">{epoque}</p> : null}
       <EtiquettesDimensions dimensions={lireDimensions(ligne.dimensions)} principale={lireDimensionPrincipale(ligne.dimension_principale)} />
       <MarqueFiabilite valeur={texte(ligne.fiabilite)} />
@@ -78,7 +81,7 @@ async function Fiche({ params }: Props) {
             {evenements.map((evenement) => (
               <li key={evenement.id}>
                 <Link href={`/evenements/${evenement.id}`} className="font-serif text-lg text-mer underline-offset-2 hover:underline">
-                  {evenement.titre}
+                  <TexteInterp texte={evenement.titre} />
                 </Link>
                 {evenement.dateLibelle ? <span className="text-sm text-mute"> · {evenement.dateLibelle}</span> : null}
                 {evenement.role ? <span className="text-sm text-mute"> · {libelleRole(evenement.role)}</span> : null}

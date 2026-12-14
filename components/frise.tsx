@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formaterAnnee } from "@/lib/annees";
 import { COULEUR_ENTITE, COULEUR_EVENEMENT, graduations, type ElementPose } from "@/lib/affichage";
 import { largeurAffichee, periodeAvecMarge, poserBarres, poserPoints, roleEntite, xDepuis } from "@/lib/frise-placement";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 
 const OR = "#C4A35A";
 
@@ -56,9 +57,9 @@ export function Frise({
           <ul className="mt-2 flex flex-wrap gap-2">
             {puces.map((element) => (
               <li key={element.id}>
-                <Link href={element.href} title={element.date || element.titre} className="inline-flex items-center gap-1 rounded-full bg-entite-fond px-3 py-1 text-sm text-entite">
+                <Link href={element.href} title={sansInterp(element.date || element.titre)} className="inline-flex items-center gap-1 rounded-full bg-entite-fond px-3 py-1 text-sm text-entite">
                   {element.cle ? <Etoile /> : null}
-                  {element.titre}
+                  <TexteInterp texte={element.titre} />
                 </Link>
               </li>
             ))}
@@ -189,8 +190,8 @@ function CouloirBarres({
           <Link
             key={element.id}
             href={element.href}
-            title={info}
-            data-libelle={element.titre}
+            title={sansInterp(info)}
+            data-libelle={sansInterp(element.titre)}
             className="absolute flex h-6 items-center overflow-hidden rounded-full px-2 text-[11px] text-white"
             style={{
               left: pose.x,
@@ -201,7 +202,9 @@ function CouloirBarres({
             }}
           >
             {element.cle ? <Etoile /> : null}
-            <span className="truncate">{pose.libelle}</span>
+            <span className="truncate">
+              <TexteInterp texte={element.titre} />
+            </span>
           </Link>
         );
       })}
@@ -261,8 +264,8 @@ function PointNom({
           <ul className="absolute z-30 mt-1 w-64 rounded-xl border border-ligne bg-papier p-2 text-xs shadow-md">
             {pose.grappe.map((index) => (
               <li key={voisins[index].id}>
-                <Link href={voisins[index].href} title={voisins[index].description ?? voisins[index].titre} className="text-evenement underline-offset-2 hover:underline">
-                  {voisins[index].titre}
+                <Link href={voisins[index].href} title={sansInterp(voisins[index].description ?? voisins[index].titre)} className="text-evenement underline-offset-2 hover:underline">
+                  <TexteInterp texte={voisins[index].titre} />
                 </Link>
               </li>
             ))}
@@ -274,14 +277,16 @@ function PointNom({
   return (
     <Link
       href={element.href}
-      title={info}
+      title={sansInterp(info)}
       data-libelle={pose.libelle}
       className="absolute flex max-w-full items-center gap-1 text-[11px] text-encre"
       style={{ left: pose.x, top: `${1.45 + pose.ligne * 2.05}rem` }}
     >
       <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COULEUR_EVENEMENT, boxShadow: element.cle ? `0 0 0 2px ${OR}` : undefined }} />
       {element.cle ? <Etoile /> : null}
-      <span className="truncate">{pose.libelle}</span>
+      <span className="truncate">
+        <TexteInterp texte={element.titre} />
+      </span>
     </Link>
   );
 }
@@ -292,9 +297,9 @@ function Marges({ elements, cote }: { elements: readonly ElementPose[]; cote: "a
     <ul className={`mt-2 flex flex-wrap gap-2 ${cote === "apres" ? "justify-end" : ""}`}>
       {elements.map((element) => (
         <li key={element.id}>
-          <Link href={element.href} title={[element.titre, element.description].filter(Boolean).join(" — ")} className="text-xs text-evenement underline-offset-2 hover:underline">
+          <Link href={element.href} title={sansInterp([element.titre, element.description].filter(Boolean).join(" — "))} className="text-xs text-evenement underline-offset-2 hover:underline">
             {cote === "avant" ? "← " : ""}
-            {element.titre}
+            <TexteInterp texte={element.titre} />
             {element.date ? ` · ${element.date}` : ""}
             {cote === "apres" ? " →" : ""}
           </Link>

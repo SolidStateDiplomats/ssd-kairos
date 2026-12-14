@@ -8,6 +8,7 @@ import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
 import { nomVisible, type ElementPose } from "@/lib/affichage";
 import { altVisuel, libelleEpoque, paragraphe } from "@/lib/fiches";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -17,7 +18,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const theme = await themeEnCache((await params).id);
-  return { title: theme?.titre ?? "Introuvable" };
+  return { title: sansInterp(theme?.titre) || "Introuvable" };
 }
 
 export default function PageTheme({ params }: Props) {
@@ -36,14 +37,20 @@ async function Theme({ params }: Props) {
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       {theme.visuelUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={theme.visuelUrl} alt={altVisuel(theme.visuelAlt, theme.titre)} className="aspect-video w-full rounded-2xl bg-papier object-contain" />
+        <img src={theme.visuelUrl} alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))} className="aspect-video w-full rounded-2xl bg-papier object-contain" />
       ) : null}
-      <h1 className="mt-4 font-serif text-4xl leading-tight">{theme.titre}</h1>
-      {theme.accroche ? <p className="mt-3 text-lg text-mute">{theme.accroche}</p> : null}
+      <h1 className="mt-4 font-serif text-4xl leading-tight">
+        <TexteInterp texte={theme.titre} />
+      </h1>
+      {theme.accroche ? (
+        <p className="mt-3 text-lg text-mute">
+          <TexteInterp texte={theme.accroche} />
+        </p>
+      ) : null}
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
-      {paragraphe(theme.description).map((bloc) => (
-        <p key={bloc.slice(0, 24)} className="mt-4 leading-relaxed">
-          {bloc}
+      {paragraphe(theme.description).map((bloc, index) => (
+        <p key={index} className="mt-4 leading-relaxed">
+          <TexteInterp texte={bloc} />
         </p>
       ))}
       <CarteAffichee
@@ -65,8 +72,14 @@ async function Theme({ params }: Props) {
             <li key={sujet.id}>
               <Link href={`/sujets/${sujet.id}`} className="block rounded-xl border border-ligne bg-ciel px-4 py-3">
                 <span className="text-sm text-terre">{sujet.rang != null ? `Sujet ${sujet.rang}` : "Sujet"}</span>
-                <span className="mt-1 block font-serif text-xl">{sujet.titre}</span>
-                {sujet.accroche ? <span className="mt-1 block text-sm text-mute">{sujet.accroche}</span> : null}
+                <span className="mt-1 block font-serif text-xl">
+                  <TexteInterp texte={sujet.titre} />
+                </span>
+                {sujet.accroche ? (
+                  <span className="mt-1 block text-sm text-mute">
+                    <TexteInterp texte={sujet.accroche} />
+                  </span>
+                ) : null}
                 <span className="mt-1 block text-sm text-terre">
                   {libelleEpoque(sujet.epoqueLibelle, sujet.debutAnnee, sujet.finAnnee)}
                 </span>

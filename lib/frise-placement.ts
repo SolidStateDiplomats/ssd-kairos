@@ -1,4 +1,5 @@
 import type { ElementPose } from "./affichage.ts";
+import { sansInterp } from "./interp.ts";
 
 export const MAX_LIGNES_POINTS = 5;
 
@@ -69,7 +70,7 @@ export function poserBarres(
   largeur: number,
 ): PoseBarre[] {
   const prepares = barres.map((barre) => {
-    const libelle = libelleCourt(barre.titre, 42);
+    const libelle = libelleCourt(sansInterp(barre.titre), 42);
     const x = xDepuis(barre.debut, debut, fin, largeur);
     const w = Math.max(8, xDepuis(Math.max(barre.fin, barre.debut), debut, fin, largeur) - x);
     return { ...barre, libelle, x, w, nomDedans: true, occupeDebut: barre.debut, occupeFin: Math.max(barre.fin, barre.debut) };
@@ -98,7 +99,7 @@ export function poserPoints(
   const enAttente: typeof ordre = [];
   for (const point of ordre) {
     const x = ((point.annee - debut) / span) * largeur;
-    const libelle = libelleCourt(point.titre, 34);
+    const libelle = libelleCourt(sansInterp(point.titre), 34);
     const large = largeurLibelle(libelle);
     const gauche = Math.max(4, Math.min(x + 10, largeur - 4 - large));
     let ligne = bords.findIndex((bord) => gauche >= bord + 8);

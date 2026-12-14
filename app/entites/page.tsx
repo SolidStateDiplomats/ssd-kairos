@@ -7,6 +7,7 @@ import { AttenteContenu } from "@/components/attente-contenu";
 import { EtiquettesDimensions } from "@/components/etiquettes-dimensions";
 import { DIMENSIONS } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
+import { TexteInterp } from "@/lib/interp";
 import { TAILLE_PAGE, lienPage, lireFiltresListe, libelleEpoque, requeteEntites } from "@/lib/fiches";
 
 export const metadata: Metadata = { title: "Entités", description: "Personnes, lieux, peuples et organisations." };
@@ -101,10 +102,14 @@ async function Liste({ searchParams }: Props) {
             return (
               <li key={id} className="rounded-xl border border-ligne bg-ciel px-4 py-3">
                 <Link href={`/entites/${id}`} className="font-serif text-lg text-mer underline-offset-2 hover:underline">
-                  {String(ligne.titre ?? "")}
+                  <TexteInterp texte={String(ligne.titre ?? "")} />
                 </Link>
                 <span className="text-sm text-mute"> · {ligne.type === "institution" ? "organisation" : String(ligne.type ?? "")}</span>
-                {typeof ligne.description_courte === "string" ? <p className="mt-1 text-sm leading-relaxed">{ligne.description_courte}</p> : null}
+                {typeof ligne.description_courte === "string" ? (
+                  <p className="mt-1 text-sm leading-relaxed">
+                    <TexteInterp texte={ligne.description_courte} />
+                  </p>
+                ) : null}
                 <span className="text-sm text-mute">
                   {" "}
                   · {dateAffichee(

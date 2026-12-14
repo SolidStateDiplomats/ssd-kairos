@@ -5,6 +5,7 @@ import { AttenteContenu } from "@/components/attente-contenu";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
 import { altVisuel, libelleEpoque, type ThemeFiche } from "@/lib/fiches";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 
 export default function PageAccueil() {
   return (
@@ -74,10 +75,16 @@ function CarteTheme({ theme }: { theme: ThemeFiche }) {
       <Link href={`/themes/${theme.id}`} className="block rounded-2xl border border-ligne bg-ciel px-4 py-4">
         {theme.visuelUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={theme.visuelUrl} alt={altVisuel(theme.visuelAlt, theme.titre)} className="mb-3 aspect-video w-full rounded-xl bg-papier object-contain" />
+          <img src={theme.visuelUrl} alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))} className="mb-3 aspect-video w-full rounded-xl bg-papier object-contain" />
         ) : null}
-        <span className="block font-serif text-2xl leading-snug">{theme.titre}</span>
-        {theme.accroche ? <span className="mt-2 block text-mute">{theme.accroche}</span> : null}
+        <span className="block font-serif text-2xl leading-snug">
+          <TexteInterp texte={theme.titre} />
+        </span>
+        {theme.accroche ? (
+          <span className="mt-2 block text-mute">
+            <TexteInterp texte={theme.accroche} />
+          </span>
+        ) : null}
         <span className="mt-2 block text-sm text-terre">
           {[epoque, theme.regionLibelle, theme.nbSujets != null ? `${theme.nbSujets} sujets` : null].filter(Boolean).join(" · ")}
         </span>

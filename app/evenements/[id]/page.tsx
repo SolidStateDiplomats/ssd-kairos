@@ -11,6 +11,7 @@ import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-d
 import { nomVisible } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 import { geometrieAffichee, libelleEpoque, participantsDepuis, sourcesDepuis, sujetsLiensDepuis, themesDepuis } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
@@ -21,7 +22,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const fiche = await evenementEnCache((await params).id);
-  return { title: texte(fiche?.titre) ?? "Introuvable" };
+  return { title: sansInterp(texte(fiche?.titre)) || "Introuvable" };
 }
 
 export default function PageEvenement({ params }: Props) {
@@ -55,7 +56,9 @@ async function Fiche({ params }: Props) {
   );
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="font-serif text-4xl leading-tight">{titre}</h1>
+      <h1 className="font-serif text-4xl leading-tight">
+        <TexteInterp texte={titre} />
+      </h1>
       {epoque ? <p className="mt-2 text-sm text-terre">{epoque}</p> : null}
       {texte(fiche.lieu_titre) ? <p className="text-sm text-mute">{texte(fiche.lieu_titre)}</p> : null}
       <EtiquettesDimensions dimensions={lireDimensions(fiche.dimensions)} principale={lireDimensionPrincipale(fiche.dimension_principale)} />
@@ -84,7 +87,7 @@ async function Fiche({ params }: Props) {
             {participants.map((participant) => (
               <li key={participant.id}>
                 <Link href={`/entites/${participant.id}`} className="text-mer underline-offset-2 hover:underline">
-                  {participant.titre}
+                  <TexteInterp texte={participant.titre} />
                 </Link>
                 <span className="text-sm text-mute">
                   {[participant.type, participant.role].filter(Boolean).join(" · ") ? ` · ${[participant.type, participant.role].filter(Boolean).join(" · ")}` : ""}

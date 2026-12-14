@@ -11,6 +11,7 @@ import { LegendeCouleurs } from "@/components/legende-couleurs";
 import { nomVisible, TEINTES_TYPE, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
+import { sansInterp, TexteInterp } from "@/lib/interp";
 import { libelleEpoque, paragraphe, participantsDepuis, type Ligne } from "@/lib/fiches";
 
 type Props = { params: Promise<{ id: string }> };
@@ -28,7 +29,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { sujet } = await sujetEnCache((await params).id);
-  return { title: nomVisible(sujet?.titre) || "Introuvable" };
+  return { title: sansInterp(nomVisible(sujet?.titre)) || "Introuvable" };
 }
 
 export default function PageSujet({ params }: Props) {
@@ -79,15 +80,23 @@ async function Sujet({ params }: Props) {
       </nav>
       {texte(sujet.visuel_url) ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={texte(sujet.visuel_url)!} alt={nomVisible(sujet.visuel_alt, nomVisible(sujet.titre, ""))} className="mt-4 aspect-video w-full rounded-2xl bg-papier object-contain" />
+        <img src={texte(sujet.visuel_url)!} alt={sansInterp(nomVisible(sujet.visuel_alt, nomVisible(sujet.titre, "")))} className="mt-4 aspect-video w-full rounded-2xl bg-papier object-contain" />
       ) : null}
-      <h1 className="mt-4 font-serif text-4xl leading-tight">{nomVisible(sujet.titre)}</h1>
-      {texte(sujet.accroche) ? <p className="mt-3 text-lg text-mute">{texte(sujet.accroche)}</p> : null}
+      <h1 className="mt-4 font-serif text-4xl leading-tight">
+        <TexteInterp texte={nomVisible(sujet.titre)} />
+      </h1>
+      {texte(sujet.accroche) ? (
+        <p className="mt-3 text-lg text-mute">
+          <TexteInterp texte={texte(sujet.accroche)} />
+        </p>
+      ) : null}
       <p className="mt-2 text-sm text-terre">{[epoque, texte(sujet.region_libelle)].filter(Boolean).join(" · ")}</p>
       <LegendeCouleurs />
       <div className="mt-6 max-w-[70ch] space-y-4 leading-relaxed">
-        {paragraphe(texte(sujet.texte)).map((bloc) => (
-          <p key={bloc.slice(0, 32)}>{bloc}</p>
+        {paragraphe(texte(sujet.texte)).map((bloc, index) => (
+          <p key={index}>
+            <TexteInterp texte={bloc} />
+          </p>
         ))}
       </div>
       {causesMacro.length > 0 || consequencesMacro.length > 0 ? (
@@ -184,9 +193,13 @@ function BlocMacro({ titre, items, vert = false }: { titre: string; items: reado
         {items.map((item) => (
           <li key={item.titre}>
             <p className="font-semibold" style={vert ? { color: "#3F7D58" } : undefined}>
-              {item.titre}
+              <TexteInterp texte={item.titre} />
             </p>
-            {item.texte ? <p className="mt-1 text-sm leading-relaxed">{item.texte}</p> : null}
+            {item.texte ? (
+              <p className="mt-1 text-sm leading-relaxed">
+                <TexteInterp texte={item.texte} />
+              </p>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -239,7 +252,7 @@ function LienEntite({ id, titre, type, hors }: { id: string | null; titre: strin
     <span>
       {id ? (
         <Link href={`/entites/${id}`} className="font-medium underline-offset-2 hover:underline" style={{ color: couleur }}>
-          {nom}
+          <TexteInterp texte={nom} />
         </Link>
       ) : (
         <span style={{ color: couleur }}>{nom}</span>
