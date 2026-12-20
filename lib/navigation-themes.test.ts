@@ -19,6 +19,7 @@ function theme(partiel: Partial<ThemeListe> & Pick<ThemeListe, "id" | "titre">):
     regionLibelle: null,
     ordreTrame: null,
     nbSujets: null,
+    approximatif: false,
     ...partiel,
   };
 }

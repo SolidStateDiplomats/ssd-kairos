@@ -16,7 +16,7 @@ async function Accueil() {
   const themes = await themesEnCache();
   if (themes.length === 0) {
     return (
-      <article className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6">
+      <article className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6">
         <h1 className="font-serif text-4xl">Thèmes</h1>
         <p className="mt-4 text-lg text-mute">Contenu en préparation.</p>
       </article>
@@ -34,9 +34,10 @@ async function Accueil() {
     regionLibelle: theme.regionLibelle,
     ordreTrame: theme.ordreTrame,
     nbSujets: theme.nbSujets,
+    approximatif: theme.approximatif,
   }));
   return (
-    <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+    <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="font-serif text-4xl leading-tight">Thèmes</h1>
       <p className="mt-3 text-mute">La trame des époques et des régions couvertes.</p>
       <ListeThemes themes={liste} />

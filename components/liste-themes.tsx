@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
+import { dateAffichee } from "@/lib/annees";
 import { altVisuel, libelleEpoque } from "@/lib/fiches";
-import { sansInterp, TexteInterp } from "@/lib/interp";
+import { sansInterp } from "@/lib/interp";
 import {
   facettesThemes,
   filtreActif,
@@ -95,7 +96,7 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
       ) : (
         <>
           <FriseAccueil themes={visibles} />
-          <ul className="mt-8 grid gap-4">
+          <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibles.map((theme) => (
               <CarteTheme key={theme.id} theme={theme} />
             ))}
@@ -191,28 +192,31 @@ function FriseAccueil({ themes }: { themes: readonly ThemeListe[] }) {
 }
 
 function CarteTheme({ theme }: { theme: ThemeListe }) {
-  const epoque = libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee);
+  const epoque = dateAffichee(libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee), theme.approximatif);
+  const contexte = [epoque, theme.regionLibelle].filter(Boolean).join(" · ");
+  const titre = sansInterp(theme.titre);
+  const accroche = sansInterp(theme.accroche);
   return (
-    <li>
-      <Link href={`/themes/${theme.id}`} className="block rounded-2xl border border-ligne bg-ciel px-4 py-4">
+    <li className="h-full">
+      <Link
+        href={`/themes/${theme.id}`}
+        className="flex h-full flex-col overflow-hidden rounded-2xl border border-ligne bg-ciel transition hover:border-mer"
+      >
         {theme.visuelUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={theme.visuelUrl}
             alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))}
-            className="mb-3 aspect-video w-full rounded-xl bg-papier object-contain"
+            loading="lazy"
+            className="aspect-video w-full bg-carte object-cover"
           />
-        ) : null}
-        <span className="block font-serif text-2xl leading-snug">
-          <TexteInterp texte={theme.titre} />
-        </span>
-        {theme.accroche ? (
-          <span className="mt-2 block text-mute">
-            <TexteInterp texte={theme.accroche} />
-          </span>
-        ) : null}
-        <span className="mt-2 block text-sm text-terre">
-          {[epoque, theme.regionLibelle, theme.nbSujets != null ? `${theme.nbSujets} sujets` : null].filter(Boolean).join(" · ")}
+        ) : (
+          <span className="block aspect-video w-full bg-carte" aria-hidden />
+        )}
+        <span className="flex flex-1 flex-col px-4 py-3">
+          {contexte ? <span className="line-clamp-2 text-sm text-mute">{contexte}</span> : null}
+          <span className="mt-2 font-serif text-xl leading-snug text-encre">{titre}</span>
+          <span className="mt-2 line-clamp-2 min-h-[2.75rem] text-sm leading-snug text-mute">{accroche}</span>
         </span>
       </Link>
     </li>

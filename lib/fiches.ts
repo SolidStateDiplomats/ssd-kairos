@@ -17,6 +17,7 @@ export type ThemeFiche = {
   regionGeometrie: unknown;
   ordreTrame: number | null;
   nbSujets: number | null;
+  approximatif: boolean;
   sujets: SujetResume[];
 };
 
@@ -187,6 +188,7 @@ export function themeDepuis(ligne: Ligne | undefined): ThemeFiche | null {
     regionGeometrie: ligne.region_geometrie ?? null,
     ordreTrame: entier(ligne.ordre_trame),
     nbSujets: entier(ligne.nb_sujets),
+    approximatif: ligne.approximatif === true,
     sujets: sujetsDepuis(ligne.sujets),
   };
 }
