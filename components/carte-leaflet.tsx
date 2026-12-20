@@ -953,7 +953,7 @@ export default function CarteInterieure({
       ) : null}
       <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
-        <div className="absolute top-2 right-2 z-[1000] rounded-xl border border-ligne bg-papier/95 px-3 py-2 shadow-sm">
+        <div className="absolute bottom-2 left-2 z-[1000] max-w-[min(22rem,calc(100%-1rem))] rounded-xl border border-ligne bg-papier/95 px-3 py-2 shadow-sm">
           <ControleCouches
             couches={[
               { id: "frontieres", libelle: "Frontières", active: voirFrontieres },
