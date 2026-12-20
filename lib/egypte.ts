@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, Geometry } from "geojson";
+import { normaliserNomCouleur } from "./couleurs.ts";
 
 export type ProprietesEntite = {
   id?: string | null;
@@ -67,8 +68,14 @@ export function libelleDansLaSource(props: Pick<ProprietesEntite, "nom_normalise
   return francais || "entité sans nom";
 }
 
+/** Clé de couleur : nom_normalise, puis nom_source, puis subjecto, puis id. */
 export function cleCouleur(props: ProprietesEntite): string {
-  return (props.nom_source || props.nom_normalise || "entité").trim();
+  for (const brut of [props.nom_normalise, props.nom_source, props.subjecto, props.id]) {
+    if (brut == null) continue;
+    const cle = normaliserNomCouleur(String(brut));
+    if (cle) return cle;
+  }
+  return "entite";
 }
 
 export function estEntiteEgyptienne(props: ProprietesEntite): boolean {
