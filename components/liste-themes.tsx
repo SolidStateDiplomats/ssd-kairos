@@ -195,7 +195,6 @@ function CarteTheme({ theme }: { theme: ThemeListe }) {
   const epoque = dateAffichee(libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee), theme.approximatif);
   const contexte = [epoque, theme.regionLibelle].filter(Boolean).join(" · ");
   const titre = sansInterp(theme.titre);
-  const accroche = sansInterp(theme.accroche);
   return (
     <li className="h-full">
       <Link
@@ -213,10 +212,9 @@ function CarteTheme({ theme }: { theme: ThemeListe }) {
         ) : (
           <span className="block aspect-video w-full bg-carte" aria-hidden />
         )}
-        <span className="flex flex-1 flex-col px-4 py-3">
+        <span className="flex flex-1 flex-col px-4 pt-3 pb-4">
           {contexte ? <span className="line-clamp-2 text-sm text-mute">{contexte}</span> : null}
           <span className="mt-2 font-serif text-xl leading-snug text-encre">{titre}</span>
-          <span className="mt-2 line-clamp-2 min-h-[2.75rem] text-sm leading-snug text-mute">{accroche}</span>
         </span>
       </Link>
     </li>
