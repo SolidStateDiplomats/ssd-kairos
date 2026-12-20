@@ -71,4 +71,4 @@ Encore ouverte :
 
 - #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras. Pas caduque. Elle réintroduit « À venir » et n'est pas sur `main`.
 
-La carte du monde garde `v_carte_dates` et `carte_couche`. Le bandeau Égypte n'est pas revenu. Le snapshot à -2560 reste « Période thinite ». Le front ne substitue pas l'année.
+La carte du monde garde `v_carte_dates` et `carte_couche`, plus les couches villes (`carte_villes`) et éléments datés (`carte_elements_annee`). Le préfixe Leaflet est retiré. Les balises `{interp}` s'affichent en texte normal. Les pages `/entites` et `/evenements` sont des grilles filtrables ; la recherche, les pastilles, le tri et la page restent dans l'URL. Le bandeau Égypte n'est pas revenu. Le snapshot à -2560 reste « Période thinite ». Le front ne substitue pas l'année.
