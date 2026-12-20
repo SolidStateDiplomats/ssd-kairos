@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { entiteEnCache } from "@/app/fiches-cache";
+import { entiteEnCache, nomsEntiteEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { RetourListe } from "@/components/retour-liste";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
+import { ChronologieNoms } from "@/components/chronologie-noms";
+import { MiniCarteChargee } from "@/components/mini-carte-chargee";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
 import { dateAffichee } from "@/lib/annees";
@@ -21,6 +23,7 @@ import {
   sujetsLiensDepuis,
   themesDepuis,
 } from "@/lib/fiches";
+import { pointDepuisGeojson, type NomDate } from "@/lib/noms-fiches";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -42,10 +45,28 @@ export default function PageEntite({ params }: Props) {
 }
 
 async function Fiche({ params }: Props) {
-  const ligne = await entiteEnCache((await params).id);
+  const id = (await params).id;
+  const [ligne, nomsBruts] = await Promise.all([entiteEnCache(id), nomsEntiteEnCache(id)]);
   if (!ligne || !texte(ligne.titre)) notFound();
   const titre = texte(ligne.titre)!;
   const geo = geometrieAffichee(ligne);
+  const point =
+    nombre(ligne.latitude) != null && nombre(ligne.longitude) != null
+      ? { latitude: nombre(ligne.latitude)!, longitude: nombre(ligne.longitude)! }
+      : pointDepuisGeojson(geo);
+  const noms: NomDate[] = nomsBruts.flatMap((nom) => {
+    const libelle = texte(nom.nom);
+    if (!libelle) return [];
+    return [
+      {
+        nom: libelle,
+        langue: texte(nom.langue),
+        debutAnnee: entier(nom.debut_annee),
+        finAnnee: entier(nom.fin_annee),
+        approximatif: nom.approximatif === true,
+      },
+    ];
+  });
   const evenements = evenementsLiesDepuis(ligne.evenements);
   const epoque = dateAffichee(
     texte(ligne.date_libelle) ?? libelleEpoque(null, entier(ligne.debut_annee), entier(ligne.fin_annee)),
@@ -66,7 +87,14 @@ async function Fiche({ params }: Props) {
       <EtiquettesDimensions dimensions={lireDimensions(ligne.dimensions)} principale={lireDimensionPrincipale(ligne.dimension_principale)} />
       <MarqueFiabilite valeur={texte(ligne.fiabilite)} />
       <Descriptions courte={texte(ligne.description_courte)} longue={texte(ligne.description_longue)} />
-      {geo ? (
+      <ChronologieNoms noms={noms} />
+      {point ? (
+        <>
+          <h2 className="mt-10 font-serif text-2xl">Localisation</h2>
+          <MiniCarteChargee latitude={point.latitude} longitude={point.longitude} titre={sansInterp(titre)} />
+        </>
+      ) : null}
+      {geo && texte(ligne.localisation) !== "point" ? (
         <>
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>
           <CarteAffichee

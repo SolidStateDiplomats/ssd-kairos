@@ -8,7 +8,9 @@ import {
   lireConnexionsSujet,
   lireEntite,
   lireEvenement,
+  lireNomsEntite,
   lireNomsEntites,
+  lirePointEntite,
   lireFriseSujet,
   lireListe,
   lireSujet,
@@ -62,6 +64,18 @@ export async function entiteEnCache(id: string): Promise<Ligne | null> {
   "use cache";
   marquer();
   return lireEntite(id);
+}
+
+export async function nomsEntiteEnCache(id: string): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  return lireNomsEntite(id);
+}
+
+export async function pointEntiteEnCache(id: string): Promise<Ligne | null> {
+  "use cache";
+  marquer();
+  return lirePointEntite(id);
 }
 
 export async function evenementEnCache(id: string): Promise<Ligne | null> {

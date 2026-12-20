@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { themeEnCache } from "@/app/fiches-cache";
+import { themeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
+import { NavigationTheme } from "@/components/navigation-theme";
 import { nomVisible, type ElementPose } from "@/lib/affichage";
 import { altVisuel, libelleEpoque, paragraphe } from "@/lib/fiches";
 import { sansInterp, TexteInterp } from "@/lib/interp";
+import { navigationThemes } from "@/lib/navigation-themes-fiche";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -30,14 +32,19 @@ export default function PageTheme({ params }: Props) {
 }
 
 async function Theme({ params }: Props) {
-  const theme = await themeEnCache((await params).id);
+  const [theme, themes] = await Promise.all([themeEnCache((await params).id), themesEnCache()]);
   if (!theme) notFound();
   const epoque = libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee);
+  const navigation = navigationThemes(
+    themes.map((item) => ({ id: item.id, titre: item.titre, ordreTrame: item.ordreTrame })),
+    theme.id,
+  );
   return (
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+      <NavigationTheme navigation={navigation} />
       {theme.visuelUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={theme.visuelUrl} alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))} className="aspect-video w-full rounded-2xl bg-papier object-contain" />
+        <img src={theme.visuelUrl} alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))} className="mt-6 aspect-video w-full rounded-2xl bg-papier object-contain" />
       ) : null}
       <h1 className="mt-4 font-serif text-4xl leading-tight">
         <TexteInterp texte={theme.titre} />
@@ -96,6 +103,9 @@ async function Theme({ params }: Props) {
           Tous les événements
         </Link>
       </p>
+      <div className="mt-10">
+        <NavigationTheme navigation={navigation} />
+      </div>
     </article>
   );
 }

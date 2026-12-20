@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { NavigationSite } from "@/components/navigation-site";
+import { RechercheGlobale } from "@/components/recherche-globale";
 
 export function EnTete() {
   return (
@@ -11,7 +12,10 @@ export function EnTete() {
             L'histoire, par thèmes
           </span>
         </Link>
-        <NavigationSite />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <RechercheGlobale />
+          <NavigationSite />
+        </div>
       </div>
     </header>
   );

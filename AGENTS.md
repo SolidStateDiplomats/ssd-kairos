@@ -19,6 +19,7 @@ Les pages utiles n'exportent pas `revalidate`. Elles passent par `"use cache"`, 
 | `/connexions` | redirection vers `/evenements` | hors navigation |
 | `/carte` | `app/carte/page.tsx` | pas de `cacheLife` sur la page |
 | `GET /api/couche/[annee]` | `app/api/couche/[annee]/route.ts` | stale 60 s, revalidate 3600 s, expire 86400 s ; CDN `s-maxage=3600` |
+| `GET /api/recherche` | `app/api/recherche/route.ts` | index chargé à l'ouverture ; CDN `s-maxage=3600`, `stale-while-revalidate=86400` |
 | `POST /api/revalidate` | `app/api/revalidate/route.ts` | purge le tag de lecture et les chemins `/`, `/themes`, `/sujets`, `/entites`, `/evenements`, `/carte` |
 | `POST /api/revalider-couche` | `app/api/revalider-couche/route.ts` | purge le tag de couche (`revalidateTag`, `expire: 0`) |
 
@@ -71,4 +72,4 @@ Encore ouverte :
 
 - #24 `cursor/frise-annee-5682` (`caf08865`) : année de la frise en grand et en gras. Pas caduque. Elle réintroduit « À venir » et n'est pas sur `main`.
 
-La carte du monde garde `v_carte_dates` et `carte_couche`, plus les couches villes (`carte_villes`) et éléments datés (`carte_elements_annee`). Le préfixe Leaflet est retiré. Les balises `{interp}` s'affichent en texte normal. Les pages `/entites` et `/evenements` sont des grilles filtrables ; la recherche, les pastilles, le tri et la page restent dans l'URL. Les frontières sont dans `snapshotsPane` (400), les villes dans `villesPane` (620), les entités et événements dans `elementsPane` (640), sous les infobulles. Le bandeau Égypte n'est pas revenu. Le snapshot à -2560 reste « Période thinite ». Le front ne substitue pas l'année.
+La carte du monde garde `v_carte_dates` et `carte_couche`, plus les couches villes (`carte_villes`) et éléments datés (`carte_elements_annee`). Le préfixe Leaflet est retiré. Les balises `{interp}` s'affichent en texte normal. Les pages `/entites` et `/evenements` sont des grilles filtrables ; la recherche, les pastilles, le tri et la page restent dans l'URL. Les frontières sont dans `snapshotsPane` (400), les villes dans `villesPane` (620), les entités et événements dans `elementsPane` (640), sous les infobulles. Le bandeau ouvre une recherche globale (`/` et Ctrl+K). Les fiches d'entité montrent les noms datés et une mini-carte ; un événement sans coordonnées reprend celles de son lieu. Les pages thème enchaînent selon `ordre_trame`. Le bandeau Égypte n'est pas revenu. Le snapshot à -2560 reste « Période thinite ». Le front ne substitue pas l'année.

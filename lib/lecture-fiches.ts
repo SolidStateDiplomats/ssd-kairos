@@ -81,6 +81,20 @@ export async function lireNomsEntites(): Promise<Ligne[]> {
   return lirePages("/rest/v1/entite_nom?select=entite_id,nom&order=nom.asc");
 }
 
+export async function lireNomsEntite(id: string): Promise<Ligne[]> {
+  const lecture = await lire(
+    `/rest/v1/entite_nom?select=nom,langue,debut_annee,fin_annee,approximatif&entite_id=eq.${encodeURIComponent(id)}&order=debut_annee.asc.nullslast`,
+  );
+  return lecture.lignes;
+}
+
+export async function lirePointEntite(id: string): Promise<Ligne | null> {
+  const lecture = await lire(
+    `/rest/v1/v_entite_fiche?select=entite_id,titre,latitude,longitude,geojson&entite_id=eq.${encodeURIComponent(id)}&limit=1`,
+  );
+  return lecture.lignes[0] ?? null;
+}
+
 export async function lireCatalogueEvenements(): Promise<Ligne[]> {
   return lirePages(
     "/rest/v1/v_evenement_fiche?select=evenement_id,titre,date_libelle,debut_annee,fin_annee,approximatif,description_courte,lieu_titre,theme_ids,themes&order=debut_annee.asc",
