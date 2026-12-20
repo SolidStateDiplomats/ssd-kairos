@@ -13,6 +13,7 @@ import {
   villesSansDoublon,
 } from "@/lib/carte-couches";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
+import { PANES_CARTE, poserPanesCarte } from "@/lib/panes-carte";
 import { chargerCouche, chargerVilles } from "@/lib/donnees";
 import { cleCouleur, proprietes } from "@/lib/egypte";
 import { boiteGeometrie } from "@/lib/geometrie";
@@ -61,6 +62,7 @@ export function CarteGeo({
       if (detruit || !element.isConnected) return;
       const vue = L.map(element, { attributionControl: true, scrollWheelZoom: false });
       vue.attributionControl?.setPrefix(false);
+      poserPanesCarte(vue);
       carte = vue;
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
         attribution: "© Esri, USGS, NOAA",
@@ -81,6 +83,7 @@ export function CarteGeo({
             }));
             const couleurs = attribuerCouleurs(entrees);
             L.geoJSON(couche, {
+              pane: PANES_CARTE.snapshots.nom,
               interactive: false,
               style: (feature) => {
                 const props = proprietes(feature as never);
@@ -102,7 +105,11 @@ export function CarteGeo({
           const reponse = await fetch(`/api/couche/${annee}`);
           if (reponse.ok && !detruit) {
             const couche = await reponse.json();
-            L.geoJSON(couche, { interactive: false, style: { color: "#7c6f64", weight: 1, fillOpacity: 0.12 } }).addTo(vue);
+            L.geoJSON(couche, {
+              pane: PANES_CARTE.snapshots.nom,
+              interactive: false,
+              style: { color: "#7c6f64", weight: 1, fillOpacity: 0.12 },
+            }).addTo(vue);
           }
         } catch {
           /* Le relief reste lisible si la couche d'époque manque. */
@@ -115,6 +122,7 @@ export function CarteGeo({
           if (!detruit) {
             for (const ville of liste) {
               const marqueur = L.circleMarker([ville.latitude, ville.longitude], {
+                pane: PANES_CARTE.villes.nom,
                 radius: 3.5,
                 color: "#ffffff",
                 weight: 1,
@@ -149,6 +157,7 @@ export function CarteGeo({
           if (!geo) continue;
           const couleur = feature.genre === "evenement" ? COULEUR_EVENEMENT : COULEUR_ENTITE;
           const couche = L.geoJSON(geo as never, {
+            pane: PANES_CARTE.elements.nom,
             style: {
               color: couleur,
               weight: feature.cle ? 5 : 3,
@@ -157,6 +166,7 @@ export function CarteGeo({
             },
             pointToLayer: (_geo, latlng) =>
               L.circleMarker(latlng, {
+                pane: PANES_CARTE.elements.nom,
                 radius: feature.cle ? 11 : 7,
                 color: "#ffffff",
                 weight: 2,

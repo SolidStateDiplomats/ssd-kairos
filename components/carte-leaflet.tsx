@@ -1,7 +1,7 @@
 "use client";
 
 import type { Feature, FeatureCollection } from "geojson";
-import type { Layer, Map as CarteLeaflet, PathOptions } from "leaflet";
+import type { Layer, Map as CarteLeaflet, PathOptions, Renderer } from "leaflet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
@@ -15,6 +15,7 @@ import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
 import { htmlApercuCarte } from "@/lib/carte-apercu";
 import { sansInterp } from "@/lib/interp";
 import { complementVille, nomVilleAffiche, type ElementAnnee, type VilleCarte } from "@/lib/carte-couches";
+import { PANES_CARTE, poserPanesCarte } from "@/lib/panes-carte";
 import {
   aMettreEnAvant,
   cleCouleur,
@@ -290,6 +291,9 @@ export default function CarteInterieure({
   const villesRef = useRef<Layer | null>(null);
   const entitesRef = useRef<Layer | null>(null);
   const evenementsRef = useRef<Layer | null>(null);
+  const renduLieuxRef = useRef<Renderer | null>(null);
+  const renduVillesRef = useRef<Renderer | null>(null);
+  const renduElementsRef = useRef<Renderer | null>(null);
   const cadreRef = useRef<Layer | null>(null);
 
   function poserCadre(
@@ -419,7 +423,12 @@ export default function CarteInterieure({
       }
       carte.createPane("lieux");
       const lieux = carte.getPane("lieux");
-      if (lieux) lieux.style.zIndex = "640";
+      if (lieux) lieux.style.zIndex = "615";
+      poserPanesCarte(carte);
+      // SVG : seuls les tracés captent le clic, le canvas des frontières reste cliquable ailleurs.
+      renduLieuxRef.current = L.svg({ pane: "lieux" }).addTo(carte);
+      renduVillesRef.current = L.svg({ pane: PANES_CARTE.villes.nom }).addTo(carte);
+      renduElementsRef.current = L.svg({ pane: PANES_CARTE.elements.nom }).addTo(carte);
 
       if (empriseFixe) cadrerSurBoite(carte, empriseFixe);
       else appliquerVue(carte, bbox, centre, zoom, true, cadreJour);
@@ -509,6 +518,9 @@ export default function CarteInterieure({
       carte?.remove();
       carteRef.current = null;
       coucheRef.current = null;
+      renduLieuxRef.current = null;
+      renduVillesRef.current = null;
+      renduElementsRef.current = null;
       cadreRef.current = null;
     };
     // Le fond de carte n'est créé qu'une fois.
@@ -636,6 +648,7 @@ export default function CarteInterieure({
       const groupe = L.geoJSON(
         { type: "FeatureCollection", features } as Couche,
         {
+          pane: PANES_CARTE.snapshots.nom,
           style: (feature) => {
             const props = proprietes(feature as Feature);
             const couleur = couleurs.get(cleCouleur(props));
@@ -674,6 +687,7 @@ export default function CarteInterieure({
         for (const toponyme of toponymes) {
           L.circleMarker([toponyme.latitude, toponyme.longitude], {
             pane: "lieux",
+            ...(renduLieuxRef.current ? { renderer: renduLieuxRef.current } : {}),
             radius: 4,
             color: "#44403c",
             weight: 1,
@@ -730,10 +744,14 @@ export default function CarteInterieure({
           couleur: string;
           rayon: number;
         }[],
+        pane: string,
+        renderer: Renderer | null,
       ) => {
         const groupe = L.layerGroup();
         for (const point of points) {
           const marqueur = L.circleMarker([point.latitude, point.longitude], {
+            pane,
+            ...(renderer ? { renderer } : {}),
             radius: point.rayon,
             color: "#ffffff",
             weight: 1,
@@ -771,6 +789,8 @@ export default function CarteInterieure({
               resume: ville.descriptionCourte,
             },
           })),
+          PANES_CARTE.villes.nom,
+          renduVillesRef.current,
         );
       }
       if (voirEntites) {
@@ -794,6 +814,8 @@ export default function CarteInterieure({
                 resume: element.descriptionCourte,
               },
             })),
+          PANES_CARTE.elements.nom,
+          renduElementsRef.current,
         );
       }
       if (voirEvenements) {
@@ -816,6 +838,8 @@ export default function CarteInterieure({
                 resume: element.descriptionCourte,
               },
             })),
+          PANES_CARTE.elements.nom,
+          renduElementsRef.current,
         );
       }
     });
@@ -856,7 +880,7 @@ export default function CarteInterieure({
       const lieux = misesEnAvant.filter(lieuValide);
       if (lieux.length === 0) return;
       const calque = L.layerGroup();
-      for (const lieu of lieux) dessinerLieu(L, lieu).addTo(calque);
+      for (const lieu of lieux) dessinerLieu(L, lieu, renduLieuxRef.current).addTo(calque);
       calque.addTo(carteRef.current);
       lieuxRef.current = calque;
     });
@@ -1121,9 +1145,14 @@ function LigneFiche({
   );
 }
 
-function dessinerLieu(L: Awaited<ReturnType<typeof bibliotheque>>, lieu: LieuMisEnAvant): Layer {
+function dessinerLieu(
+  L: Awaited<ReturnType<typeof bibliotheque>>,
+  lieu: LieuMisEnAvant,
+  renderer: Renderer | null,
+): Layer {
   const options = {
     pane: "lieux",
+    ...(renderer ? { renderer } : {}),
     color: "#9a3412",
     weight: 2.5,
     fillColor: "#fff7ed",

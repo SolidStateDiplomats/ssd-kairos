@@ -6,15 +6,16 @@ type Leaflet = typeof import("leaflet");
 
 export function poserLieuxEpisode(L: Leaflet, carte: CarteLeaflet, couche: CoucheLieux): Layer | null {
   const calque = L.layerGroup();
+  const renderer = L.svg({ pane: "lieux" }).addTo(carte);
   let nombre = 0;
   for (const lieu of couche.lieux) {
-    const trace = dessinerLieu(L, lieu);
+    const trace = dessinerLieu(L, lieu, renderer);
     if (!trace) continue;
     trace.addTo(calque);
     nombre += 1;
   }
   for (const trajet of couche.trajets) {
-    const trace = dessinerTrajet(L, trajet);
+    const trace = dessinerTrajet(L, trajet, renderer);
     if (!trace) continue;
     trace.addTo(calque);
     nombre += 1;
@@ -24,10 +25,11 @@ export function poserLieuxEpisode(L: Leaflet, carte: CarteLeaflet, couche: Couch
   return calque;
 }
 
-function dessinerLieu(L: Leaflet, lieu: LieuEpisode): Layer | null {
+function dessinerLieu(L: Leaflet, lieu: LieuEpisode, renderer: ReturnType<Leaflet["svg"]>): Layer | null {
   if (lieu.typeGeo === "non_localisable" || !lieu.geometrie) return null;
   const options = {
     pane: "lieux",
+    renderer,
     className: "lieu-episode",
     color: "#8a3418",
     weight: lieu.typeGeo === "ligne" ? 3 : 1.5,
@@ -47,13 +49,13 @@ function dessinerLieu(L: Leaflet, lieu: LieuEpisode): Layer | null {
   return trace;
 }
 
-function dessinerTrajet(L: Leaflet, trajet: TrajetEpisode): Layer | null {
+function dessinerTrajet(L: Leaflet, trajet: TrajetEpisode, renderer: ReturnType<Leaflet["svg"]>): Layer | null {
   const points = trajet.etapes.flatMap((etape) => (etape.point ? [etape.point] : []));
   if (points.length < 2) return null;
   const groupe = L.layerGroup();
   L.polyline(
     points.map((point) => [point.latitude, point.longitude] as [number, number]),
-    { pane: "lieux", className: "trajet-episode", color: "#3f6b4a", weight: 3 },
+    { pane: "lieux", renderer, className: "trajet-episode", color: "#3f6b4a", weight: 3 },
   ).addTo(groupe);
   return groupe;
 }

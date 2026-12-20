@@ -18,10 +18,12 @@ async function carteDessinee(page: Page) {
   await page.waitForFunction(() => {
     const conteneur = document.querySelector(".leaflet-container");
     if (!conteneur) return false;
-    const chemin = conteneur.querySelector(".leaflet-overlay-pane path, .leaflet-overlay-pane svg path");
+    const chemin = conteneur.querySelector(
+      ".leaflet-overlay-pane path, .leaflet-overlay-pane svg path, .leaflet-snapshotsPane-pane path, .leaflet-snapshotsPane-pane svg path",
+    );
     if (chemin) return true;
     const toiles = conteneur.querySelectorAll<HTMLCanvasElement>(
-      ".leaflet-overlay-pane canvas, .leaflet-hydro-pane canvas",
+      ".leaflet-overlay-pane canvas, .leaflet-hydro-pane canvas, .leaflet-snapshotsPane-pane canvas",
     );
     for (const toile of toiles) {
       const contexte = toile.getContext("2d");
@@ -170,7 +172,9 @@ async function fondEtFrontieres(page: Page) {
         return rect.width > 2 && rect.bottom > zone.top && rect.top < zone.bottom && rect.right > zone.left && rect.left < zone.right;
       });
       if (!tuilePeinte) return false;
-      const toiles = cadre.querySelectorAll<HTMLCanvasElement>(".leaflet-overlay-pane canvas");
+      const toiles = cadre.querySelectorAll<HTMLCanvasElement>(
+        ".leaflet-overlay-pane canvas, .leaflet-snapshotsPane-pane canvas",
+      );
       for (const toile of toiles) {
         const contexte = toile.getContext("2d");
         if (!contexte || toile.width === 0 || toile.height === 0) continue;
@@ -179,7 +183,11 @@ async function fondEtFrontieres(page: Page) {
           if (pixels[i] > 10) return true;
         }
       }
-      return cadre.querySelector(".leaflet-overlay-pane path, .leaflet-overlay-pane svg path") != null;
+      return (
+        cadre.querySelector(
+          ".leaflet-overlay-pane path, .leaflet-overlay-pane svg path, .leaflet-snapshotsPane-pane path, .leaflet-snapshotsPane-pane svg path",
+        ) != null
+      );
     },
     undefined,
     { timeout: 20_000 },
