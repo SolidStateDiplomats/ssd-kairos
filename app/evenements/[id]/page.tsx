@@ -42,7 +42,7 @@ async function Fiche({ params }: Props) {
   const lieuId = texte(fiche.lieu_id);
   const features = [
     ...(geo
-      ? [{ geojson: geo, titre: nomVisible(fiche.lieu_titre, titre), href: lieuId ? `/entites/${lieuId}` : null, cle: true, genre: "evenement" as const, latitude: nombre(fiche.latitude), longitude: nombre(fiche.longitude), localisation: texte(fiche.localisation) }]
+      ? [{ geojson: geo, titre: nomVisible(fiche.lieu_titre, titre), href: lieuId ? `/entites/${lieuId}` : null, cle: true, genre: "evenement" as const, latitude: nombre(fiche.latitude), longitude: nombre(fiche.longitude), localisation: texte(fiche.localisation), date: dateAffichee(texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee)), fiche.approximatif === true), resume: texte(fiche.description_courte) }]
       : []),
     ...participants.flatMap((participant) =>
       participant.geojson

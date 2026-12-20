@@ -67,7 +67,7 @@ async function Fiche({ params }: Props) {
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>
           <CarteAffichee
             annee={entier(ligne.debut_annee)}
-            features={[{ geojson: geo, titre, href: null, cle: true, genre: "entite", latitude: nombre(ligne.latitude), longitude: nombre(ligne.longitude), localisation: texte(ligne.localisation) }]}
+            features={[{ geojson: geo, titre, href: null, cle: true, genre: "entite", latitude: nombre(ligne.latitude), longitude: nombre(ligne.longitude), localisation: texte(ligne.localisation), sousType: typeEntite(texte(ligne.type)), date: epoque, resume: texte(ligne.description_courte) }]}
           />
         </>
       ) : null}

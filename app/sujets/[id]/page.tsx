@@ -264,6 +264,11 @@ function marqueursDepuis(lignes: readonly Ligne[]): MarqueurCarte[] {
         latitude: nombre(ligne.latitude),
         longitude: nombre(ligne.longitude),
         localisation: texte(ligne.localisation),
+        sousType: texte(ligne.entite_type) ?? texte(ligne.type),
+        date: dateAffichee(
+          texte(ligne.date_libelle) ?? libelleEpoque(null, entier(ligne.annee) ?? entier(ligne.debut_annee), entier(ligne.fin_annee)),
+          ligne.approximatif === true,
+        ),
       },
     ];
   });

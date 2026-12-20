@@ -55,6 +55,9 @@ export type MarqueurCarte = {
   latitude?: number | null;
   longitude?: number | null;
   localisation?: string | null;
+  sousType?: string | null;
+  date?: string | null;
+  resume?: string | null;
 };
 
 export type ElementPose = {

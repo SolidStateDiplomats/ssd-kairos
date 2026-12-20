@@ -45,6 +45,18 @@ html {
   scroll-margin-top: 8.5rem;
 }
 
+.apercu-carte {
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-encre);
+}
+
+.apercu-carte a {
+  color: var(--color-mer);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .interp {
   font-style: italic;
   color: var(--color-mute);
