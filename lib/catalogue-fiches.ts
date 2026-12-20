@@ -76,6 +76,7 @@ export function dateCatalogue(
   fin: number | null,
   approximatif: boolean,
 ): string | null {
+  if (dateLibelle && /^(vers|env\.|depuis)\b/i.test(dateLibelle)) return dateLibelle;
   return dateAffichee(dateLibelle ?? libelleEpoque(null, debut, fin), approximatif);
 }
 
