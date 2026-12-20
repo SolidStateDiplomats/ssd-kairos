@@ -1,3 +1,5 @@
+import { formaterAnnee } from "./annees.ts";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const COULEUR_ENTITE = "#2F5D8A";
@@ -69,24 +71,80 @@ export type ElementPose = {
   dateOrigine?: string | null;
 };
 
+const PAS_GRADUATION = [1, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000] as const;
+const ECART_MIN_PCT = 8;
+const ECART_MIN_PX = 8;
+const LARGEUR_AXE_DEFAUT = 720;
+
+/** Pas assez large pour viser au plus sept intervalles, donc environ six à huit repères. */
 export function pasGraduation(etendue: number): number {
   const abs = Math.abs(etendue);
-  if (abs <= 40) return 5;
-  if (abs <= 80) return 10;
-  if (abs <= 160) return 25;
-  if (abs <= 400) return 50;
-  if (abs <= 900) return 100;
-  return 200;
+  for (const pas of PAS_GRADUATION) {
+    if (abs / pas <= 7) return pas;
+  }
+  return PAS_GRADUATION[PAS_GRADUATION.length - 1];
 }
 
-export function graduations(debut: number, fin: number): number[] {
+function largeurLibelle(annee: number): number {
+  return formaterAnnee(annee).length * 6.5 + 6;
+}
+
+function boiteLibelle(
+  annee: number,
+  debut: number,
+  fin: number,
+  largeur: number,
+  role: "debut" | "milieu" | "fin",
+): { gauche: number; droite: number } {
+  const x = ((annee - debut) / Math.max(fin - debut, 1)) * largeur;
+  const texte = largeurLibelle(annee);
+  if (role === "debut") return { gauche: 0, droite: texte };
+  if (role === "fin") return { gauche: largeur - texte, droite: largeur };
+  return { gauche: x - texte / 2, droite: x + texte / 2 };
+}
+
+function assezEspace(
+  precedent: number,
+  suivant: number,
+  debut: number,
+  fin: number,
+  largeur: number,
+  rolePrecedent: "debut" | "milieu",
+  roleSuivant: "milieu" | "fin",
+): boolean {
+  const etendue = Math.max(fin - debut, 1);
+  if (((suivant - precedent) / etendue) * 100 < ECART_MIN_PCT) return false;
+  const avant = boiteLibelle(precedent, debut, fin, largeur, rolePrecedent);
+  const apres = boiteLibelle(suivant, debut, fin, largeur, roleSuivant);
+  return apres.gauche >= avant.droite + ECART_MIN_PX && apres.gauche >= 0 && avant.droite <= largeur;
+}
+
+export function graduations(debut: number, fin: number, largeur = LARGEUR_AXE_DEFAUT): number[] {
   if (!Number.isFinite(debut) || !Number.isFinite(fin) || fin < debut) return [];
+  if (fin === debut) return [debut];
+  const axe = largeur > 0 ? largeur : LARGEUR_AXE_DEFAUT;
   const pas = pasGraduation(fin - debut);
   const premier = Math.ceil(debut / pas) * pas;
-  const ticks: number[] = [];
-  for (let annee = premier; annee < fin; annee += pas) ticks.push(annee);
-  if (ticks.length === 0 || ticks[0] !== debut) ticks.unshift(debut);
-  if (ticks[ticks.length - 1] !== fin) ticks.push(fin);
+  const candidats: number[] = [];
+  for (let annee = premier; annee < fin; annee += pas) {
+    if (annee > debut) candidats.push(annee);
+  }
+  const ticks = [debut];
+  for (const annee of candidats) {
+    const rolePrecedent = ticks.length === 1 ? "debut" : "milieu";
+    if (!assezEspace(ticks[ticks.length - 1], annee, debut, fin, axe, rolePrecedent, "milieu")) continue;
+    if (!assezEspace(annee, fin, debut, fin, axe, "milieu", "fin")) continue;
+    ticks.push(annee);
+  }
+  while (ticks.length > 1 && !assezEspace(ticks[ticks.length - 1], fin, debut, fin, axe, "milieu", "fin")) {
+    ticks.pop();
+  }
+  if (ticks[ticks.length - 1] !== fin) {
+    const rolePrecedent = ticks.length === 1 ? "debut" : "milieu";
+    if (assezEspace(ticks[ticks.length - 1], fin, debut, fin, axe, rolePrecedent, "fin") || ticks.length === 1) {
+      ticks.push(fin);
+    }
+  }
   return ticks;
 }
 

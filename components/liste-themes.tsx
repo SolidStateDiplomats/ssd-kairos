@@ -63,18 +63,21 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
           onChange={setRegion}
         />
         <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <label className="block text-sm text-mute">
-            Tri
+          <div className="flex items-center gap-3">
+            <label htmlFor="tri-themes" className="shrink-0 text-sm text-mute">
+              Tri
+            </label>
             <select
+              id="tri-themes"
               value={tri}
               onChange={(event) => setTri(event.target.value as TriThemes)}
-              className={`${CHAMP} mt-1 sm:w-64`}
+              className="min-w-0 flex-1 rounded-xl border border-ligne bg-papier px-3 py-2 text-sm text-encre outline-none focus:border-mer sm:w-64 sm:flex-none"
             >
               <option value="trame">Ordre de la trame</option>
               <option value="chrono">Chronologique, du plus ancien</option>
               <option value="chrono-inverse">Chronologique, du plus récent</option>
             </select>
-          </label>
+          </div>
           <div className="flex items-center gap-3 text-sm">
             <p aria-live="polite">
               {visibles.length} thème{visibles.length > 1 ? "s" : ""} sur {themes.length}

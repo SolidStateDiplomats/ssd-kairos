@@ -112,7 +112,7 @@ function Piste({
     };
   }, []);
   const largeur = etat.largeur;
-  const ticks = graduations(debut, fin);
+  const ticks = graduations(debut, fin, largeur);
   return (
     <div ref={cadre} className={`mt-3 pb-3 ${etat.mobile ? "overflow-x-auto" : "overflow-x-hidden"}`} data-piste={etat.mobile ? "mobile" : "bureau"}>
       {largeur > 0 ? (
