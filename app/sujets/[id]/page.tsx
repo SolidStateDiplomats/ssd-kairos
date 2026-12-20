@@ -2,17 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { sujetEnCache } from "@/app/fiches-cache";
+import { sujetEnCache, themeEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { CarteEntiteFiche, CarteEvenementFiche, GrilleFiches } from "@/components/fiches-cartes";
 import { Frise } from "@/components/frise";
 import { LegendeCouleurs } from "@/components/legende-couleurs";
+import { NavigationSujetBas, NavigationSujetHaut } from "@/components/navigation-sujet";
 import { nomVisible, TEINTES_TYPE, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
 import { sansInterp, TexteInterp } from "@/lib/interp";
 import { libelleEpoque, paragraphe, participantsDepuis, type Ligne } from "@/lib/fiches";
+import { navigationSujets } from "@/lib/navigation-sujets";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -54,30 +56,13 @@ async function Sujet({ params }: Props) {
   const posee = friseDepuis(frise, descriptions);
   const causesMacro = macrosDepuis(sujet.causes_macro);
   const consequencesMacro = macrosDepuis(sujet.consequences_macro);
+  const themeId = texte(sujet.theme_id);
+  const theme = themeId ? await themeEnCache(themeId) : null;
+  const navigation = navigationSujets(theme?.sujets ?? [], id);
+  const themeTitre = theme?.titre ?? nomVisible(sujet.theme_titre, "Thème");
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <p className="text-sm text-mute">
-        <Link href={`/themes/${texte(sujet.theme_id)}`} className="text-mer underline-offset-2 hover:underline">
-          {nomVisible(sujet.theme_titre, "Thème")}
-        </Link>
-        {entier(sujet.rang) != null ? ` › Sujet ${entier(sujet.rang)}` : " › Sujet"}
-      </p>
-      <nav className="mt-3 flex justify-between gap-3 text-sm" aria-label="Sujets voisins">
-        {texte(sujet.sujet_precedent_id) ? (
-          <Link href={`/sujets/${texte(sujet.sujet_precedent_id)}`} className="text-mer underline-offset-2 hover:underline">
-            Sujet précédent
-          </Link>
-        ) : (
-          <span />
-        )}
-        {texte(sujet.sujet_suivant_id) ? (
-          <Link href={`/sujets/${texte(sujet.sujet_suivant_id)}`} className="text-mer underline-offset-2 hover:underline">
-            Sujet suivant
-          </Link>
-        ) : (
-          <span />
-        )}
-      </nav>
+      {themeId ? <NavigationSujetHaut themeId={themeId} themeTitre={themeTitre} navigation={navigation} /> : null}
       {texte(sujet.visuel_url) ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={texte(sujet.visuel_url)!} alt={sansInterp(nomVisible(sujet.visuel_alt, nomVisible(sujet.titre, "")))} className="mt-4 aspect-video w-full rounded-2xl bg-papier object-contain" />
@@ -179,6 +164,7 @@ async function Sujet({ params }: Props) {
         ) : null}
       </section>
       <Connexions lignes={connexions} />
+      {themeId ? <NavigationSujetBas themeId={themeId} themeTitre={themeTitre} navigation={navigation} /> : null}
     </article>
   );
 }

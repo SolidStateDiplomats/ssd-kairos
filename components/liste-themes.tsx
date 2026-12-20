@@ -1,0 +1,217 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState, type ReactNode } from "react";
+import { Frise } from "@/components/frise";
+import { nomVisible } from "@/lib/affichage";
+import { altVisuel, libelleEpoque } from "@/lib/fiches";
+import { sansInterp, TexteInterp } from "@/lib/interp";
+import {
+  facettesThemes,
+  filtreActif,
+  filtrerThemes,
+  type ThemeListe,
+  type TriThemes,
+} from "@/lib/navigation-themes";
+
+const CHAMP =
+  "w-full rounded-xl border border-ligne bg-papier px-3 py-2 text-sm text-encre outline-none focus:border-mer";
+
+export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
+  const [q, setQ] = useState("");
+  const [epoque, setEpoque] = useState<string | null>(null);
+  const [region, setRegion] = useState<string | null>(null);
+  const [tri, setTri] = useState<TriThemes>("trame");
+  const facettes = useMemo(() => facettesThemes(themes), [themes]);
+  const filtre = { q, epoque, region, tri };
+  const visibles = useMemo(() => filtrerThemes(themes, filtre), [themes, q, epoque, region, tri]);
+  const actif = filtreActif(filtre);
+
+  function reinitialiser() {
+    setQ("");
+    setEpoque(null);
+    setRegion(null);
+    setTri("trame");
+  }
+
+  return (
+    <>
+      <div className="mt-6 rounded-2xl border border-ligne bg-ciel px-3 py-3 sm:px-4">
+        <label className="block text-sm text-mute" htmlFor="recherche-themes">
+          Recherche
+        </label>
+        <input
+          id="recherche-themes"
+          type="search"
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          placeholder="Titre, accroche, région ou époque"
+          className={`${CHAMP} mt-1`}
+        />
+        <Facettes
+          titre="Époque"
+          toutes="Toutes"
+          valeur={epoque}
+          options={facettes.epoques}
+          onChange={setEpoque}
+        />
+        <Facettes
+          titre="Région"
+          toutes="Toutes"
+          valeur={region}
+          options={facettes.regions}
+          onChange={setRegion}
+        />
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <label className="block text-sm text-mute">
+            Tri
+            <select
+              value={tri}
+              onChange={(event) => setTri(event.target.value as TriThemes)}
+              className={`${CHAMP} mt-1 sm:w-64`}
+            >
+              <option value="trame">Ordre de la trame</option>
+              <option value="chrono">Chronologique, du plus ancien</option>
+              <option value="chrono-inverse">Chronologique, du plus récent</option>
+            </select>
+          </label>
+          <div className="flex items-center gap-3 text-sm">
+            <p aria-live="polite">
+              {visibles.length} thème{visibles.length > 1 ? "s" : ""} sur {themes.length}
+            </p>
+            {actif ? (
+              <button type="button" onClick={reinitialiser} className="text-mer underline-offset-2 hover:underline">
+                Réinitialiser
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {visibles.length === 0 ? (
+        <p className="mt-8 text-lg text-mute">Aucun thème ne correspond.</p>
+      ) : (
+        <>
+          <FriseAccueil themes={visibles} />
+          <ul className="mt-8 grid gap-4">
+            {visibles.map((theme) => (
+              <CarteTheme key={theme.id} theme={theme} />
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Facettes({
+  titre,
+  toutes,
+  valeur,
+  options,
+  onChange,
+}: {
+  titre: string;
+  toutes: string;
+  valeur: string | null;
+  options: readonly { id: string; libelle: string; compte: number }[];
+  onChange: (valeur: string | null) => void;
+}) {
+  if (options.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-sm text-mute">{titre}</p>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <Pastille actif={valeur == null} onClick={() => onChange(null)}>
+          {toutes}
+        </Pastille>
+        {options.map((option) => (
+          <Pastille key={option.id} actif={valeur === option.id} onClick={() => onChange(option.id)}>
+            {option.libelle}
+            <span className="text-xs opacity-80"> {option.compte}</span>
+          </Pastille>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Pastille({
+  actif,
+  onClick,
+  children,
+}: {
+  actif: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={actif}
+      onClick={onClick}
+      className={`rounded-full px-3 py-1 text-sm ${actif ? "bg-mer text-white" : "border border-ligne bg-papier text-encre"}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function FriseAccueil({ themes }: { themes: readonly ThemeListe[] }) {
+  const bandes = themes.flatMap((theme) =>
+    theme.debutAnnee == null || theme.finAnnee == null
+      ? []
+      : [
+          {
+            id: theme.id,
+            titre: nomVisible(theme.titre, "Thème"),
+            href: `/themes/${theme.id}`,
+            debut: theme.debutAnnee,
+            fin: theme.finAnnee,
+            hors: false,
+            date: libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee) ?? "",
+            description: theme.accroche,
+            cle: false,
+          },
+        ],
+  );
+  if (bandes.length === 0) return null;
+  return (
+    <div className="mt-6">
+      <Frise
+        debut={Math.min(...bandes.map((bande) => bande.debut))}
+        fin={Math.max(...bandes.map((bande) => bande.fin))}
+        barres={bandes}
+        titreBarres="Thèmes"
+      />
+    </div>
+  );
+}
+
+function CarteTheme({ theme }: { theme: ThemeListe }) {
+  const epoque = libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee);
+  return (
+    <li>
+      <Link href={`/themes/${theme.id}`} className="block rounded-2xl border border-ligne bg-ciel px-4 py-4">
+        {theme.visuelUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={theme.visuelUrl}
+            alt={sansInterp(altVisuel(theme.visuelAlt, theme.titre))}
+            className="mb-3 aspect-video w-full rounded-xl bg-papier object-contain"
+          />
+        ) : null}
+        <span className="block font-serif text-2xl leading-snug">
+          <TexteInterp texte={theme.titre} />
+        </span>
+        {theme.accroche ? (
+          <span className="mt-2 block text-mute">
+            <TexteInterp texte={theme.accroche} />
+          </span>
+        ) : null}
+        <span className="mt-2 block text-sm text-terre">
+          {[epoque, theme.regionLibelle, theme.nbSujets != null ? `${theme.nbSujets} sujets` : null].filter(Boolean).join(" · ")}
+        </span>
+      </Link>
+    </li>
+  );
+}
