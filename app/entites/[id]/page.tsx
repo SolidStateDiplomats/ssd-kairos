@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { entiteEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
+import { RetourListe } from "@/components/retour-liste";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
@@ -54,7 +55,10 @@ async function Fiche({ params }: Props) {
   const geonames = identifiant(ligne.geonames_id);
   return (
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <p className="text-sm text-terre">{typeEntite(texte(ligne.type))}</p>
+      <p className="text-sm">
+        <RetourListe href="/entites" libelle="Toutes les entités" cle="kairos-entites" />
+      </p>
+      <p className="mt-2 text-sm text-terre">{typeEntite(texte(ligne.type))}</p>
       <h1 className="mt-1 font-serif text-4xl leading-tight">
         <TexteInterp texte={titre} />
       </h1>

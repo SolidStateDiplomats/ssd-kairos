@@ -3,9 +3,12 @@ import { VERSION_LECTURE } from "@/lib/donnees";
 import type { Ligne, PageListe, ThemeFiche } from "@/lib/fiches";
 import {
   lireCarteSujet,
+  lireCatalogueEntites,
+  lireCatalogueEvenements,
   lireConnexionsSujet,
   lireEntite,
   lireEvenement,
+  lireNomsEntites,
   lireFriseSujet,
   lireListe,
   lireSujet,
@@ -65,6 +68,31 @@ export async function evenementEnCache(id: string): Promise<Ligne | null> {
   "use cache";
   marquer();
   return lireEvenement(id);
+}
+
+export async function catalogueEntitesEnCache(): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  const [entites, noms] = await Promise.all([lireCatalogueEntites(), lireNomsEntites()]);
+  const parEntite = new Map<string, string[]>();
+  for (const ligne of noms) {
+    const id = typeof ligne.entite_id === "string" ? ligne.entite_id : null;
+    const nom = typeof ligne.nom === "string" ? ligne.nom.trim() : "";
+    if (!id || !nom) continue;
+    const liste = parEntite.get(id) ?? [];
+    liste.push(nom);
+    parEntite.set(id, liste);
+  }
+  return entites.map((ligne) => ({
+    ...ligne,
+    noms_anciens: parEntite.get(String(ligne.entite_id ?? "")) ?? [],
+  }));
+}
+
+export async function catalogueEvenementsEnCache(): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  return lireCatalogueEvenements();
 }
 
 export async function listeEnCache(chemin: string): Promise<PageListe<Ligne>> {

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { evenementEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
+import { RetourListe } from "@/components/retour-liste";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
@@ -56,7 +57,10 @@ async function Fiche({ params }: Props) {
   );
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="font-serif text-4xl leading-tight">
+      <p className="text-sm">
+        <RetourListe href="/evenements" libelle="Tous les événements" cle="kairos-evenements" />
+      </p>
+      <h1 className="mt-2 font-serif text-4xl leading-tight">
         <TexteInterp texte={titre} />
       </h1>
       {epoque ? <p className="mt-2 text-sm text-terre">{epoque}</p> : null}

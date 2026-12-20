@@ -61,6 +61,32 @@ export async function lireFriseSujet(id: string): Promise<Ligne[]> {
   return lecture.lignes;
 }
 
+async function lirePages(chemin: string): Promise<Ligne[]> {
+  const lignes: Ligne[] = [];
+  for (let offset = 0; offset < 20000; offset += 1000) {
+    const lecture = await lire(`${chemin}&limit=1000&offset=${offset}`);
+    lignes.push(...lecture.lignes);
+    if (lecture.lignes.length < 1000) break;
+  }
+  return lignes;
+}
+
+export async function lireCatalogueEntites(): Promise<Ligne[]> {
+  return lirePages(
+    "/rest/v1/v_entite_fiche?select=entite_id,type,titre,date_libelle,debut_annee,fin_annee,approximatif,description_courte,theme_ids,themes,sujets&order=titre.asc",
+  );
+}
+
+export async function lireNomsEntites(): Promise<Ligne[]> {
+  return lirePages("/rest/v1/entite_nom?select=entite_id,nom&order=nom.asc");
+}
+
+export async function lireCatalogueEvenements(): Promise<Ligne[]> {
+  return lirePages(
+    "/rest/v1/v_evenement_fiche?select=evenement_id,titre,date_libelle,debut_annee,fin_annee,approximatif,description_courte,lieu_titre,theme_ids,themes&order=debut_annee.asc",
+  );
+}
+
 export async function lireListe(chemin: string): Promise<PageListe<Ligne>> {
   const lecture = await lire(chemin);
   return { lignes: lecture.lignes, total: lecture.total };
