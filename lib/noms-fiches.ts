@@ -39,8 +39,10 @@ export function periodeNom(nom: NomDate): string | null {
   if (nom.debutAnnee == null && nom.finAnnee == null) return null;
   const debut = nom.debutAnnee == null ? null : formaterAnnee(nom.debutAnnee);
   const fin = nom.finAnnee == null ? null : formaterAnnee(nom.finAnnee);
-  const periode = debut && fin ? (debut === fin ? debut : `${debut} – ${fin}`) : debut ? `depuis ${debut}` : `jusqu'en ${fin}`;
-  return nom.approximatif ? `vers ${periode}` : periode;
+  const marque = nom.approximatif ? "vers " : "";
+  if (debut && fin) return debut === fin ? `${marque}${debut}` : `${marque}${debut} – ${fin}`;
+  if (debut) return `depuis ${marque}${debut}`;
+  return `jusqu'en ${marque}${fin}`;
 }
 
 export function libelleLangue(code: string | null): string | null {

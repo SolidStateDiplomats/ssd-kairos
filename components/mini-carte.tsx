@@ -41,7 +41,8 @@ export function MiniCarte({ latitude, longitude, titre }: { latitude: number; lo
   return (
     <div
       ref={ref}
-      className="mt-3 h-56 w-full overflow-hidden rounded-2xl border border-ligne"
+      className="mt-3 w-full overflow-hidden rounded-2xl border border-ligne"
+      style={{ height: "14rem", minHeight: "14rem" }}
       role="application"
       aria-label={`Carte de ${titre}`}
     />

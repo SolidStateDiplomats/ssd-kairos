@@ -14,6 +14,7 @@ test("les noms datés se suivent dans l'ordre chronologique", () => {
     ["Byzantion", "Konstantiniyye", "Istanbul"],
   );
   assert.equal(periodeNom(noms[0]!), "vers 667 av. J.-C. – 330");
+  assert.equal(periodeNom({ nom: "Tsargrad", langue: "orv", debutAnnee: 900, finAnnee: null, approximatif: true }), "depuis vers 900");
   assert.equal(libelleLangue("grc"), "grec ancien");
 });
 

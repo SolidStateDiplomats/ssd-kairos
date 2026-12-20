@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 
 const Carte = dynamic(() => import("@/components/mini-carte").then((module) => module.MiniCarte), {
   ssr: false,
-  loading: () => <div className="mt-3 h-56 w-full rounded-2xl border border-ligne bg-carte" aria-hidden />,
+  loading: () => <div className="mt-3 w-full rounded-2xl border border-ligne bg-carte" style={{ height: "14rem" }} aria-hidden />,
 });
 
 export function MiniCarteChargee({ latitude, longitude, titre }: { latitude: number; longitude: number; titre: string }) {
