@@ -30,6 +30,7 @@ function resumeCourt(texte: string): string {
 export function htmlApercuCarte(feature: MarqueurCarte): string {
   const lignes = [
     `<strong>${htmlInterp(feature.titre)}</strong>`,
+    ...(feature.nomComplement ? [echapper(feature.nomComplement)] : []),
     echapper(libellePoint(feature)),
   ];
   if (feature.date) lignes.push(htmlInterp(feature.date));

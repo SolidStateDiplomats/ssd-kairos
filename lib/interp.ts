@@ -1,4 +1,4 @@
-import { createElement, Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 const OUVERTURE = "{interp}";
 const FERMETURE = "{/interp}";
@@ -56,33 +56,13 @@ function echapper(valeur: string): string {
   return valeur.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-/** HTML échappé pour une infobulle Leaflet. */
+/** HTML échappé : les balises d'interprétation sont retirées, le texte reste normal. */
 export function htmlInterp(entree: string | null | undefined): string {
-  return segmenterInterp(entree ?? "")
-    .map((segment) =>
-      segment.type === "interp"
-        ? `<span class="interp" title="Interprétation"><span class="sr-only">Interprétation : </span>${echapper(segment.texte)}</span>`
-        : echapper(segment.texte),
-    )
-    .join("");
+  return echapper(sansInterp(entree));
 }
 
-/** Rendu des segments. Les interprétations sont italiques et annoncées aux lecteurs d'écran. */
+/** Affiche le texte sans balises, dans le style courant. */
 export function TexteInterp({ texte }: { texte: string | null | undefined }): ReactNode {
-  const segments = segmenterInterp(texte ?? "");
-  if (segments.length === 0) return null;
-  return createElement(
-    Fragment,
-    null,
-    segments.map((segment, index) =>
-      segment.type === "interp"
-        ? createElement(
-            "span",
-            { key: index, className: "interp", title: "Interprétation" },
-            createElement("span", { className: "sr-only" }, "Interprétation : "),
-            segment.texte,
-          )
-        : createElement("span", { key: index }, segment.texte),
-    ),
-  );
+  const propre = sansInterp(texte);
+  return propre || null;
 }

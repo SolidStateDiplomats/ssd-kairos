@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
-import { ETIQUETTE_COUCHES, etiquetteCouche } from "@/lib/donnees";
+import { ETIQUETTE_COUCHES, etiquetteCouche, etiquetteElements, etiquetteVilles } from "@/lib/donnees";
 
 const SANS_CACHE = { "Cache-Control": "private, no-store" };
 
@@ -28,11 +28,15 @@ export async function POST(requete: Request) {
   }
   if (!("annee" in corps) || corps.annee == null) {
     revalidateTag(ETIQUETTE_COUCHES, { expire: 0 });
+    revalidateTag("villes", { expire: 0 });
+    revalidateTag("elements", { expire: 0 });
     return NextResponse.json({ ok: true, annee: null }, { headers: SANS_CACHE });
   }
   if (typeof corps.annee !== "number" || !Number.isInteger(corps.annee)) {
     return NextResponse.json({ erreur: "Année invalide." }, { status: 400, headers: SANS_CACHE });
   }
   revalidateTag(etiquetteCouche(corps.annee), { expire: 0 });
+  revalidateTag(etiquetteVilles(corps.annee), { expire: 0 });
+  revalidateTag(etiquetteElements(corps.annee), { expire: 0 });
   return NextResponse.json({ ok: true, annee: corps.annee }, { headers: SANS_CACHE });
 }

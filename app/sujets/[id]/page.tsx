@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { sujetEnCache, themeEnCache } from "@/app/fiches-cache";
+import { lireDatesCarte } from "@/lib/donnees";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { CarteEntiteFiche, CarteEvenementFiche, GrilleFiches } from "@/components/fiches-cartes";
@@ -51,6 +52,9 @@ async function Sujet({ params }: Props) {
     sujet.approximatif === true,
   );
   const annee = entier(sujet.periode_debut);
+  const finPeriode = entier(sujet.periode_fin);
+  const datesCarte = await lireDatesCarte();
+  const anneesSnapshots = datesCarte.ok ? datesCarte.donnees.map((date) => date.annee) : [];
   const marqueurs = marqueursDepuis(carte);
   const descriptions = descriptionsDepuis(entites, evenements);
   const posee = friseDepuis(frise, descriptions);
@@ -91,11 +95,15 @@ async function Sujet({ params }: Props) {
         </div>
       ) : null}
       <h2 className="mt-10 font-serif text-2xl">Carte</h2>
-      {marqueurs.length === 0 ? (
+      {marqueurs.length === 0 && annee == null && finPeriode == null ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
       ) : (
         <div className="mt-4">
-          <CarteAffichee annee={annee} features={marqueurs} />
+          <CarteAffichee
+            annee={annee}
+            features={marqueurs}
+            sujet={{ debut: annee, fin: finPeriode, dates: anneesSnapshots }}
+          />
           <p className="mt-2 text-sm text-mute">
             <span className="mr-3 inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-entite" /> Entité</span>
             <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full bg-evenement" /> Événement</span>

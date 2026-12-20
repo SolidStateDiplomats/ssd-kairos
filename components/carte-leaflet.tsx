@@ -7,10 +7,14 @@ import { SAISON_EN_COURS, empriseSaison } from "@/config/saison";
 import { anneeChronologiqueLaPlusProche, formaterAnnee, lienWikipedia } from "@/lib/annees";
 import { libelleLicence } from "@/lib/licences";
 import { AttributionCarte } from "@/components/attribution-carte";
+import { ControleCouches } from "@/components/controle-couches";
 import { poserLieuxEpisode } from "@/components/dessiner-lieux-episode";
 import "./carte.css";
 import { SelecteurAnnees } from "@/components/selecteur-annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
+import { htmlApercuCarte } from "@/lib/carte-apercu";
+import { sansInterp } from "@/lib/interp";
+import { complementVille, nomVilleAffiche, type ElementAnnee, type VilleCarte } from "@/lib/carte-couches";
 import {
   aMettreEnAvant,
   cleCouleur,
@@ -28,6 +32,8 @@ import {
   MESSAGE_COUCHE_INDISPONIBLE,
   chargerCouche,
   chargerDetailZone,
+  chargerElements,
+  chargerVilles,
   lireDatesCarte,
   messageRaison,
   type DateCarte,
@@ -281,6 +287,9 @@ export default function CarteInterieure({
   const conteneur = useRef<HTMLDivElement>(null);
   const carteRef = useRef<CarteLeaflet | null>(null);
   const coucheRef = useRef<Layer | null>(null);
+  const villesRef = useRef<Layer | null>(null);
+  const entitesRef = useRef<Layer | null>(null);
+  const evenementsRef = useRef<Layer | null>(null);
   const cadreRef = useRef<Layer | null>(null);
 
   function poserCadre(
@@ -342,6 +351,12 @@ export default function CarteInterieure({
   }
   const [raisonDates, setRaisonDates] = useState<string | null>(null);
   const [couche, setCouche] = useState<Couche | null>(null);
+  const [villesAnnee, setVillesAnnee] = useState<VilleCarte[]>([]);
+  const [elementsAnnee, setElementsAnnee] = useState<ElementAnnee[]>([]);
+  const [voirFrontieres, setVoirFrontieres] = useState(true);
+  const [voirVilles, setVoirVilles] = useState(true);
+  const [voirEntites, setVoirEntites] = useState(true);
+  const [voirEvenements, setVoirEvenements] = useState(true);
   const [erreurCouche, setErreurCouche] = useState<string | null>(null);
   const [selection, setSelection] = useState<ProprietesEntite | null>(null);
   const [detail, setDetail] = useState<DetailZone | null>(null);
@@ -604,7 +619,7 @@ export default function CarteInterieure({
       carte.removeLayer(toponymesRef.current);
       toponymesRef.current = null;
     }
-    if (!couche) return;
+    if (!couche || !voirFrontieres) return;
     let annule = false;
     void bibliotheque().then((L) => {
       if (annule || !carteRef.current) return;
@@ -675,7 +690,139 @@ export default function CarteInterieure({
     return () => {
       annule = true;
     };
-  }, [couche, entitesEnAvant, prete, curseur, bbox, empriseLieux]);
+  }, [couche, entitesEnAvant, prete, curseur, bbox, empriseLieux, voirFrontieres]);
+
+  useEffect(() => {
+    const controleur = new AbortController();
+    void Promise.all([chargerVilles(anneeChoisie, controleur.signal), chargerElements(anneeChoisie, controleur.signal)])
+      .then(([villes, elements]) => {
+        if (controleur.signal.aborted) return;
+        setVillesAnnee(villes);
+        setElementsAnnee(elements);
+      })
+      .catch(() => {
+        if (controleur.signal.aborted) return;
+        setVillesAnnee([]);
+        setElementsAnnee([]);
+      });
+    return () => controleur.abort();
+  }, [anneeChoisie]);
+
+  useEffect(() => {
+    const carte = carteRef.current;
+    if (!carte || !prete) return;
+    for (const ref of [villesRef, entitesRef, evenementsRef]) {
+      if (ref.current) {
+        carte.removeLayer(ref.current);
+        ref.current = null;
+      }
+    }
+    let annule = false;
+    void bibliotheque().then((L) => {
+      if (annule || !carteRef.current) return;
+      const survol = window.matchMedia("(hover: hover)").matches;
+      const poser = (
+        points: readonly {
+          latitude: number;
+          longitude: number;
+          nom: string;
+          apercu: Parameters<typeof htmlApercuCarte>[0];
+          couleur: string;
+          rayon: number;
+        }[],
+      ) => {
+        const groupe = L.layerGroup();
+        for (const point of points) {
+          const marqueur = L.circleMarker([point.latitude, point.longitude], {
+            radius: point.rayon,
+            color: "#ffffff",
+            weight: 1,
+            fillColor: point.couleur,
+            fillOpacity: 0.92,
+          });
+          if (survol) marqueur.bindTooltip(sansInterp(point.nom), { direction: "top", opacity: 0.95 });
+          marqueur.bindPopup(htmlApercuCarte(point.apercu), { closeButton: true, maxWidth: 280 });
+          marqueur.on("click", (evenement) => {
+            L.DomEvent.stopPropagation(evenement);
+            marqueur.closeTooltip();
+          });
+          marqueur.addTo(groupe);
+        }
+        groupe.addTo(carteRef.current!);
+        return groupe;
+      };
+      if (voirVilles) {
+        villesRef.current = poser(
+          villesAnnee.map((ville) => ({
+            latitude: ville.latitude,
+            longitude: ville.longitude,
+            nom: nomVilleAffiche(ville),
+            couleur: "#4A5568",
+            rayon: 3.5,
+            apercu: {
+              geojson: null,
+              titre: nomVilleAffiche(ville),
+              nomComplement: complementVille(ville),
+              href: `/entites/${ville.id}`,
+              cle: false,
+              genre: "entite" as const,
+              sousType: "lieu",
+              date: ville.dateLibelle,
+              resume: ville.descriptionCourte,
+            },
+          })),
+        );
+      }
+      if (voirEntites) {
+        entitesRef.current = poser(
+          elementsAnnee
+            .filter((element) => element.elementType === "entite")
+            .map((element) => ({
+              latitude: element.latitude,
+              longitude: element.longitude,
+              nom: element.titre,
+              couleur: "#2F5D8A",
+              rayon: 6,
+              apercu: {
+                geojson: null,
+                titre: element.titre,
+                href: `/entites/${element.id}`,
+                cle: false,
+                genre: "entite" as const,
+                sousType: element.entiteType,
+                date: element.dateLibelle,
+                resume: element.descriptionCourte,
+              },
+            })),
+        );
+      }
+      if (voirEvenements) {
+        evenementsRef.current = poser(
+          elementsAnnee
+            .filter((element) => element.elementType === "evenement")
+            .map((element) => ({
+              latitude: element.latitude,
+              longitude: element.longitude,
+              nom: element.titre,
+              couleur: "#B5523B",
+              rayon: 6,
+              apercu: {
+                geojson: null,
+                titre: element.titre,
+                href: `/evenements/${element.id}`,
+                cle: false,
+                genre: "evenement" as const,
+                date: element.dateLibelle,
+                resume: element.descriptionCourte,
+              },
+            })),
+        );
+      }
+    });
+    return () => {
+      annule = true;
+    };
+  }, [prete, villesAnnee, elementsAnnee, voirVilles, voirEntites, voirEvenements]);
 
   useEffect(() => {
     const carte = carteRef.current;
@@ -806,6 +953,22 @@ export default function CarteInterieure({
       ) : null}
       <div className={`relative min-w-0 flex-1 overflow-hidden ${curseur ? "min-h-[20rem]" : "min-h-0"}`}>
         <div ref={conteneur} className="carte-monde absolute inset-0" role="application" aria-label="Carte des empires" />
+        <div className="absolute top-2 right-2 z-[1000] rounded-xl border border-ligne bg-papier/95 px-3 py-2 shadow-sm">
+          <ControleCouches
+            couches={[
+              { id: "frontieres", libelle: "Frontières", active: voirFrontieres },
+              { id: "villes", libelle: "Villes", active: voirVilles },
+              { id: "entites", libelle: "Entités", active: voirEntites },
+              { id: "evenements", libelle: "Événements", active: voirEvenements },
+            ]}
+            onChange={(id, active) => {
+              if (id === "frontieres") setVoirFrontieres(active);
+              if (id === "villes") setVoirVilles(active);
+              if (id === "entites") setVoirEntites(active);
+              if (id === "evenements") setVoirEvenements(active);
+            }}
+          />
+        </div>
         {chargement ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[500]" role="status" aria-live="polite">
             <div className="h-0.5 overflow-hidden bg-[#f3d7c4]">

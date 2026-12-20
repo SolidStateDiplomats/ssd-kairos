@@ -58,6 +58,7 @@ export type MarqueurCarte = {
   sousType?: string | null;
   date?: string | null;
   resume?: string | null;
+  nomComplement?: string | null;
 };
 
 export type ElementPose = {

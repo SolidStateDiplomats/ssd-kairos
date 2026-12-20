@@ -24,6 +24,8 @@ test("une balise orpheline ou imbriquée disparaît sans être affichée", () =>
   assert.equal(sansInterp("{interp}a{interp}b{/interp}"), "ab");
   assert.equal(sansInterp("{interp}{/interp}"), "");
   assert.equal(htmlInterp("{interp}oui{/interp}").includes("{interp}"), false);
-  assert.equal(htmlInterp("a < b").includes("<span"), false);
-  assert.match(htmlInterp("{interp}oui{/interp}"), /class="interp"/);
+  assert.equal(htmlInterp("{interp}oui{/interp}"), "oui");
+  assert.equal(htmlInterp("a < b"), "a &lt; b");
+  assert.equal(htmlInterp("{interp}oui{/interp}").includes("interp"), false);
+  assert.equal(htmlInterp("{interp}oui{/interp}").includes("Interprétation"), false);
 });

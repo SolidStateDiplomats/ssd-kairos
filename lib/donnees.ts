@@ -1,5 +1,6 @@
 import type { FeatureCollection } from "geojson";
 import { extraireCollection, preparerCouche, type ProprietesEntite } from "./egypte.ts";
+import { elementsDepuis, villesDepuis, type ElementAnnee, type VilleCarte } from "./carte-couches.ts";
 
 /**
  * Seul endroit où les noms des vues Supabase sont écrits.
@@ -12,6 +13,8 @@ export const VUES = {
 export const RPC = {
   carteCouche: "carte_couche",
   carteZoneDetail: "carte_zone_detail",
+  carteVilles: "carte_villes",
+  carteElementsAnnee: "carte_elements_annee",
 } as const;
 
 /** Nouvelle clé quand les noms français changent. Les anciens caches ne sont plus lus. */
@@ -23,6 +26,14 @@ export function etiquetteCouche(annee: number): string {
 }
 
 export const ETIQUETTE_COUCHES = "couches";
+
+export function etiquetteVilles(annee: number): string {
+  return `villes-${annee}`;
+}
+
+export function etiquetteElements(annee: number): string {
+  return `elements-${annee}`;
+}
 
 /** La signature allégée n'est pas encore là : on réessaie sans `p_leger`. */
 export function refusSignatureLegere(statut: number, code: string | null): boolean {
@@ -452,6 +463,50 @@ export function chargerCouche(
       throw erreur;
     },
   );
+}
+
+async function lireRpcListe(rpc: string, corps: object): Promise<unknown> {
+  const reponse = await appeler(
+    `/rest/v1/rpc/${rpc}`,
+    { method: "POST", body: JSON.stringify(corps) },
+    { memoriser: false, relancer: true },
+  );
+  if (!reponse.ok || !Array.isArray(reponse.json)) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+  return reponse.json;
+}
+
+export async function lireVillesPourAnnee(annee: number): Promise<VilleCarte[]> {
+  return villesDepuis(await lireRpcListe(RPC.carteVilles, { p_annee: annee }));
+}
+
+export async function lireElementsPourAnnee(annee: number): Promise<ElementAnnee[]> {
+  return elementsDepuis(await lireRpcListe(RPC.carteElementsAnnee, { p_annee: annee, p_marge: 50 }));
+}
+
+const cacheVilles = new Map<number, VilleCarte[]>();
+const cacheElements = new Map<number, ElementAnnee[]>();
+
+async function chargerListe<T>(
+  annee: number,
+  cache: Map<number, T>,
+  chemin: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const deja = cache.get(annee);
+  if (deja) return deja;
+  const reponse = await fetch(chemin, { signal });
+  if (!reponse.ok) throw new Error(MESSAGE_COUCHE_INDISPONIBLE);
+  const json = (await reponse.json()) as T;
+  cache.set(annee, json);
+  return json;
+}
+
+export function chargerVilles(annee: number, signal?: AbortSignal): Promise<VilleCarte[]> {
+  return chargerListe(annee, cacheVilles, `/api/villes/${encodeURIComponent(String(annee))}`, signal);
+}
+
+export function chargerElements(annee: number, signal?: AbortSignal): Promise<ElementAnnee[]> {
+  return chargerListe(annee, cacheElements, `/api/elements/${encodeURIComponent(String(annee))}`, signal);
 }
 
 export const MESSAGE_CHARGEMENT =

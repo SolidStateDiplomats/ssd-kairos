@@ -8,7 +8,15 @@ const Carte = dynamic(() => import("@/components/carte-geo").then((module) => mo
   loading: () => <div className="h-80 w-full rounded-2xl border border-ligne bg-carte" style={{ height: "20rem" }} aria-hidden />,
 });
 
-export function CarteAffichee({ annee, features }: { annee: number | null; features: readonly MarqueurCarte[] }) {
-  if (features.length === 0) return null;
-  return <Carte annee={annee} features={features} />;
+export function CarteAffichee({
+  annee,
+  features,
+  sujet,
+}: {
+  annee: number | null;
+  features: readonly MarqueurCarte[];
+  sujet?: { debut: number | null; fin: number | null; dates: readonly number[] } | null;
+}) {
+  if (!sujet && features.length === 0) return null;
+  return <Carte annee={annee} features={features} sujet={sujet} />;
 }
