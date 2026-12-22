@@ -11,7 +11,10 @@ import {
   estVueLecture,
   nombreCouchesActives,
   ongletsMobileExplorer,
+  COTE_PANNEAU_ELEMENT_EXPLORER,
+  COTE_PANNEAU_LECTURE_EXPLORER,
   POSITION_ATTRIBUTION_EXPLORER,
+  Z_INDEX_MENU_COUCHES_EXPLORER,
   Z_INDEX_PANNEAU_EXPLORER,
   pasTemporel,
   snapshotVoisin,
@@ -110,7 +113,15 @@ test("le compteur de couches et la séparation lecture / élément restent disti
 test("l'attribution et les panneaux de l'explorateur restent au-dessus de Leaflet", () => {
   assert.equal(POSITION_ATTRIBUTION_EXPLORER, "bottomleft");
   assert.equal(Z_INDEX_PANNEAU_EXPLORER, 1200);
+  assert.equal(Z_INDEX_MENU_COUCHES_EXPLORER, 2000);
   assert.ok(Z_INDEX_PANNEAU_EXPLORER > 1000);
+  assert.ok(Z_INDEX_MENU_COUCHES_EXPLORER > Z_INDEX_PANNEAU_EXPLORER);
+  assert.ok(Z_INDEX_MENU_COUCHES_EXPLORER < 3000);
+});
+
+test("sur bureau, le sujet est à gauche et la fiche d'élément à droite", () => {
+  assert.equal(COTE_PANNEAU_LECTURE_EXPLORER, "gauche");
+  assert.equal(COTE_PANNEAU_ELEMENT_EXPLORER, "droite");
 });
 
 test("l'état de l'explorateur se relit depuis l'URL", () => {

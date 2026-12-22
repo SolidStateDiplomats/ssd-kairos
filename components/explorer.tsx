@@ -15,6 +15,7 @@ import {
   POSITION_ATTRIBUTION_EXPLORER,
   TAGS_EVENEMENT,
   TYPES_ENTITE,
+  Z_INDEX_MENU_COUCHES_EXPLORER,
   Z_INDEX_PANNEAU_EXPLORER,
   ciblePanneauExplorer,
   cleGroupe,
@@ -333,11 +334,16 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         className="carte-explorateur relative min-h-0 flex-1"
+        data-lecture={!etroit && lecture ? "ouverte" : undefined}
         data-fiche={!etroit && elementInspecte ? "ouverte" : undefined}
         data-feuille={etroit && (lecture || elementInspecte) ? "ouverte" : undefined}
       >
         <div ref={carteRef} className="absolute inset-0" role="application" aria-label="Carte de l'explorateur" />
-        <div ref={menuCouchesRef} className="absolute top-2 left-2 z-[1200] flex flex-col items-start gap-2">
+        <div
+          ref={menuCouchesRef}
+          className={`absolute top-2 z-[2000] flex flex-col items-start gap-2 ${!etroit && lecture ? "left-[26.75rem]" : "left-2"}`}
+          style={{ zIndex: Z_INDEX_MENU_COUCHES_EXPLORER }}
+        >
           <div className="flex gap-2">
             <button
               type="button"
@@ -408,22 +414,9 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
             </div>
           ) : null}
         </div>
-        {monte && !etroit && elementInspecte ? (
-          <aside
-            className="absolute top-14 bottom-2 left-2 z-[1200] w-[22rem] max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
-            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
-          >
-            <div className="mb-3 flex items-center justify-end">
-              <button type="button" aria-label="Fermer l'élément" className="text-lg" onClick={() => setElementInspecte(null)}>
-                ×
-              </button>
-            </div>
-            {panneauElement}
-          </aside>
-        ) : null}
         {monte && !etroit && lecture ? (
           <aside
-            className="absolute inset-y-0 right-0 z-[1200] w-[26rem] overflow-y-auto border-l border-ligne bg-papier p-4 text-encre shadow-lg"
+            className="absolute inset-y-0 left-0 z-[1200] w-[26rem] overflow-y-auto border-r border-ligne bg-papier p-4 text-encre shadow-lg"
             style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
           >
             <div className="mb-3 flex items-center justify-end">
@@ -432,6 +425,19 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
               </button>
             </div>
             {panneauLecture}
+          </aside>
+        ) : null}
+        {monte && !etroit && elementInspecte ? (
+          <aside
+            className="absolute top-14 right-2 bottom-2 z-[1200] w-[22rem] max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
+            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
+          >
+            <div className="mb-3 flex items-center justify-end">
+              <button type="button" aria-label="Fermer l'élément" className="text-lg" onClick={() => setElementInspecte(null)}>
+                ×
+              </button>
+            </div>
+            {panneauElement}
           </aside>
         ) : null}
         {monte && etroit && (lecture || elementInspecte) ? (

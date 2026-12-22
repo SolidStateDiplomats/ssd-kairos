@@ -80,7 +80,10 @@ export type VueElementExplorer =
 export type VueExplorer = VueLectureExplorer | VueElementExplorer;
 
 export const Z_INDEX_PANNEAU_EXPLORER = 1200;
+export const Z_INDEX_MENU_COUCHES_EXPLORER = 2000;
 export const POSITION_ATTRIBUTION_EXPLORER = "bottomleft" as const;
+export const COTE_PANNEAU_LECTURE_EXPLORER = "gauche" as const;
+export const COTE_PANNEAU_ELEMENT_EXPLORER = "droite" as const;
 
 export function nombreCouchesActives(couches: CouchesExplorer): number {
   return Number(couches.frontieres) + Number(couches.villes) + couches.tags.length + couches.types.length;

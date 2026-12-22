@@ -176,12 +176,12 @@ body {
   z-index: 400;
 }
 
-.carte-explorateur[data-fiche="ouverte"] .leaflet-bottom.leaflet-left {
-  margin-left: 23.25rem;
+.carte-explorateur[data-lecture="ouverte"] .leaflet-bottom.leaflet-left {
+  margin-left: 26.75rem;
 }
 
 @media (max-width: 767px) {
-  .carte-explorateur[data-fiche="ouverte"] .leaflet-bottom.leaflet-left {
+  .carte-explorateur[data-lecture="ouverte"] .leaflet-bottom.leaflet-left {
     margin-left: 0;
   }
 
