@@ -54,7 +54,8 @@ async function Sujet({ params }: Props) {
   const annee = entier(sujet.periode_debut);
   const finPeriode = entier(sujet.periode_fin);
   const datesCarte = await lireDatesCarte();
-  const anneesSnapshots = datesCarte.ok ? datesCarte.donnees.map((date) => date.annee) : [];
+  if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
+  const anneesSnapshots = datesCarte.donnees.map((date) => date.annee);
   const marqueurs = marqueursDepuis(carte);
   const descriptions = descriptionsDepuis(entites, evenements);
   const posee = friseDepuis(frise, descriptions);

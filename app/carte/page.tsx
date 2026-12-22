@@ -20,5 +20,6 @@ export default function PageCarte() {
 
 async function CarteServeur() {
   const dates = await lireDatesCarte();
-  return <Explorateur datesInitiales={dates.ok ? dates.donnees : []} />;
+  if (!dates.ok) throw new Error("Dates de carte indisponibles.");
+  return <Explorateur datesInitiales={dates.donnees} />;
 }
