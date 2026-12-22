@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { lireSujetsLus, progressionTheme } from "@/lib/suivi-lecture";
+import { FiltresRepliables } from "@/components/filtres-repliables";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
 import { dateAffichee } from "@/lib/annees";
@@ -27,6 +29,11 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
   const filtre = { q, epoque, region, tri };
   const visibles = useMemo(() => filtrerThemes(themes, filtre), [themes, q, epoque, region, tri]);
   const actif = filtreActif(filtre);
+  const [lus, setLus] = useState<string[]>([]);
+  useEffect(() => {
+    setLus(lireSujetsLus(localStorage));
+  }, []);
+  const nbFiltres = [q, epoque, region, tri !== "trame" ? tri : null].filter(Boolean).length;
 
   function reinitialiser() {
     setQ("");
@@ -37,7 +44,8 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
 
   return (
     <>
-      <div className="mt-6 rounded-2xl border border-ligne bg-ciel px-3 py-3 sm:px-4">
+      <FiltresRepliables actifs={nbFiltres}>
+      <div className="rounded-2xl border border-ligne bg-ciel px-3 py-3 sm:px-4">
         <label className="block text-sm text-mute" htmlFor="recherche-themes">
           Recherche
         </label>
@@ -91,6 +99,7 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
           </div>
         </div>
       </div>
+      </FiltresRepliables>
       {visibles.length === 0 ? (
         <p className="mt-8 text-lg text-mute">Aucun thème ne correspond.</p>
       ) : (
@@ -98,7 +107,7 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
           <FriseAccueil themes={visibles} />
           <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibles.map((theme) => (
-              <CarteTheme key={theme.id} theme={theme} />
+              <CarteTheme key={theme.id} theme={theme} lus={lus} />
             ))}
           </ul>
         </>
@@ -191,7 +200,8 @@ function FriseAccueil({ themes }: { themes: readonly ThemeListe[] }) {
   );
 }
 
-function CarteTheme({ theme }: { theme: ThemeListe }) {
+function CarteTheme({ theme, lus }: { theme: ThemeListe; lus: readonly string[] }) {
+  const progression = progressionTheme(theme.sujetIds, lus);
   const epoque = dateAffichee(libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee), theme.approximatif);
   const contexte = [epoque, theme.regionLibelle].filter(Boolean).join(" · ");
   const titre = sansInterp(theme.titre);
@@ -215,6 +225,16 @@ function CarteTheme({ theme }: { theme: ThemeListe }) {
         <span className="flex flex-1 flex-col px-4 pt-3 pb-4">
           {contexte ? <span className="line-clamp-2 text-sm text-mute">{contexte}</span> : null}
           <span className="mt-2 font-serif text-xl leading-snug text-encre">{titre}</span>
+          {progression.lus > 0 && progression.total > 0 ? (
+            <span className="mt-3 block">
+              <span className="text-xs text-mute">
+                {progression.lus}/{progression.total} lus
+              </span>
+              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-ligne">
+                <span className="block h-full bg-mer" style={{ width: `${Math.round((progression.lus / progression.total) * 100)}%` }} />
+              </span>
+            </span>
+          ) : null}
         </span>
       </Link>
     </li>

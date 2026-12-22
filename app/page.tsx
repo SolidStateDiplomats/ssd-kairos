@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { themesEnCache } from "@/app/fiches-cache";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { ListeThemes } from "@/components/liste-themes";
+import { RepriseLecture } from "@/components/reprise-lecture";
 import type { ThemeListe } from "@/lib/navigation-themes";
 
 export default function PageAccueil() {
@@ -35,11 +36,13 @@ async function Accueil() {
     ordreTrame: theme.ordreTrame,
     nbSujets: theme.nbSujets,
     approximatif: theme.approximatif,
+    sujetIds: theme.sujets.map((sujet) => sujet.id),
   }));
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       <h1 className="font-serif text-4xl leading-tight">Thèmes</h1>
       <p className="mt-3 text-mute">La trame des époques et des régions couvertes.</p>
+      <RepriseLecture />
       <ListeThemes themes={liste} />
     </article>
   );

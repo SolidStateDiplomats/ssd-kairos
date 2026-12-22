@@ -71,6 +71,20 @@ export async function lireCarteSujet(id: string): Promise<Ligne[]> {
   return lecture.lignes;
 }
 
+export async function lireEntitesDesThemes(themeIds: readonly string[]): Promise<Ligne[]> {
+  const ids = themeIds.filter(identifiantFiche);
+  if (ids.length === 0) return [];
+  return lirePages(`/rest/v1/v_sujet_entite?select=theme_id,entite_id,type&theme_id=in.(${ids.join(",")})&order=entite_id.asc`);
+}
+
+export async function lireCarteDesSujets(sujetIds: readonly string[]): Promise<Ligne[]> {
+  const ids = sujetIds.filter(identifiantFiche);
+  if (ids.length === 0) return [];
+  return lirePages(
+    `/rest/v1/v_sujet_carte?select=id,sujet_id,theme_id,element_type,entite_type,titre,latitude,longitude,geojson,localisation,element_cle,date_libelle,annee,debut_annee,fin_annee,approximatif&sujet_id=in.(${ids.join(",")})&order=ordre.asc.nullslast`,
+  );
+}
+
 export async function lireFriseSujet(id: string): Promise<Ligne[]> {
   if (!identifiantFiche(id)) return [];
   const lecture = await lire(`/rest/v1/v_sujet_frise?select=*&sujet_id=eq.${encodeURIComponent(id)}&order=tri_debut.asc.nullslast`);

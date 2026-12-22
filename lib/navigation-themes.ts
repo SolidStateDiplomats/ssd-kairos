@@ -13,6 +13,7 @@ export type ThemeListe = {
   ordreTrame: number | null;
   nbSujets: number | null;
   approximatif: boolean;
+  sujetIds: string[];
 };
 
 export type TriThemes = "trame" | "chrono" | "chrono-inverse";

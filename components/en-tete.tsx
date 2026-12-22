@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { NavigationSite } from "@/components/navigation-site";
+import { PreferencesLectureControle } from "@/components/preferences-lecture";
 import { RechercheGlobale } from "@/components/recherche-globale";
 
 export function EnTete() {
@@ -14,6 +15,7 @@ export function EnTete() {
         </Link>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <RechercheGlobale />
+          <PreferencesLectureControle />
           <NavigationSite />
         </div>
       </div>

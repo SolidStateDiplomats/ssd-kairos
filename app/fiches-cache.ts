@@ -2,8 +2,10 @@ import { cacheLife, cacheTag } from "next/cache";
 import { VERSION_LECTURE } from "@/lib/donnees";
 import type { Ligne, PageListe, ThemeFiche } from "@/lib/fiches";
 import {
+  lireCarteDesSujets,
   lireCarteSujet,
   lireCatalogueEntites,
+  lireEntitesDesThemes,
   lireCatalogueEvenements,
   lireConnexionsSujet,
   lireEntite,
@@ -107,6 +109,18 @@ export async function catalogueEvenementsEnCache(): Promise<Ligne[]> {
   "use cache";
   marquer();
   return lireCatalogueEvenements();
+}
+
+export async function entitesThemesEnCache(themeIds: readonly string[]): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  return lireEntitesDesThemes(themeIds);
+}
+
+export async function carteSujetsEnCache(sujetIds: readonly string[]): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  return lireCarteDesSujets(sujetIds);
 }
 
 export async function listeEnCache(chemin: string): Promise<PageListe<Ligne>> {

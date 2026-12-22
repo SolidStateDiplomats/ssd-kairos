@@ -2,13 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { themeEnCache, themesEnCache } from "@/app/fiches-cache";
+import { carteSujetsEnCache, entitesThemesEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
+import { lireDatesCarte } from "@/lib/donnees";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { Frise } from "@/components/frise";
 import { NavigationTheme } from "@/components/navigation-theme";
-import { nomVisible, type ElementPose } from "@/lib/affichage";
-import { altVisuel, libelleEpoque, paragraphe } from "@/lib/fiches";
+import { nomVisible, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
+import { dateAffichee } from "@/lib/annees";
+import { pointsSynthese } from "@/lib/carte-synthese";
+import { altVisuel, libelleEpoque, paragraphe, type Ligne } from "@/lib/fiches";
+import { ThemesLies } from "@/components/themes-lies";
+import { sourcesThemesLies, themesLies } from "@/lib/themes-lies";
 import { sansInterp, TexteInterp } from "@/lib/interp";
 import { navigationThemes } from "@/lib/navigation-themes-fiche";
 
@@ -39,6 +44,14 @@ async function Theme({ params }: Props) {
     themes.map((item) => ({ id: item.id, titre: item.titre, ordreTrame: item.ordreTrame })),
     theme.id,
   );
+  const [lignesCarte, lignesEntites, datesCarte] = await Promise.all([
+    carteSujetsEnCache(theme.sujets.map((sujet) => sujet.id)),
+    entitesThemesEnCache(themes.map((item) => item.id)),
+    lireDatesCarte(),
+  ]);
+  if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
+  const points = marqueursTheme(lignesCarte);
+  const lies = themesLies(theme.id, sourcesThemesLies(themes, lignesEntites));
   return (
     <article className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
       <NavigationTheme navigation={navigation} />
@@ -70,6 +83,18 @@ async function Theme({ params }: Props) {
       />
       <h2 className="mt-10 font-serif text-2xl">Frise</h2>
       <FriseDuTheme theme={theme} />
+      {points.length > 0 ? (
+        <>
+          <h2 className="mt-10 font-serif text-2xl">Carte du thème</h2>
+          <div className="mt-4">
+            <CarteAffichee
+              annee={theme.debutAnnee}
+              features={points}
+              sujet={{ debut: theme.debutAnnee, fin: theme.finAnnee, dates: datesCarte.donnees.map((date) => date.annee) }}
+            />
+          </div>
+        </>
+      ) : null}
       <h2 className="mt-10 font-serif text-2xl">Sujets</h2>
       {theme.sujets.length === 0 ? (
         <p className="mt-3 text-mute">Contenu en préparation.</p>
@@ -103,11 +128,47 @@ async function Theme({ params }: Props) {
           Tous les événements
         </Link>
       </p>
+      <ThemesLies themes={lies} />
       <div className="mt-10">
         <NavigationTheme navigation={navigation} />
       </div>
     </article>
   );
+}
+
+function marqueursTheme(lignes: readonly Ligne[]): MarqueurCarte[] {
+  const points = pointsSynthese(
+    lignes.flatMap((ligne) => {
+      const id = typeof ligne.id === "string" ? ligne.id : null;
+      const titre = nomVisible(ligne.titre);
+      if (!id || !titre) return [];
+      const genre = ligne.element_type === "evenement" ? "evenement" : "entite";
+      return [
+        {
+          id,
+          titre,
+          genre,
+          latitude: typeof ligne.latitude === "number" ? ligne.latitude : null,
+          longitude: typeof ligne.longitude === "number" ? ligne.longitude : null,
+          geojson: ligne.geojson ?? null,
+          cle: ligne.element_cle === true,
+          sousType: typeof ligne.entite_type === "string" ? ligne.entite_type : null,
+          date: dateAffichee(typeof ligne.date_libelle === "string" ? ligne.date_libelle : null, ligne.approximatif === true),
+        },
+      ];
+    }),
+  );
+  return points.map((point) => ({
+    geojson: point.geojson,
+    titre: point.titre,
+    href: point.genre === "evenement" ? `/evenements/${point.id}` : `/entites/${point.id}`,
+    cle: point.cle,
+    genre: point.genre,
+    latitude: point.latitude,
+    longitude: point.longitude,
+    sousType: point.sousType,
+    date: point.date,
+  }));
 }
 
 function FriseDuTheme({ theme }: { theme: NonNullable<Awaited<ReturnType<typeof themeEnCache>>> }) {

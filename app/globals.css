@@ -41,6 +41,55 @@ html {
   height: 100%;
 }
 
+html.texte-grand {
+  font-size: 112.5%;
+}
+
+html.texte-tres-grand {
+  font-size: 125%;
+}
+
+html.lecture-sepia {
+  --color-encre: #3b2f24;
+  --color-mute: #5c4c3d;
+  --color-papier: #f4ecd8;
+  --color-ciel: #efe2c4;
+  --color-carte: #efe4cc;
+  --color-ligne: #d7c4a3;
+  --color-entite-fond: #efe4cc;
+  --color-evenement-fond: #f3e0d2;
+}
+
+html.lecture-sombre {
+  --color-encre: #f3efe6;
+  --color-mute: #c9c1b4;
+  --color-papier: #1b1916;
+  --color-ciel: #2a2723;
+  --color-carte: #24211d;
+  --color-ligne: #4a453e;
+  --color-mer: #8ec4ea;
+  --color-terre: #e7a08c;
+  --color-entite: #9ec0e0;
+  --color-entite-fond: #243140;
+  --color-evenement: #f0b2a4;
+  --color-evenement-fond: #3a2824;
+  --color-cause-fond: #24342c;
+  --color-ardoise-fond: #2c2a27;
+}
+
+html.lecture-sombre .leaflet-container,
+html.lecture-sepia .leaflet-container {
+  background: var(--color-carte);
+}
+
+html.lecture-sombre .leaflet-popup-content-wrapper,
+html.lecture-sombre .leaflet-popup-tip,
+html.lecture-sepia .leaflet-popup-content-wrapper,
+html.lecture-sepia .leaflet-popup-tip {
+  background: var(--color-papier);
+  color: var(--color-encre);
+}
+
 .ancre-jour {
   scroll-margin-top: 8.5rem;
 }

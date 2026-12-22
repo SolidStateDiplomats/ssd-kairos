@@ -15,6 +15,7 @@ import {
   type TriEvenements,
 } from "@/lib/catalogue-fiches";
 import { sansInterp } from "@/lib/interp";
+import { FiltresRepliables } from "@/components/filtres-repliables";
 import { MemoriserListe } from "@/components/retour-liste";
 
 const CHAMP =
@@ -68,7 +69,8 @@ export function ListeEvenements({
   return (
     <>
       <MemoriserListe cle="kairos-evenements" />
-      <div className="mt-6 rounded-2xl border border-ligne bg-ciel px-3 py-3 sm:px-4">
+      <FiltresRepliables actifs={[q, epoque, theme, filtre.de != null ? "de" : null, filtre.a != null ? "a" : null, tri !== "chrono" ? tri : null].filter(Boolean).length}>
+      <div className="rounded-2xl border border-ligne bg-ciel px-3 py-3 sm:px-4">
         <label className="block text-sm text-mute" htmlFor="recherche-evenements">
           Recherche
         </label>
@@ -135,6 +137,7 @@ export function ListeEvenements({
           ) : null}
         </div>
       </div>
+      </FiltresRepliables>
       {tranche.length === 0 ? (
         <p className="mt-8 text-lg text-mute">Aucun événement ne correspond.</p>
       ) : (

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { sujetEnCache, themeEnCache } from "@/app/fiches-cache";
+import { entitesThemesEnCache, sujetEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { lireDatesCarte } from "@/lib/donnees";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
@@ -10,12 +10,15 @@ import { CarteEntiteFiche, CarteEvenementFiche, GrilleFiches } from "@/component
 import { Frise } from "@/components/frise";
 import { LegendeCouleurs } from "@/components/legende-couleurs";
 import { NavigationSujetBas, NavigationSujetHaut } from "@/components/navigation-sujet";
+import { SuiviSujet } from "@/components/suivi-sujet";
+import { ThemesLies } from "@/components/themes-lies";
 import { nomVisible, TEINTES_TYPE, type ElementPose, type MarqueurCarte } from "@/lib/affichage";
 import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
 import { sansInterp, TexteInterp } from "@/lib/interp";
 import { libelleEpoque, paragraphe, participantsDepuis, type Ligne } from "@/lib/fiches";
 import { navigationSujets } from "@/lib/navigation-sujets";
+import { sourcesThemesLies, themesLies } from "@/lib/themes-lies";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -65,6 +68,10 @@ async function Sujet({ params }: Props) {
   const theme = themeId ? await themeEnCache(themeId) : null;
   const navigation = navigationSujets(theme?.sujets ?? [], id);
   const themeTitre = theme?.titre ?? nomVisible(sujet.theme_titre, "Thème");
+  const themesPublies = themeId ? await themesEnCache() : [];
+  const liensThemes = themeId
+    ? themesLies(themeId, sourcesThemesLies(themesPublies, await entitesThemesEnCache(themesPublies.map((item) => item.id))))
+    : [];
   return (
     <article className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
       {themeId ? <NavigationSujetHaut themeId={themeId} themeTitre={themeTitre} navigation={navigation} /> : null}
@@ -81,6 +88,7 @@ async function Sujet({ params }: Props) {
         </p>
       ) : null}
       <p className="mt-2 text-sm text-terre">{[epoque, texte(sujet.region_libelle)].filter(Boolean).join(" · ")}</p>
+      <SuiviSujet id={id} titre={nomVisible(sujet.titre)} themeId={themeId ?? ""} themeTitre={themeTitre} />
       <LegendeCouleurs />
       <div className="mt-6 max-w-[70ch] space-y-4 leading-relaxed">
         {paragraphe(texte(sujet.texte)).map((bloc, index) => (
@@ -118,38 +126,40 @@ async function Sujet({ params }: Props) {
       ) : (
         <Frise debut={posee.debut} fin={posee.fin} entites={posee.entites} evenements={posee.evenements} titreBarres="Entités" />
       )}
-      <section className="mt-10" id="dans-ce-sujet" aria-labelledby="dans-ce-sujet-titre">
-        <h2 id="dans-ce-sujet-titre" className="font-serif text-2xl">
-          Dans ce sujet
-        </h2>
-        {GROUPES.map(([type, titre]) => {
-          const lignes = trierCles(entites.filter((ligne) => typeEntite(texte(ligne.type)) === type));
-          if (lignes.length === 0) return null;
-          return (
-            <div key={type} className="mt-6">
-              <h3 className="font-serif text-xl">{titre}</h3>
-              <GrilleFiches>
-                {lignes.map((ligne) => (
-                  <CarteEntiteFiche
-                    key={texte(ligne.entite_id)}
-                    id={texte(ligne.entite_id) ?? ""}
-                    titre={texte(ligne.titre) ?? ""}
-                    type={typeEntite(texte(ligne.type))}
-                    date={dateAffichee(texte(ligne.date_libelle), ligne.approximatif === true)}
-                    description={texte(ligne.description_courte)}
-                    dimensions={lireDimensions(ligne.dimensions)}
-                    principale={lireDimensionPrincipale(ligne.dimension_principale)}
-                    fiabilite={texte(ligne.fiabilite)}
-                    cle={ligne.element_cle === true}
-                  />
-                ))}
-              </GrilleFiches>
-            </div>
-          );
-        })}
-        {evenements.length > 0 ? (
-          <div className="mt-8">
-            <h3 className="font-serif text-xl">Événements</h3>
+      {entites.length > 0 ? (
+        <details className="mt-10 rounded-2xl border border-ligne bg-ciel px-4 py-3">
+          <summary className="cursor-pointer font-serif text-2xl">Entités liées ({entites.length})</summary>
+          {GROUPES.map(([type, titre]) => {
+            const lignes = trierCles(entites.filter((ligne) => typeEntite(texte(ligne.type)) === type));
+            if (lignes.length === 0) return null;
+            return (
+              <div key={type} className="mt-6">
+                <h3 className="font-serif text-xl">{titre}</h3>
+                <GrilleFiches>
+                  {lignes.map((ligne) => (
+                    <CarteEntiteFiche
+                      key={texte(ligne.entite_id)}
+                      id={texte(ligne.entite_id) ?? ""}
+                      titre={texte(ligne.titre) ?? ""}
+                      type={typeEntite(texte(ligne.type))}
+                      date={dateAffichee(texte(ligne.date_libelle), ligne.approximatif === true)}
+                      description={texte(ligne.description_courte)}
+                      dimensions={lireDimensions(ligne.dimensions)}
+                      principale={lireDimensionPrincipale(ligne.dimension_principale)}
+                      fiabilite={texte(ligne.fiabilite)}
+                      cle={ligne.element_cle === true}
+                    />
+                  ))}
+                </GrilleFiches>
+              </div>
+            );
+          })}
+        </details>
+      ) : null}
+      {evenements.length > 0 ? (
+        <details className="mt-4 rounded-2xl border border-ligne bg-ciel px-4 py-3">
+          <summary className="cursor-pointer font-serif text-2xl">Événements liés ({evenements.length})</summary>
+          <div className="mt-4">
             <GrilleFiches>
               {trierCles(evenements).map((ligne) => {
                 const evenementId = texte(ligne.evenement_id) ?? "";
@@ -170,9 +180,11 @@ async function Sujet({ params }: Props) {
               })}
             </GrilleFiches>
           </div>
-        ) : null}
-      </section>
+        </details>
+      ) : null}
       <Connexions lignes={connexions} />
+      <ThemesLies themes={liensThemes} />
+      <div id="fin-lecture-sujet" className="h-px" aria-hidden />
       {themeId ? <NavigationSujetBas themeId={themeId} themeTitre={themeTitre} navigation={navigation} /> : null}
     </article>
   );

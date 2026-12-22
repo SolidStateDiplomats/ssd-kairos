@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import { EnTete } from "@/components/en-tete";
+import { SCRIPT_PREFERENCES } from "@/lib/preferences-lecture";
 import "./globals.css";
 
 const sans = Source_Sans_3({ subsets: ["latin"], variable: "--font-source-sans" });
@@ -13,8 +14,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${sans.variable} ${serif.variable}`}>
+    <html lang="fr" className={`${sans.variable} ${serif.variable}`} suppressHydrationWarning>
       <body className="flex min-h-dvh max-w-full flex-col overflow-x-hidden font-sans antialiased">
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_PREFERENCES }} />
         <a href="#contenu" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-carte focus:p-2">
           Aller au contenu
         </a>
