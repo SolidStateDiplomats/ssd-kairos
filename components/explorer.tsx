@@ -21,9 +21,11 @@ import {
   ciblePanneauExplorer,
   cleGroupe,
   compteursExplorer,
+  elementGroupeDepuis,
   elementsVisibles,
   decalerAnnee,
   fenetreTemporelle,
+  libelleRetourGroupe,
   lireEtatExplorer,
   nombreCouchesActives,
   ongletsMobileExplorer,
@@ -31,6 +33,7 @@ import {
   snapshotVoisin,
   serialiserEtatExplorer,
   type CouchesExplorer,
+  type ElementGroupeExplorer,
   type VueElementExplorer,
   type VueExplorer,
   type VueLectureExplorer,
@@ -70,6 +73,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   const [elements, setElements] = useState<ElementAnnee[]>([]);
   const [lecture, setLecture] = useState<VueLectureExplorer | null>(null);
   const [elementInspecte, setElementInspecte] = useState<VueElementExplorer | null>(null);
+  const [groupeOrigine, setGroupeOrigine] = useState<ElementGroupeExplorer[] | null>(null);
   const [menuCouchesOuvert, setMenuCouchesOuvert] = useState(false);
   const [ongletMobile, setOngletMobile] = useState<"sujet" | "element">("sujet");
   const [etroit, setEtroit] = useState(false);
@@ -248,7 +252,14 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
       }).addTo(groupe);
     }
     const zoom = carte.getZoom();
-    const points: { lat: number; lng: number; couleur: string; titre: string; ouvrir: () => void }[] = [];
+    const points: {
+      lat: number;
+      lng: number;
+      couleur: string;
+      titre: string;
+      fiche: ElementGroupeExplorer;
+      ouvrir: () => void;
+    }[] = [];
     if (couches.villes) {
       for (const ville of listeVilles) {
         points.push({
@@ -256,7 +267,11 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
           lng: ville.longitude,
           couleur: "#4A5568",
           titre: nomVilleAffiche(ville),
-          ouvrir: () => ouvrirElement({ genre: "entite", id: ville.id }),
+          fiche: { id: ville.id, genre: "entite", nom: nomVilleAffiche(ville), typeOuTags: "Lieu", date: ville.dateLibelle },
+          ouvrir: () => {
+            setGroupeOrigine(null);
+            ouvrirFiche({ genre: "entite", id: ville.id });
+          },
         });
       }
     }
@@ -266,7 +281,11 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         lng: element.longitude,
         couleur: element.elementType === "evenement" ? (COULEURS_TAG[element.tags[0] ?? ""] ?? "#b5523b") : "#2f5d8a",
         titre: element.titre,
-        ouvrir: () => ouvrirElement({ genre: element.elementType === "evenement" ? "evenement" : "entite", id: element.id }),
+        fiche: elementGroupeDepuis(element),
+        ouvrir: () => {
+          setGroupeOrigine(null);
+          ouvrirFiche({ genre: element.elementType === "evenement" ? "evenement" : "entite", id: element.id });
+        },
       });
     }
     const groupes = new Map<string, typeof points>();
@@ -288,18 +307,34 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         weight: 1,
         fillColor: premier.couleur,
         fillOpacity: 0.92,
+        bubblingMouseEvents: false,
       });
-      marqueur.bindTooltip(paquet.length > 1 ? `${paquet.length} éléments` : sansInterp(premier.titre), { direction: "top" });
+      const tactile = window.matchMedia("(pointer: coarse)").matches;
+      if (!tactile) {
+        marqueur.bindTooltip(paquet.length > 1 ? `${paquet.length} éléments` : sansInterp(premier.titre), { direction: "top", interactive: false });
+      }
+      const bloquer = (event: import("leaflet").LeafletEvent) => {
+        L.DomEvent.stopPropagation(event);
+      };
+      marqueur.on("mousedown", bloquer);
+      marqueur.on("touchstart", bloquer);
       marqueur.on("click", (event) => {
         L.DomEvent.stopPropagation(event);
-        if (paquet.length > 1) carte.setView([premier.lat, premier.lng], Math.min(12, zoom + 2));
-        else premier.ouvrir();
+        if (paquet.length > 1) {
+          ouvrirElement({ genre: "groupe", elements: paquet.map((point) => point.fiche) });
+        } else premier.ouvrir();
       });
       marqueur.addTo(groupe);
     }
   }
 
   function ouvrirElement(vue: VueElementExplorer) {
+    setGroupeOrigine(vue.genre === "groupe" ? vue.elements : null);
+    setElementInspecte(vue);
+    setOngletMobile("element");
+  }
+
+  function ouvrirFiche(vue: VueElementExplorer) {
     setElementInspecte(vue);
     setOngletMobile("element");
   }
@@ -351,7 +386,18 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
     />
   ) : null;
   const panneauElement = elementInspecte ? (
-    <Panneau vue={elementInspecte} themes={themes} onOuvrir={ouvrir} onExplorer={explorerContexte} onRemplacer={() => undefined} />
+    <Panneau
+      vue={elementInspecte}
+      themes={themes}
+      onOuvrir={ouvrir}
+      onExplorer={explorerContexte}
+      onRemplacer={() => undefined}
+      groupeOrigine={groupeOrigine}
+      onRetourGroupe={() => {
+        if (groupeOrigine) ouvrirElement({ genre: "groupe", elements: groupeOrigine });
+      }}
+      onOuvrirDepuisGroupe={(vue) => ouvrirFiche(vue)}
+    />
   ) : null;
 
   return (
@@ -693,17 +739,23 @@ function Panneau({
   onOuvrir,
   onExplorer,
   onRemplacer,
+  groupeOrigine,
+  onRetourGroupe,
+  onOuvrirDepuisGroupe,
 }: {
   vue: VueExplorer;
   themes: readonly ThemeExplorer[];
   onOuvrir: (vue: VueExplorer) => void;
   onExplorer: (id: string) => void;
   onRemplacer: (vue: VueLectureExplorer) => void;
+  groupeOrigine?: ElementGroupeExplorer[] | null;
+  onRetourGroupe?: () => void;
+  onOuvrirDepuisGroupe?: (vue: VueElementExplorer) => void;
 }) {
   const [donnees, setDonnees] = useState<Record<string, unknown> | null>(null);
   const [erreur, setErreur] = useState(false);
   useEffect(() => {
-    if (vue.genre === "parcours" || vue.genre === "zone") {
+    if (vue.genre === "parcours" || vue.genre === "zone" || vue.genre === "groupe") {
       setDonnees(null);
       return;
     }
@@ -763,8 +815,51 @@ function Panneau({
       </div>
     );
   }
-  if (erreur) return <p>Fiche indisponible.</p>;
-  if (!donnees) return <p className="text-mute">Chargement…</p>;
+  if (vue.genre === "groupe") {
+    return (
+      <div>
+        <h2 className="font-serif text-2xl">{vue.elements.length} éléments</h2>
+        <ul className="mt-3 space-y-2">
+          {vue.elements.map((element) => (
+            <li key={`${element.genre}-${element.id}`}>
+              <button
+                type="button"
+                className="w-full rounded-xl border border-ligne px-3 py-2 text-left"
+                onClick={() => (onOuvrirDepuisGroupe ?? onOuvrir)({ genre: element.genre, id: element.id })}
+              >
+                <span className="block font-medium text-mer">{sansInterp(element.nom)}</span>
+                <span className="mt-0.5 block text-sm text-mute">
+                  {[element.typeOuTags, element.date].filter(Boolean).join(" · ")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  const retourGroupe =
+    groupeOrigine && groupeOrigine.length > 1 ? (
+      <button type="button" className="mb-3 text-sm text-mer" onClick={() => onRetourGroupe?.()}>
+        {libelleRetourGroupe(groupeOrigine.length)}
+      </button>
+    ) : null;
+  if (erreur) {
+    return (
+      <div>
+        {retourGroupe}
+        <p>Fiche indisponible.</p>
+      </div>
+    );
+  }
+  if (!donnees) {
+    return (
+      <div>
+        {retourGroupe}
+        <p className="text-mute">Chargement…</p>
+      </div>
+    );
+  }
   if (vue.genre === "sujet") {
     const entites = Array.isArray(donnees.entites) ? (donnees.entites as { id: string; titre: string }[]) : [];
     const evenements = Array.isArray(donnees.evenements) ? (donnees.evenements as { id: string; titre: string }[]) : [];
@@ -824,6 +919,7 @@ function Panneau({
   const sujets = Array.isArray(donnees.sujets) ? (donnees.sujets as { id: string; titre: string }[]) : [];
   return (
     <div>
+      {retourGroupe}
       <h2 className="font-serif text-2xl">{sansInterp(String(donnees.titre ?? ""))}</h2>
       {typeof donnees.type === "string" ? <p className="text-sm text-terre">{donnees.type}</p> : null}
       {typeof donnees.date === "string" ? <p className="text-sm text-mute">{donnees.date}</p> : null}

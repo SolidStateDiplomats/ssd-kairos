@@ -8,7 +8,9 @@ import {
   fenetreTemporelle,
   lireEtatExplorer,
   ciblePanneauExplorer,
+  elementGroupeDepuis,
   estVueLecture,
+  libelleRetourGroupe,
   nombreCouchesActives,
   ongletsMobileExplorer,
   COTE_PANNEAU_ELEMENT_EXPLORER,
@@ -107,6 +109,7 @@ test("le compteur de couches et la séparation lecture / élément restent disti
   assert.equal(ciblePanneauExplorer("entite"), "element");
   assert.equal(ciblePanneauExplorer("evenement"), "element");
   assert.equal(ciblePanneauExplorer("zone"), "element");
+  assert.equal(ciblePanneauExplorer("groupe"), "element");
   assert.equal(ongletsMobileExplorer(true, true), true);
   assert.equal(ongletsMobileExplorer(true, false), false);
   assert.equal(ongletsMobileExplorer(false, true), false);
@@ -124,6 +127,18 @@ test("l'attribution et les panneaux de l'explorateur restent au-dessus de Leafle
 test("sur bureau, le sujet est à gauche et la fiche d'élément à droite", () => {
   assert.equal(COTE_PANNEAU_LECTURE_EXPLORER, "gauche");
   assert.equal(COTE_PANNEAU_ELEMENT_EXPLORER, "droite");
+});
+
+test("un groupe ouvre la liste des éléments puis le retour ramène à cette liste", () => {
+  const groupe = ELEMENTS.filter((item) => item.id === "e1" || item.elementType === "entite").map(elementGroupeDepuis);
+  assert.equal(groupe.length >= 2, true);
+  assert.equal(libelleRetourGroupe(5), "← Retour aux 5 éléments");
+  assert.equal(libelleRetourGroupe(groupe.length), `← Retour aux ${groupe.length} éléments`);
+  assert.equal(groupe[0]?.nom, "Bataille");
+  assert.match(groupe[0]?.typeOuTags ?? "", /Militaire/);
+  const fiche = { genre: "evenement" as const, id: groupe[0]!.id };
+  assert.equal(ciblePanneauExplorer(fiche.genre), "element");
+  assert.equal(ciblePanneauExplorer("groupe"), "element");
 });
 
 test("sur mobile, l'onglet du point et la frise restent compacts", () => {

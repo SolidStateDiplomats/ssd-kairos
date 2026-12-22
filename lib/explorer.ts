@@ -72,10 +72,19 @@ export function decalerAnnee(annees: readonly number[], annee: number, delta: nu
 
 export type VueLectureExplorer = { genre: "parcours" } | { genre: "sujet"; id: string };
 
+export type ElementGroupeExplorer = {
+  id: string;
+  genre: "entite" | "evenement";
+  nom: string;
+  typeOuTags: string;
+  date: string | null;
+};
+
 export type VueElementExplorer =
   | { genre: "entite"; id: string }
   | { genre: "evenement"; id: string }
-  | { genre: "zone"; id: string; nom: string; annee: number };
+  | { genre: "zone"; id: string; nom: string; annee: number }
+  | { genre: "groupe"; elements: ElementGroupeExplorer[] };
 
 export type VueExplorer = VueLectureExplorer | VueElementExplorer;
 
@@ -114,6 +123,29 @@ export function fenetreTemporelle(annee: number): number {
 export function typeEntiteExplorer(type: string | null): string {
   if (type === "institution") return "organisation";
   return type ?? "";
+}
+
+export function libelleRetourGroupe(nombre: number): string {
+  return `← Retour aux ${nombre} éléments`;
+}
+
+export function typeOuTagsElement(element: ElementAnnee): string {
+  if (element.elementType === "evenement") {
+    const tags = element.tags.map((tag) => TAGS_EVENEMENT.find((item) => item.id === tag)?.libelle ?? tag);
+    return tags.length > 0 ? tags.join(" · ") : "Événement";
+  }
+  const type = typeEntiteExplorer(element.entiteType);
+  return TYPES_ENTITE.find((item) => item.id === type)?.libelle ?? "Entité";
+}
+
+export function elementGroupeDepuis(element: ElementAnnee): ElementGroupeExplorer {
+  return {
+    id: element.id,
+    genre: element.elementType,
+    nom: element.titre,
+    typeOuTags: typeOuTagsElement(element),
+    date: element.dateLibelle,
+  };
 }
 
 export function compteursExplorer(elements: readonly ElementAnnee[]): {
