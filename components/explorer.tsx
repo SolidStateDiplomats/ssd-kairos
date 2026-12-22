@@ -12,18 +12,26 @@ import { PANES_CARTE, poserPanesCarte } from "@/lib/panes-carte";
 import {
   COUCHES_DEFAUT,
   PERIODES_RAPIDES,
+  POSITION_ATTRIBUTION_EXPLORER,
   TAGS_EVENEMENT,
   TYPES_ENTITE,
+  Z_INDEX_PANNEAU_EXPLORER,
+  ciblePanneauExplorer,
   cleGroupe,
   compteursExplorer,
   elementsVisibles,
   decalerAnnee,
   fenetreTemporelle,
   lireEtatExplorer,
+  nombreCouchesActives,
+  ongletsMobileExplorer,
   pasTemporel,
   snapshotVoisin,
   serialiserEtatExplorer,
   type CouchesExplorer,
+  type VueElementExplorer,
+  type VueExplorer,
+  type VueLectureExplorer,
 } from "@/lib/explorer";
 import type { ElementAnnee, VilleCarte } from "@/lib/carte-couches";
 import { nomVilleAffiche } from "@/lib/carte-couches";
@@ -35,12 +43,6 @@ type ThemeExplorer = {
   finAnnee: number | null;
   sujets: { id: string; titre: string; rang: number | null }[];
 };
-type VuePanneau =
-  | { genre: "entite"; id: string }
-  | { genre: "evenement"; id: string }
-  | { genre: "sujet"; id: string }
-  | { genre: "zone"; id: string; nom: string; annee: number }
-  | { genre: "parcours" };
 
 const COULEURS_TAG: Record<string, string> = {
   politique: "#1f6fa8",
@@ -54,6 +56,7 @@ const COULEURS_TAG: Record<string, string> = {
 
 export function Explorer({ annees, themes }: { annees: readonly number[]; themes: readonly ThemeExplorer[] }) {
   const carteRef = useRef<HTMLDivElement>(null);
+  const menuCouchesRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const couchesRef = useRef<import("leaflet").LayerGroup | null>(null);
   const [pret, setPret] = useState(false);
@@ -62,9 +65,12 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   const [couches, setCouches] = useState<CouchesExplorer>(COUCHES_DEFAUT);
   const [villes, setVilles] = useState<VilleCarte[]>([]);
   const [elements, setElements] = useState<ElementAnnee[]>([]);
-  const [pile, setPile] = useState<VuePanneau[]>([]);
-  const [parcours, setParcours] = useState(false);
-  const vue = pile[pile.length - 1] ?? null;
+  const [lecture, setLecture] = useState<VueLectureExplorer | null>(null);
+  const [elementInspecte, setElementInspecte] = useState<VueElementExplorer | null>(null);
+  const [menuCouchesOuvert, setMenuCouchesOuvert] = useState(false);
+  const [ongletMobile, setOngletMobile] = useState<"sujet" | "element">("sujet");
+  const [etroit, setEtroit] = useState(false);
+  const [monte, setMonte] = useState(false);
 
   useEffect(() => {
     const etat = lireEtatExplorer(new URLSearchParams(window.location.search), defaut);
@@ -73,13 +79,23 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   }, [defaut]);
 
   useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const maj = () => setEtroit(media.matches);
+    maj();
+    setMonte(true);
+    media.addEventListener("change", maj);
+    return () => media.removeEventListener("change", maj);
+  }, []);
+
+  useEffect(() => {
     const element = carteRef.current;
     if (!element) return;
     let detruit = false;
     void chargerLeaflet().then((L) => {
       if (detruit || mapRef.current) return;
-      const carte = L.map(element, { attributionControl: true, zoomControl: true, preferCanvas: false });
-      carte.attributionControl?.setPrefix(false);
+      const carte = L.map(element, { attributionControl: false, zoomControl: false, preferCanvas: false });
+      L.control.zoom({ position: "bottomleft" }).addTo(carte);
+      L.control.attribution({ position: POSITION_ATTRIBUTION_EXPLORER, prefix: false }).addTo(carte);
       poserPanesCarte(carte);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
         attribution: "© Esri, USGS, NOAA",
@@ -146,15 +162,35 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
 
   useEffect(() => {
     function surTouche(event: KeyboardEvent) {
-      if (event.key === "Escape") setPile([]);
+      if (event.key !== "Escape") return;
+      if (menuCouchesOuvert) {
+        setMenuCouchesOuvert(false);
+        return;
+      }
+      if (elementInspecte) {
+        setElementInspecte(null);
+        return;
+      }
+      if (lecture) setLecture(null);
     }
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
-  }, []);
+  }, [menuCouchesOuvert, elementInspecte, lecture]);
+
+  useEffect(() => {
+    if (!menuCouchesOuvert) return;
+    function surClic(event: MouseEvent) {
+      if (!menuCouchesRef.current?.contains(event.target as Node)) setMenuCouchesOuvert(false);
+    }
+    document.addEventListener("mousedown", surClic);
+    return () => document.removeEventListener("mousedown", surClic);
+  }, [menuCouchesOuvert]);
 
   const compteurs = useMemo(() => compteursExplorer(elements), [elements]);
   const fenetre = fenetreTemporelle(annee);
   const indexAnnee = Math.max(0, annees.indexOf(anneeChronologiqueLaPlusProche(annee, annees) ?? annee));
+  const couchesActives = nombreCouchesActives(couches);
+  const ongletsVisibles = ongletsMobileExplorer(lecture != null, elementInspecte != null);
 
   async function dessiner(couche: { features?: unknown[] } | null, listeVilles: VilleCarte[], listeElements: ElementAnnee[]) {
     const L = await chargerLeaflet();
@@ -181,7 +217,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
           const props = proprietes(feature);
           layer.on("click", (event) => {
             L.DomEvent.stopPropagation(event);
-            setPile([{ genre: "zone", id: String(props.id ?? ""), nom: nomAffiche(props), annee }]);
+            ouvrirElement({ genre: "zone", id: String(props.id ?? ""), nom: nomAffiche(props), annee });
           });
         },
       }).addTo(groupe);
@@ -195,7 +231,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
           lng: ville.longitude,
           couleur: "#4A5568",
           titre: nomVilleAffiche(ville),
-          ouvrir: () => setPile([{ genre: "entite", id: ville.id }]),
+          ouvrir: () => ouvrirElement({ genre: "entite", id: ville.id }),
         });
       }
     }
@@ -205,7 +241,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         lng: element.longitude,
         couleur: element.elementType === "evenement" ? (COULEURS_TAG[element.tags[0] ?? ""] ?? "#b5523b") : "#2f5d8a",
         titre: element.titre,
-        ouvrir: () => setPile([{ genre: element.elementType === "evenement" ? "evenement" : "entite", id: element.id }]),
+        ouvrir: () => ouvrirElement({ genre: element.elementType === "evenement" ? "evenement" : "entite", id: element.id }),
       });
     }
     const groupes = new Map<string, typeof points>();
@@ -238,9 +274,29 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
     }
   }
 
-  function ouvrir(vueSuivante: VuePanneau) {
-    setPile((actuelle) => [...actuelle, vueSuivante]);
-    if (vueSuivante.genre === "sujet") void explorerContexte(vueSuivante.id);
+  function ouvrirElement(vue: VueElementExplorer) {
+    setElementInspecte(vue);
+    setOngletMobile("element");
+  }
+
+  function ouvrirLecture(vue: VueLectureExplorer) {
+    setLecture(vue);
+    setOngletMobile("sujet");
+    if (vue.genre === "sujet") void explorerContexte(vue.id);
+  }
+
+  function ouvrir(vueSuivante: VueExplorer) {
+    if (ciblePanneauExplorer(vueSuivante.genre) === "lecture") ouvrirLecture(vueSuivante as VueLectureExplorer);
+    else ouvrirElement(vueSuivante as VueElementExplorer);
+  }
+
+  function basculerThemes() {
+    if (lecture?.genre === "parcours") {
+      setLecture(null);
+      return;
+    }
+    setLecture({ genre: "parcours" });
+    setOngletMobile("sujet");
   }
 
   async function explorerContexte(id: string) {
@@ -258,58 +314,170 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
     }
   }
 
+  const panneauLecture = lecture ? (
+    <Panneau
+      vue={lecture}
+      themes={themes}
+      onOuvrir={ouvrir}
+      onExplorer={explorerContexte}
+      onRemplacer={(suivante) => {
+        if (suivante.genre === "sujet") ouvrirLecture(suivante);
+      }}
+    />
+  ) : null;
+  const panneauElement = elementInspecte ? (
+    <Panneau vue={elementInspecte} themes={themes} onOuvrir={ouvrir} onExplorer={explorerContexte} onRemplacer={() => undefined} />
+  ) : null;
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={carteRef} className="min-h-0 flex-1" role="application" aria-label="Carte de l'explorateur" />
-      <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-2">
-        <div className="pointer-events-auto max-h-[42vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-ligne bg-papier/95 px-3 py-2 text-sm text-encre shadow-sm">
-          <div className="flex flex-wrap gap-x-3 gap-y-1">
-            <label className="inline-flex items-center gap-1">
-              <input type="checkbox" checked={couches.frontieres} onChange={(e) => setCouches({ ...couches, frontieres: e.target.checked })} />
-              Frontières
-            </label>
-            <label className="inline-flex items-center gap-1">
-              <input type="checkbox" checked={couches.villes} onChange={(e) => setCouches({ ...couches, villes: e.target.checked })} />
-              Villes <span className="text-mute">{villes.length}</span>
-            </label>
-            {TAGS_EVENEMENT.map((tag) => (
-              <label key={tag.id} className="inline-flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={couches.tags.includes(tag.id)}
-                  onChange={(e) =>
-                    setCouches({
-                      ...couches,
-                      tags: e.target.checked ? [...couches.tags, tag.id] : couches.tags.filter((id) => id !== tag.id),
-                    })
-                  }
-                />
-                {tag.libelle} <span className="text-mute">{compteurs.tags[tag.id] ?? 0}</span>
-              </label>
-            ))}
-            {TYPES_ENTITE.map((type) => (
-              <label key={type.id} className="inline-flex items-center gap-1">
-                <input
-                  type="checkbox"
-                  checked={couches.types.includes(type.id)}
-                  onChange={(e) =>
-                    setCouches({
-                      ...couches,
-                      types: e.target.checked ? [...couches.types, type.id] : couches.types.filter((id) => id !== type.id),
-                    })
-                  }
-                />
-                {type.libelle} <span className="text-mute">{compteurs.types[type.id] ?? 0}</span>
-              </label>
-            ))}
+      <div className="carte-explorateur relative min-h-0 flex-1">
+        <div ref={carteRef} className="absolute inset-0" role="application" aria-label="Carte de l'explorateur" />
+        <div ref={menuCouchesRef} className="absolute top-2 left-2 z-[1200] flex flex-col items-start gap-2">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="rounded-full border border-ligne bg-papier/95 px-3 py-1 text-sm text-encre shadow-sm"
+              aria-expanded={menuCouchesOuvert}
+              aria-controls="menu-couches-explorateur"
+              onClick={() => setMenuCouchesOuvert((ouvert) => !ouvert)}
+            >
+              Couches ({couchesActives})
+            </button>
+            <button
+              type="button"
+              className="rounded-full border border-ligne bg-papier/95 px-3 py-1 text-sm text-encre shadow-sm"
+              aria-pressed={lecture != null}
+              onClick={basculerThemes}
+            >
+              Thèmes
+            </button>
           </div>
-          {compteurs.evenementsSansTag > 0 && TAGS_EVENEMENT.every((tag) => (compteurs.tags[tag.id] ?? 0) === 0) ? (
-            <p className="mt-1 text-xs text-mute">Les tags thématiques des événements arrivent progressivement.</p>
+          {menuCouchesOuvert ? (
+            <div
+              id="menu-couches-explorateur"
+              className="max-h-[min(60vh,28rem)] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-ligne bg-papier p-3 text-sm text-encre shadow-lg"
+            >
+              <div className="flex flex-col gap-1.5">
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={couches.frontieres} onChange={(e) => setCouches({ ...couches, frontieres: e.target.checked })} />
+                  Frontières
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={couches.villes} onChange={(e) => setCouches({ ...couches, villes: e.target.checked })} />
+                  Villes <span className="text-mute">{villes.length}</span>
+                </label>
+                {TAGS_EVENEMENT.map((tag) => (
+                  <label key={tag.id} className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={couches.tags.includes(tag.id)}
+                      onChange={(e) =>
+                        setCouches({
+                          ...couches,
+                          tags: e.target.checked ? [...couches.tags, tag.id] : couches.tags.filter((id) => id !== tag.id),
+                        })
+                      }
+                    />
+                    {tag.libelle} <span className="text-mute">{compteurs.tags[tag.id] ?? 0}</span>
+                  </label>
+                ))}
+                {TYPES_ENTITE.map((type) => (
+                  <label key={type.id} className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={couches.types.includes(type.id)}
+                      onChange={(e) =>
+                        setCouches({
+                          ...couches,
+                          types: e.target.checked ? [...couches.types, type.id] : couches.types.filter((id) => id !== type.id),
+                        })
+                      }
+                    />
+                    {type.libelle} <span className="text-mute">{compteurs.types[type.id] ?? 0}</span>
+                  </label>
+                ))}
+              </div>
+              {compteurs.evenementsSansTag > 0 && TAGS_EVENEMENT.every((tag) => (compteurs.tags[tag.id] ?? 0) === 0) ? (
+                <p className="mt-2 text-xs text-mute">Les tags thématiques des événements arrivent progressivement.</p>
+              ) : null}
+            </div>
           ) : null}
-          <button type="button" className="mt-1 text-mer underline-offset-2 hover:underline" onClick={() => setPile([{ genre: "parcours" }])}>
-            Parcours & Thèmes
-          </button>
         </div>
+        {monte && !etroit && elementInspecte ? (
+          <aside
+            className="absolute top-14 bottom-2 left-2 z-[1200] w-[22rem] max-w-[calc(100%-1rem)] overflow-y-auto rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
+            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
+          >
+            <div className="mb-3 flex items-center justify-end">
+              <button type="button" aria-label="Fermer l'élément" className="text-lg" onClick={() => setElementInspecte(null)}>
+                ×
+              </button>
+            </div>
+            {panneauElement}
+          </aside>
+        ) : null}
+        {monte && !etroit && lecture ? (
+          <aside
+            className="absolute inset-y-0 right-0 z-[1200] w-[26rem] overflow-y-auto border-l border-ligne bg-papier p-4 text-encre shadow-lg"
+            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
+          >
+            <div className="mb-3 flex items-center justify-end">
+              <button type="button" aria-label="Fermer le sujet" className="text-lg" onClick={() => setLecture(null)}>
+                ×
+              </button>
+            </div>
+            {panneauLecture}
+          </aside>
+        ) : null}
+        {monte && etroit && (lecture || elementInspecte) ? (
+          <aside
+            className="absolute inset-x-0 bottom-0 z-[1200] max-h-[70vh] overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
+            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              {ongletsVisibles ? (
+                <div className="flex gap-1" role="tablist" aria-label="Sujet ou élément">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={ongletMobile === "sujet"}
+                    className={`rounded-full px-3 py-1 text-sm ${ongletMobile === "sujet" ? "bg-mer text-white" : "border border-ligne"}`}
+                    onClick={() => setOngletMobile("sujet")}
+                  >
+                    Sujet
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={ongletMobile === "element"}
+                    className={`rounded-full px-3 py-1 text-sm ${ongletMobile === "element" ? "bg-mer text-white" : "border border-ligne"}`}
+                    onClick={() => setOngletMobile("element")}
+                  >
+                    Élément
+                  </button>
+                </div>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                aria-label={ongletsVisibles && ongletMobile === "element" ? "Fermer l'élément" : "Fermer"}
+                className="text-lg"
+                onClick={() => {
+                  if (ongletsVisibles && ongletMobile === "element") setElementInspecte(null);
+                  else if (ongletsVisibles) setLecture(null);
+                  else if (elementInspecte) setElementInspecte(null);
+                  else setLecture(null);
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <div className={ongletsVisibles && ongletMobile !== "sujet" ? "hidden" : undefined}>{panneauLecture}</div>
+            <div className={ongletsVisibles && ongletMobile !== "element" ? "hidden" : undefined}>{panneauElement}</div>
+          </aside>
+        ) : null}
       </div>
       <div className="z-[500] shrink-0 border-t border-ligne bg-papier px-3 py-2 text-sm text-encre">
         <div className="flex flex-wrap gap-2">
@@ -351,26 +519,6 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
           />
         </label>
       </div>
-      {vue || parcours ? (
-        <aside className="absolute inset-x-0 bottom-0 z-[600] max-h-[70vh] overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg md:inset-y-0 md:left-auto md:right-0 md:max-h-none md:w-[26rem] md:rounded-none">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            {pile.length > 1 ? (
-              <button type="button" className="text-sm text-mer" onClick={() => setPile((actuelle) => actuelle.slice(0, -1))}>
-                Retour
-              </button>
-            ) : (
-              <span />
-            )}
-            <button type="button" aria-label="Fermer" className="text-lg" onClick={() => setPile([])}>
-              ×
-            </button>
-          </div>
-          {vue ? <Panneau vue={vue} themes={themes} onOuvrir={ouvrir} onExplorer={explorerContexte} onRemplacer={(suivante) => {
-            setPile((actuelle) => [...actuelle.slice(0, -1), suivante]);
-            if (suivante.genre === "sujet") void explorerContexte(suivante.id);
-          }} /> : null}
-        </aside>
-      ) : null}
     </div>
   );
 }
@@ -382,11 +530,11 @@ function Panneau({
   onExplorer,
   onRemplacer,
 }: {
-  vue: VuePanneau;
+  vue: VueExplorer;
   themes: readonly ThemeExplorer[];
-  onOuvrir: (vue: VuePanneau) => void;
+  onOuvrir: (vue: VueExplorer) => void;
   onExplorer: (id: string) => void;
-  onRemplacer: (vue: VuePanneau) => void;
+  onRemplacer: (vue: VueLectureExplorer) => void;
 }) {
   const [donnees, setDonnees] = useState<Record<string, unknown> | null>(null);
   const [erreur, setErreur] = useState(false);

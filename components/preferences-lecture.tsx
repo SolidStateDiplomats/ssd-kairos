@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CLE_PREFERENCES,
+  LIBELLE_PARAMETRES_AFFICHAGE,
   classesPreferences,
   lirePreferences,
   type PreferencesLecture,
@@ -45,14 +46,26 @@ export function PreferencesLectureControle() {
         ref={bouton}
         type="button"
         aria-expanded={ouvert}
+        aria-haspopup="dialog"
+        aria-label={LIBELLE_PARAMETRES_AFFICHAGE}
+        title={LIBELLE_PARAMETRES_AFFICHAGE}
         onClick={basculer}
-        className="rounded-full border border-white/30 px-3 py-1.5 text-sm text-ciel hover:bg-white/10 hover:text-white"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/30 text-ciel hover:bg-white/10 hover:text-white"
       >
-        Affichage
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M10.3 3.2h3.4l.4 2.1a6.8 6.8 0 0 1 1.7 1l2-.8 1.7 2.9-1.6 1.4c.1.4.2.8.2 1.2s-.1.8-.2 1.2l1.6 1.4-1.7 2.9-2-.8a6.8 6.8 0 0 1-1.7 1l-.4 2.1h-3.4l-.4-2.1a6.8 6.8 0 0 1-1.7-1l-2 .8L4.5 14l1.6-1.4A6.7 6.7 0 0 1 5.9 12c0-.4.1-.8.2-1.2L4.5 9.4 6.2 6.5l2 .8a6.8 6.8 0 0 1 1.7-1l.4-2.1Z"
+          />
+          <circle cx="12" cy="12" r="2.4" />
+        </svg>
       </button>
       {ouvert && typeof document !== "undefined"
         ? createPortal(
             <div
+              role="dialog"
+              aria-label={LIBELLE_PARAMETRES_AFFICHAGE}
               className="fixed z-[3000] w-52 rounded-xl border border-ligne bg-papier p-3 text-sm text-encre shadow-sm"
               style={{ top: position.top, left: position.left }}
             >

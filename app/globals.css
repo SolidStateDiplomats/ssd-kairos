@@ -171,6 +171,11 @@ body {
   overflow: hidden;
 }
 
+.carte-explorateur .leaflet-top,
+.carte-explorateur .leaflet-bottom {
+  z-index: 400;
+}
+
 .leaflet-container img,
 .leaflet-container canvas {
   max-width: none !important;

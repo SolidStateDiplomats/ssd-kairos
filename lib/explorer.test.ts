@@ -7,6 +7,12 @@ import {
   decalerAnnee,
   fenetreTemporelle,
   lireEtatExplorer,
+  ciblePanneauExplorer,
+  estVueLecture,
+  nombreCouchesActives,
+  ongletsMobileExplorer,
+  POSITION_ATTRIBUTION_EXPLORER,
+  Z_INDEX_PANNEAU_EXPLORER,
   pasTemporel,
   snapshotVoisin,
   serialiserEtatExplorer,
@@ -82,6 +88,29 @@ test("les compteurs et le filtre ignorent un événement sans tag", () => {
     elementsVisibles(ELEMENTS, { ...COUCHES_DEFAUT, tags: ["militaire"], types: [] }).map((item) => item.id),
     ["e1"],
   );
+});
+
+test("le compteur de couches et la séparation lecture / élément restent distincts", () => {
+  assert.equal(nombreCouchesActives(COUCHES_DEFAUT), 2);
+  assert.equal(nombreCouchesActives({ frontieres: true, villes: true, tags: ["culture"], types: ["lieu"] }), 4);
+  assert.equal(estVueLecture("sujet"), true);
+  assert.equal(estVueLecture("parcours"), true);
+  assert.equal(estVueLecture("entite"), false);
+  assert.equal(estVueLecture("zone"), false);
+  assert.equal(ciblePanneauExplorer("sujet"), "lecture");
+  assert.equal(ciblePanneauExplorer("parcours"), "lecture");
+  assert.equal(ciblePanneauExplorer("entite"), "element");
+  assert.equal(ciblePanneauExplorer("evenement"), "element");
+  assert.equal(ciblePanneauExplorer("zone"), "element");
+  assert.equal(ongletsMobileExplorer(true, true), true);
+  assert.equal(ongletsMobileExplorer(true, false), false);
+  assert.equal(ongletsMobileExplorer(false, true), false);
+});
+
+test("l'attribution et les panneaux de l'explorateur restent au-dessus de Leaflet", () => {
+  assert.equal(POSITION_ATTRIBUTION_EXPLORER, "bottomleft");
+  assert.equal(Z_INDEX_PANNEAU_EXPLORER, 1200);
+  assert.ok(Z_INDEX_PANNEAU_EXPLORER > 1000);
 });
 
 test("l'état de l'explorateur se relit depuis l'URL", () => {

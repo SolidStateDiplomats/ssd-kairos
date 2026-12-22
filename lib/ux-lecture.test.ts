@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { pointsSynthese } from "./carte-synthese.ts";
-import { classesPreferences, lirePreferences } from "./preferences-lecture.ts";
+import { classesPreferences, LIBELLE_PARAMETRES_AFFICHAGE, lirePreferences } from "./preferences-lecture.ts";
 import {
   definirSujetLu,
   enregistrerDernierSujet,
@@ -58,4 +58,8 @@ test("les préférences ignorent une valeur inconnue", () => {
   assert.deepEqual(lirePreferences('{"theme":"sombre","taille":"grand"}'), { theme: "sombre", taille: "grand" });
   assert.deepEqual(lirePreferences('{"theme":"neon"}'), { theme: "clair", taille: "normal" });
   assert.deepEqual(classesPreferences({ theme: "sepia", taille: "tres-grand" }), ["lecture-sepia", "texte-tres-grand"]);
+});
+
+test("le bouton d'affichage se nomme Paramètres d'affichage", () => {
+  assert.equal(LIBELLE_PARAMETRES_AFFICHAGE, "Paramètres d'affichage");
 });

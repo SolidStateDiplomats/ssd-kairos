@@ -1,4 +1,5 @@
 export const CLE_PREFERENCES = "kairos-lecture";
+export const LIBELLE_PARAMETRES_AFFICHAGE = "Paramètres d'affichage";
 
 export type ThemeLecture = "clair" | "sepia" | "sombre";
 export type TailleLecture = "normal" | "grand" | "tres-grand";

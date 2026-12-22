@@ -70,6 +70,34 @@ export function decalerAnnee(annees: readonly number[], annee: number, delta: nu
   return annees.reduce((meilleure, item) => (Math.abs(item - cible) < Math.abs(meilleure - cible) ? item : meilleure));
 }
 
+export type VueLectureExplorer = { genre: "parcours" } | { genre: "sujet"; id: string };
+
+export type VueElementExplorer =
+  | { genre: "entite"; id: string }
+  | { genre: "evenement"; id: string }
+  | { genre: "zone"; id: string; nom: string; annee: number };
+
+export type VueExplorer = VueLectureExplorer | VueElementExplorer;
+
+export const Z_INDEX_PANNEAU_EXPLORER = 1200;
+export const POSITION_ATTRIBUTION_EXPLORER = "bottomleft" as const;
+
+export function nombreCouchesActives(couches: CouchesExplorer): number {
+  return Number(couches.frontieres) + Number(couches.villes) + couches.tags.length + couches.types.length;
+}
+
+export function estVueLecture(genre: string): boolean {
+  return genre === "parcours" || genre === "sujet";
+}
+
+export function ciblePanneauExplorer(genre: string): "lecture" | "element" {
+  return estVueLecture(genre) ? "lecture" : "element";
+}
+
+export function ongletsMobileExplorer(lectureOuverte: boolean, elementOuvert: boolean): boolean {
+  return lectureOuverte && elementOuvert;
+}
+
 export function fenetreTemporelle(annee: number): number {
   if (annee < 0) return 150;
   if (annee < 500) return 100;
