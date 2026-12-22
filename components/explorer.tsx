@@ -15,6 +15,7 @@ import {
   POSITION_ATTRIBUTION_EXPLORER,
   TAGS_EVENEMENT,
   TYPES_ENTITE,
+  ONGLET_POINT_MOBILE,
   Z_INDEX_MENU_COUCHES_EXPLORER,
   Z_INDEX_PANNEAU_EXPLORER,
   ciblePanneauExplorer,
@@ -58,6 +59,7 @@ const COULEURS_TAG: Record<string, string> = {
 export function Explorer({ annees, themes }: { annees: readonly number[]; themes: readonly ThemeExplorer[] }) {
   const carteRef = useRef<HTMLDivElement>(null);
   const menuCouchesRef = useRef<HTMLDivElement>(null);
+  const epoquesRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const couchesRef = useRef<import("leaflet").LayerGroup | null>(null);
   const [pret, setPret] = useState(false);
@@ -72,6 +74,8 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   const [ongletMobile, setOngletMobile] = useState<"sujet" | "element">("sujet");
   const [etroit, setEtroit] = useState(false);
   const [monte, setMonte] = useState(false);
+  const [epoquesOuvert, setEpoquesOuvert] = useState(false);
+  const [feuilleGrande, setFeuilleGrande] = useState(false);
 
   useEffect(() => {
     const etat = lireEtatExplorer(new URLSearchParams(window.location.search), defaut);
@@ -168,6 +172,10 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         setMenuCouchesOuvert(false);
         return;
       }
+      if (epoquesOuvert) {
+        setEpoquesOuvert(false);
+        return;
+      }
       if (elementInspecte) {
         setElementInspecte(null);
         return;
@@ -176,16 +184,32 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
     }
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
-  }, [menuCouchesOuvert, elementInspecte, lecture]);
+  }, [menuCouchesOuvert, epoquesOuvert, elementInspecte, lecture]);
 
   useEffect(() => {
     if (!menuCouchesOuvert) return;
     function surClic(event: MouseEvent) {
-      if (!menuCouchesRef.current?.contains(event.target as Node)) setMenuCouchesOuvert(false);
+      const cible = event.target as Node;
+      if (menuCouchesRef.current?.contains(cible)) return;
+      if (cible instanceof Element && cible.closest("#menu-couches-explorateur")) return;
+      setMenuCouchesOuvert(false);
     }
     document.addEventListener("mousedown", surClic);
     return () => document.removeEventListener("mousedown", surClic);
   }, [menuCouchesOuvert]);
+
+  useEffect(() => {
+    if (!epoquesOuvert) return;
+    function surClic(event: MouseEvent) {
+      if (!epoquesRef.current?.contains(event.target as Node)) setEpoquesOuvert(false);
+    }
+    document.addEventListener("mousedown", surClic);
+    return () => document.removeEventListener("mousedown", surClic);
+  }, [epoquesOuvert]);
+
+  useEffect(() => {
+    mapRef.current?.invalidateSize();
+  }, [etroit, feuilleGrande, lecture, elementInspecte, pret]);
 
   const compteurs = useMemo(() => compteursExplorer(elements), [elements]);
   const fenetre = fenetreTemporelle(annee);
@@ -337,6 +361,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         data-lecture={!etroit && lecture ? "ouverte" : undefined}
         data-fiche={!etroit && elementInspecte ? "ouverte" : undefined}
         data-feuille={etroit && (lecture || elementInspecte) ? "ouverte" : undefined}
+        data-feuille-grande={etroit && feuilleGrande && (lecture || elementInspecte) ? "oui" : undefined}
       >
         <div ref={carteRef} className="absolute inset-0" role="application" aria-label="Carte de l'explorateur" />
         <div
@@ -363,7 +388,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
               Thèmes
             </button>
           </div>
-          {menuCouchesOuvert ? (
+          {menuCouchesOuvert && !etroit ? (
             <div
               id="menu-couches-explorateur"
               className="max-h-[min(60vh,28rem)] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-ligne bg-papier p-3 text-sm text-encre shadow-lg"
@@ -442,12 +467,12 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         ) : null}
         {monte && etroit && (lecture || elementInspecte) ? (
           <aside
-            className="absolute inset-x-0 top-[6.5rem] bottom-0 z-[1200] overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
-            style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
+            className={`absolute inset-x-0 bottom-0 overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg ${feuilleGrande ? "top-2 z-[2000]" : "top-[46%] z-[1200]"}`}
+            style={{ zIndex: feuilleGrande ? Z_INDEX_MENU_COUCHES_EXPLORER : Z_INDEX_PANNEAU_EXPLORER }}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
               {ongletsVisibles ? (
-                <div className="flex gap-1" role="tablist" aria-label="Sujet ou élément">
+                <div className="flex gap-1" role="tablist" aria-label="Sujet ou point">
                   <button
                     type="button"
                     role="tab"
@@ -464,32 +489,100 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
                     className={`rounded-full px-3 py-1 text-sm ${ongletMobile === "element" ? "bg-mer text-white" : "border border-ligne"}`}
                     onClick={() => setOngletMobile("element")}
                   >
-                    Élément
+                    {ONGLET_POINT_MOBILE}
                   </button>
                 </div>
               ) : (
-                <span />
+                <p className="truncate font-medium">
+                  {lecture?.genre === "parcours" ? "Parcours & Thèmes" : lecture ? "Sujet" : elementInspecte?.genre === "zone" ? elementInspecte.nom : "Point"}
+                </p>
               )}
-              <button
-                type="button"
-                aria-label={ongletsVisibles && ongletMobile === "element" ? "Fermer l'élément" : "Fermer"}
-                className="text-lg"
-                onClick={() => {
-                  if (ongletsVisibles && ongletMobile === "element") setElementInspecte(null);
-                  else if (ongletsVisibles) setLecture(null);
-                  else if (elementInspecte) setElementInspecte(null);
-                  else setLecture(null);
-                }}
-              >
-                ×
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={feuilleGrande ? "Réduire" : "Agrandir"}
+                  className="rounded-full border border-ligne px-2 py-0.5 text-sm"
+                  onClick={() => setFeuilleGrande((valeur) => !valeur)}
+                >
+                  {feuilleGrande ? "Réduire" : "Agrandir"}
+                </button>
+                <button
+                  type="button"
+                  aria-label={ongletsVisibles && ongletMobile === "element" ? "Fermer le point" : "Fermer"}
+                  className="text-lg"
+                  onClick={() => {
+                    if (ongletsVisibles && ongletMobile === "element") setElementInspecte(null);
+                    else if (ongletsVisibles) setLecture(null);
+                    else if (elementInspecte) setElementInspecte(null);
+                    else setLecture(null);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
             </div>
             <div className={ongletsVisibles && ongletMobile !== "sujet" ? "hidden" : undefined}>{panneauLecture}</div>
             <div className={ongletsVisibles && ongletMobile !== "element" ? "hidden" : undefined}>{panneauElement}</div>
           </aside>
         ) : null}
+        {monte && etroit && menuCouchesOuvert ? (
+          <div className="fixed inset-0 z-[2100] bg-encre/35" onClick={() => setMenuCouchesOuvert(false)}>
+            <div
+              id="menu-couches-explorateur"
+              className="absolute inset-x-3 top-16 bottom-24 overflow-y-auto rounded-2xl border border-ligne bg-papier p-4 text-sm text-encre shadow-lg"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="mb-3 flex items-center justify-between">
+                <p className="font-medium">Couches ({couchesActives})</p>
+                <button type="button" aria-label="Fermer les couches" className="text-lg" onClick={() => setMenuCouchesOuvert(false)}>
+                  ×
+                </button>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={couches.frontieres} onChange={(e) => setCouches({ ...couches, frontieres: e.target.checked })} />
+                  Frontières
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={couches.villes} onChange={(e) => setCouches({ ...couches, villes: e.target.checked })} />
+                  Villes <span className="text-mute">{villes.length}</span>
+                </label>
+                {TAGS_EVENEMENT.map((tag) => (
+                  <label key={tag.id} className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={couches.tags.includes(tag.id)}
+                      onChange={(e) =>
+                        setCouches({
+                          ...couches,
+                          tags: e.target.checked ? [...couches.tags, tag.id] : couches.tags.filter((id) => id !== tag.id),
+                        })
+                      }
+                    />
+                    {tag.libelle} <span className="text-mute">{compteurs.tags[tag.id] ?? 0}</span>
+                  </label>
+                ))}
+                {TYPES_ENTITE.map((type) => (
+                  <label key={type.id} className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={couches.types.includes(type.id)}
+                      onChange={(e) =>
+                        setCouches({
+                          ...couches,
+                          types: e.target.checked ? [...couches.types, type.id] : couches.types.filter((id) => id !== type.id),
+                        })
+                      }
+                    />
+                    {type.libelle} <span className="text-mute">{compteurs.types[type.id] ?? 0}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
-      <div className="z-[500] shrink-0 border-t border-ligne bg-papier px-3 py-2 text-sm text-encre">
+      <div className="z-[500] hidden shrink-0 border-t border-ligne bg-papier px-3 py-2 text-sm text-encre md:block">
         <div className="flex flex-wrap gap-2">
           {PERIODES_RAPIDES.map((periode) => (
             <button key={periode.id} type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(anneeChronologiqueLaPlusProche(periode.annee, annees) ?? periode.annee)}>
@@ -528,6 +621,67 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
             onChange={(event) => setAnnee(annees[Number(event.target.value)] ?? annee)}
           />
         </label>
+      </div>
+      <div ref={epoquesRef} className="relative z-[500] shrink-0 border-t border-ligne bg-papier px-3 py-1.5 text-sm text-encre md:hidden">
+        {epoquesOuvert ? (
+          <div className="absolute right-2 bottom-full z-[2000] mb-1 w-[min(20rem,calc(100vw-1rem))] rounded-2xl border border-ligne bg-papier p-3 shadow-lg">
+            <div className="flex flex-wrap gap-2">
+              {PERIODES_RAPIDES.map((periode) => (
+                <button
+                  key={periode.id}
+                  type="button"
+                  className="rounded-full border border-ligne px-2 py-0.5"
+                  onClick={() => {
+                    setAnnee(anneeChronologiqueLaPlusProche(periode.annee, annees) ?? periode.annee);
+                    setEpoquesOuvert(false);
+                  }}
+                >
+                  {periode.libelle}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, -pasTemporel(annee).grand))}>
+                −{pasTemporel(annee).grand}
+              </button>
+              <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, -pasTemporel(annee).petit))}>
+                −{pasTemporel(annee).petit}
+              </button>
+              <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, pasTemporel(annee).petit))}>
+                +{pasTemporel(annee).petit}
+              </button>
+              <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, pasTemporel(annee).grand))}>
+                +{pasTemporel(annee).grand}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Snapshot précédent" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(snapshotVoisin(annees, annee, -1))}>
+            ‹
+          </button>
+          <p className="min-w-0 flex-1 text-center font-medium">{formaterAnnee(annee)}</p>
+          <button type="button" aria-label="Snapshot suivant" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(snapshotVoisin(annees, annee, 1))}>
+            ›
+          </button>
+          <button
+            type="button"
+            className="rounded-full border border-ligne px-2 py-0.5"
+            aria-expanded={epoquesOuvert}
+            onClick={() => setEpoquesOuvert((valeur) => !valeur)}
+          >
+            Époques
+          </button>
+        </div>
+        <input
+          className="curseur-annees-mobile mt-1"
+          type="range"
+          min={0}
+          max={Math.max(0, annees.length - 1)}
+          value={indexAnnee}
+          aria-label="Année"
+          onChange={(event) => setAnnee(annees[Number(event.target.value)] ?? annee)}
+        />
       </div>
     </div>
   );

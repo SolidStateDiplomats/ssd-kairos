@@ -13,6 +13,8 @@ import {
   ongletsMobileExplorer,
   COTE_PANNEAU_ELEMENT_EXPLORER,
   COTE_PANNEAU_LECTURE_EXPLORER,
+  HAUTEUR_FRISE_MOBILE_MAX,
+  ONGLET_POINT_MOBILE,
   POSITION_ATTRIBUTION_EXPLORER,
   Z_INDEX_MENU_COUCHES_EXPLORER,
   Z_INDEX_PANNEAU_EXPLORER,
@@ -122,6 +124,11 @@ test("l'attribution et les panneaux de l'explorateur restent au-dessus de Leafle
 test("sur bureau, le sujet est à gauche et la fiche d'élément à droite", () => {
   assert.equal(COTE_PANNEAU_LECTURE_EXPLORER, "gauche");
   assert.equal(COTE_PANNEAU_ELEMENT_EXPLORER, "droite");
+});
+
+test("sur mobile, l'onglet du point et la frise restent compacts", () => {
+  assert.equal(ONGLET_POINT_MOBILE, "Point");
+  assert.ok(HAUTEUR_FRISE_MOBILE_MAX <= 80);
 });
 
 test("l'état de l'explorateur se relit depuis l'URL", () => {

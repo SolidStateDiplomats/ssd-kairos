@@ -156,6 +156,13 @@ body {
   width: 100%;
 }
 
+.curseur-annees-mobile {
+  accent-color: var(--color-mer);
+  height: 1.75rem;
+  margin: 0;
+  width: 100%;
+}
+
 .renvoi {
   color: var(--color-mer);
   font-size: 0.8em;
@@ -190,6 +197,10 @@ body {
     right: 0.35rem;
     bottom: auto;
     left: auto;
+  }
+
+  .carte-explorateur[data-feuille="ouverte"][data-feuille-grande="oui"] .leaflet-bottom.leaflet-left {
+    display: none;
   }
 }
 

@@ -80,10 +80,15 @@ export function RechercheGlobale() {
     <>
       <button
         type="button"
+        aria-label="Recherche"
         onClick={() => setOuverte(true)}
-        className="rounded-full border border-white/30 px-3 py-1.5 text-sm text-ciel hover:bg-white/10 hover:text-white"
+        className="inline-flex h-8 items-center justify-center rounded-full border border-white/30 px-2 text-ciel hover:bg-white/10 hover:text-white md:h-auto md:px-3 md:py-1.5 md:text-sm"
       >
-        Recherche
+        <svg className="md:hidden" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+          <circle cx="11" cy="11" r="6.5" />
+          <path strokeLinecap="round" d="M16 16.5 20 20.5" />
+        </svg>
+        <span className="hidden md:inline">Recherche</span>
       </button>
       {ouverte && typeof document !== "undefined" ? createPortal(
         <div className="fixed inset-0 z-[3000] flex items-start justify-center bg-encre/40 px-4 pt-24" onClick={fermer}>

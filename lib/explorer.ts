@@ -84,6 +84,8 @@ export const Z_INDEX_MENU_COUCHES_EXPLORER = 2000;
 export const POSITION_ATTRIBUTION_EXPLORER = "bottomleft" as const;
 export const COTE_PANNEAU_LECTURE_EXPLORER = "gauche" as const;
 export const COTE_PANNEAU_ELEMENT_EXPLORER = "droite" as const;
+export const ONGLET_POINT_MOBILE = "Point";
+export const HAUTEUR_FRISE_MOBILE_MAX = 80;
 
 export function nombreCouchesActives(couches: CouchesExplorer): number {
   return Number(couches.frontieres) + Number(couches.villes) + couches.tags.length + couches.types.length;
