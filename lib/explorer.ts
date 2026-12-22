@@ -157,7 +157,8 @@ export function serialiserEtatExplorer(etat: EtatExplorer): string {
 }
 
 export function lireEtatExplorer(params: URLSearchParams, anneeDefaut: number): EtatExplorer {
-  const anneeBrute = Number(params.get("annee"));
+  const brutAnnee = params.get("annee");
+  const anneeBrute = brutAnnee == null || brutAnnee === "" ? Number.NaN : Number(brutAnnee);
   const annee = Number.isFinite(anneeBrute) ? Math.trunc(anneeBrute) : anneeDefaut;
   const brut = params.get("couches");
   const couches = brut == null ? { ...COUCHES_DEFAUT, tags: [], types: [] } : couchesDepuis(brut);

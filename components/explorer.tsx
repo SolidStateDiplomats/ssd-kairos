@@ -331,7 +331,11 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="carte-explorateur relative min-h-0 flex-1">
+      <div
+        className="carte-explorateur relative min-h-0 flex-1"
+        data-fiche={!etroit && elementInspecte ? "ouverte" : undefined}
+        data-feuille={etroit && (lecture || elementInspecte) ? "ouverte" : undefined}
+      >
         <div ref={carteRef} className="absolute inset-0" role="application" aria-label="Carte de l'explorateur" />
         <div ref={menuCouchesRef} className="absolute top-2 left-2 z-[1200] flex flex-col items-start gap-2">
           <div className="flex gap-2">
@@ -432,7 +436,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
         ) : null}
         {monte && etroit && (lecture || elementInspecte) ? (
           <aside
-            className="absolute inset-x-0 bottom-0 z-[1200] max-h-[70vh] overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
+            className="absolute inset-x-0 top-[6.5rem] bottom-0 z-[1200] overflow-y-auto rounded-t-2xl border border-ligne bg-papier p-4 text-encre shadow-lg"
             style={{ zIndex: Z_INDEX_PANNEAU_EXPLORER }}
           >
             <div className="mb-3 flex items-center justify-between gap-2">

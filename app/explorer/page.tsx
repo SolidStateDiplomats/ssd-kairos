@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Explorer", description: "Explorer le
 
 export default function PageExplorer() {
   return (
-    <div className="h-[calc(100dvh-4.25rem)] min-h-[32rem] overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <Suspense fallback={<AttenteCarte className="h-full" />}>
         <ExplorerServeur />
       </Suspense>

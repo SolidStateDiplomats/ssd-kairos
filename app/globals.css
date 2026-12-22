@@ -176,6 +176,23 @@ body {
   z-index: 400;
 }
 
+.carte-explorateur[data-fiche="ouverte"] .leaflet-bottom.leaflet-left {
+  margin-left: 23.25rem;
+}
+
+@media (max-width: 767px) {
+  .carte-explorateur[data-fiche="ouverte"] .leaflet-bottom.leaflet-left {
+    margin-left: 0;
+  }
+
+  .carte-explorateur[data-feuille="ouverte"] .leaflet-bottom.leaflet-left {
+    top: 0.45rem;
+    right: 0.35rem;
+    bottom: auto;
+    left: auto;
+  }
+}
+
 .leaflet-container img,
 .leaflet-container canvas {
   max-width: none !important;

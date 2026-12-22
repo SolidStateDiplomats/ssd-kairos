@@ -128,6 +128,7 @@ test("l'état de l'explorateur se relit depuis l'URL", () => {
   assert.deepEqual(etat.couches.types, ["lieu"]);
   assert.equal(etat.zoom, 5);
   const defaut = lireEtatExplorer(new URLSearchParams(), 1250);
+  assert.equal(defaut.annee, 1250);
   assert.equal(defaut.couches.frontieres, true);
   assert.equal(defaut.couches.villes, true);
   assert.deepEqual(defaut.couches.tags, []);
