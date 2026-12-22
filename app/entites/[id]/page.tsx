@@ -8,7 +8,6 @@ import { RetourListe } from "@/components/retour-liste";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
 import { ChronologieNoms } from "@/components/chronologie-noms";
-import { MiniCarteChargee } from "@/components/mini-carte-chargee";
 import { Frise } from "@/components/frise";
 import { nomVisible } from "@/lib/affichage";
 import { dateAffichee } from "@/lib/annees";
@@ -23,7 +22,7 @@ import {
   sujetsLiensDepuis,
   themesDepuis,
 } from "@/lib/fiches";
-import { pointDepuisGeojson, type NomDate } from "@/lib/noms-fiches";
+import { type NomDate } from "@/lib/noms-fiches";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -50,10 +49,6 @@ async function Fiche({ params }: Props) {
   if (!ligne || !texte(ligne.titre)) notFound();
   const titre = texte(ligne.titre)!;
   const geo = geometrieAffichee(ligne);
-  const point =
-    nombre(ligne.latitude) != null && nombre(ligne.longitude) != null
-      ? { latitude: nombre(ligne.latitude)!, longitude: nombre(ligne.longitude)! }
-      : pointDepuisGeojson(geo);
   const noms: NomDate[] = nomsBruts.flatMap((nom) => {
     const libelle = texte(nom.nom);
     if (!libelle) return [];
@@ -88,13 +83,7 @@ async function Fiche({ params }: Props) {
       <MarqueFiabilite valeur={texte(ligne.fiabilite)} />
       <Descriptions courte={texte(ligne.description_courte)} longue={texte(ligne.description_longue)} />
       <ChronologieNoms noms={noms} />
-      {point ? (
-        <>
-          <h2 className="mt-10 font-serif text-2xl">Localisation</h2>
-          <MiniCarteChargee latitude={point.latitude} longitude={point.longitude} titre={sansInterp(titre)} />
-        </>
-      ) : null}
-      {geo && texte(ligne.localisation) !== "point" ? (
+      {geo ? (
         <>
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>
           <CarteAffichee

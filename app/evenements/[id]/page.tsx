@@ -7,7 +7,6 @@ import { AttenteContenu } from "@/components/attente-contenu";
 import { RetourListe } from "@/components/retour-liste";
 import { Descriptions, LiensThemesSujets, ListeSources } from "@/components/bloc-fiche";
 import { CarteAffichee } from "@/components/carte-affichee";
-import { MiniCarteChargee } from "@/components/mini-carte-chargee";
 import { Frise } from "@/components/frise";
 import { EtiquettesDimensions, MarqueFiabilite } from "@/components/etiquettes-dimensions";
 import { nomVisible } from "@/lib/affichage";
@@ -15,7 +14,7 @@ import { lireDimensionPrincipale, lireDimensions } from "@/lib/dimensions";
 import { dateAffichee } from "@/lib/annees";
 import { sansInterp, TexteInterp } from "@/lib/interp";
 import { geometrieAffichee, libelleEpoque, participantsDepuis, sourcesDepuis, sujetsLiensDepuis, themesDepuis } from "@/lib/fiches";
-import { pointDepuisGeojson } from "@/lib/noms-fiches";
+import { geoEvenement } from "@/lib/carte-fiche";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -41,19 +40,16 @@ async function Fiche({ params }: Props) {
   if (!fiche || !texte(fiche.titre)) notFound();
   const titre = texte(fiche.titre)!;
   const participants = participantsDepuis(fiche.participants);
-  const geo = geometrieAffichee(fiche);
+  const geoFiche = geometrieAffichee(fiche);
   const lieuId = texte(fiche.lieu_id);
-  const lieu =
-    nombre(fiche.latitude) == null && nombre(fiche.longitude) == null && lieuId ? await pointEntiteEnCache(lieuId) : null;
-  const point =
-    nombre(fiche.latitude) != null && nombre(fiche.longitude) != null
-      ? { latitude: nombre(fiche.latitude)!, longitude: nombre(fiche.longitude)! }
-      : lieu && nombre(lieu.latitude) != null && nombre(lieu.longitude) != null
-        ? { latitude: nombre(lieu.latitude)!, longitude: nombre(lieu.longitude)! }
-        : pointDepuisGeojson(geo ?? (lieu ? geometrieAffichee(lieu) : null));
+  const lieu = !geoFiche && lieuId ? await pointEntiteEnCache(lieuId) : null;
+  const geo = geoEvenement(
+    { geojson: geoFiche, latitude: nombre(fiche.latitude), longitude: nombre(fiche.longitude) },
+    lieu ? { geojson: geometrieAffichee(lieu), latitude: nombre(lieu.latitude), longitude: nombre(lieu.longitude) } : null,
+  );
   const features = [
     ...(geo
-      ? [{ geojson: geo, titre: nomVisible(fiche.lieu_titre, titre), href: lieuId ? `/entites/${lieuId}` : null, cle: true, genre: "evenement" as const, latitude: nombre(fiche.latitude), longitude: nombre(fiche.longitude), localisation: texte(fiche.localisation), date: dateAffichee(texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee)), fiche.approximatif === true), resume: texte(fiche.description_courte) }]
+      ? [{ geojson: geo, titre: nomVisible(fiche.lieu_titre, titre), href: lieuId ? `/entites/${lieuId}` : null, cle: true, genre: "evenement" as const, latitude: nombre(fiche.latitude) ?? (lieu ? nombre(lieu.latitude) : null), longitude: nombre(fiche.longitude) ?? (lieu ? nombre(lieu.longitude) : null), localisation: texte(fiche.localisation) ?? (lieu ? texte(lieu.localisation) : null), date: dateAffichee(texte(fiche.date_libelle) ?? libelleEpoque(null, entier(fiche.debut_annee), entier(fiche.fin_annee)), fiche.approximatif === true), resume: texte(fiche.description_courte) }]
       : []),
     ...participants.flatMap((participant) =>
       participant.geojson
@@ -78,12 +74,6 @@ async function Fiche({ params }: Props) {
       <EtiquettesDimensions dimensions={lireDimensions(fiche.dimensions)} principale={lireDimensionPrincipale(fiche.dimension_principale)} />
       <MarqueFiabilite valeur={texte(fiche.fiabilite)} />
       <Descriptions courte={texte(fiche.description_courte)} longue={texte(fiche.description_longue)} />
-      {point ? (
-        <>
-          <h2 className="mt-10 font-serif text-2xl">Localisation</h2>
-          <MiniCarteChargee latitude={point.latitude} longitude={point.longitude} titre={sansInterp(titre)} />
-        </>
-      ) : null}
       {features.length > 0 ? (
         <>
           <h2 className="mt-10 font-serif text-2xl">Carte</h2>

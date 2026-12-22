@@ -73,14 +73,16 @@ async function Theme({ params }: Props) {
           <TexteInterp texte={bloc} />
         </p>
       ))}
-      <CarteAffichee
-        annee={theme.debutAnnee}
-        features={
-          theme.regionGeometrie
-            ? [{ geojson: theme.regionGeometrie, titre: nomVisible(theme.regionLibelle, theme.titre), href: null, cle: true, genre: "entite", localisation: "region" }]
-            : []
-        }
-      />
+      {points.length === 0 ? (
+        <CarteAffichee
+          annee={theme.debutAnnee}
+          features={
+            theme.regionGeometrie
+              ? [{ geojson: theme.regionGeometrie, titre: nomVisible(theme.regionLibelle, theme.titre), href: null, cle: true, genre: "entite", localisation: "region" }]
+              : []
+          }
+        />
+      ) : null}
       <h2 className="mt-10 font-serif text-2xl">Frise</h2>
       <FriseDuTheme theme={theme} />
       {points.length > 0 ? (
