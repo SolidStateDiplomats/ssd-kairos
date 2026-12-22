@@ -259,7 +259,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   }
 
   return (
-    <div className="relative flex h-[calc(100dvh-4.25rem)] min-h-[32rem] flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={carteRef} className="min-h-0 flex-1" role="application" aria-label="Carte de l'explorateur" />
       <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-2">
         <div className="pointer-events-auto max-h-[42vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-ligne bg-papier/95 px-3 py-2 text-sm text-encre shadow-sm">
