@@ -46,7 +46,7 @@ export function CarteGeo({
         active: frontieres,
       },
       { id: "villes", libelle: "Villes", active: villes },
-      { id: "sujet", libelle: "Entités et événements du sujet", active: sujetVisible },
+      { id: "sujet", libelle: "Entités et événements", active: sujetVisible },
     ],
     [anneeSnapshot, frontieres, villes, sujetVisible],
   );
