@@ -24,6 +24,8 @@ async function ExplorerServeur() {
       themes={themes.map((theme) => ({
         id: theme.id,
         titre: theme.titre,
+        debutAnnee: theme.debutAnnee,
+        finAnnee: theme.finAnnee,
         sujets: theme.sujets.map((sujet) => ({ id: sujet.id, titre: sujet.titre, rang: sujet.rang })),
       }))}
     />

@@ -48,6 +48,28 @@ export const COUCHES_DEFAUT: CouchesExplorer = {
   types: [],
 };
 
+export function pasTemporel(annee: number): { petit: number; grand: number } {
+  if (annee < 0) return { petit: 50, grand: 200 };
+  if (annee < 1500) return { petit: 25, grand: 100 };
+  return { petit: 10, grand: 50 };
+}
+
+export function snapshotVoisin(annees: readonly number[], annee: number, sens: -1 | 1): number {
+  if (annees.length === 0) return annee;
+  const triees = [...annees].sort((a, b) => a - b);
+  if (sens < 0) {
+    const precedents = triees.filter((item) => item < annee);
+    return precedents[precedents.length - 1] ?? triees[0]!;
+  }
+  return triees.find((item) => item > annee) ?? triees[triees.length - 1]!;
+}
+
+export function decalerAnnee(annees: readonly number[], annee: number, delta: number): number {
+  const cible = annee + delta;
+  if (annees.length === 0) return cible;
+  return annees.reduce((meilleure, item) => (Math.abs(item - cible) < Math.abs(meilleure - cible) ? item : meilleure));
+}
+
 export function fenetreTemporelle(annee: number): number {
   if (annee < 0) return 150;
   if (annee < 500) return 100;

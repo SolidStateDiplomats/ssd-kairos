@@ -17,15 +17,24 @@ import {
   cleGroupe,
   compteursExplorer,
   elementsVisibles,
+  decalerAnnee,
   fenetreTemporelle,
   lireEtatExplorer,
+  pasTemporel,
+  snapshotVoisin,
   serialiserEtatExplorer,
   type CouchesExplorer,
 } from "@/lib/explorer";
 import type { ElementAnnee, VilleCarte } from "@/lib/carte-couches";
 import { nomVilleAffiche } from "@/lib/carte-couches";
 
-type ThemeExplorer = { id: string; titre: string; sujets: { id: string; titre: string; rang: number | null }[] };
+type ThemeExplorer = {
+  id: string;
+  titre: string;
+  debutAnnee: number | null;
+  finAnnee: number | null;
+  sujets: { id: string; titre: string; rang: number | null }[];
+};
 type VuePanneau =
   | { genre: "entite"; id: string }
   | { genre: "evenement"; id: string }
@@ -231,6 +240,7 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
 
   function ouvrir(vueSuivante: VuePanneau) {
     setPile((actuelle) => [...actuelle, vueSuivante]);
+    if (vueSuivante.genre === "sujet") void explorerContexte(vueSuivante.id);
   }
 
   async function explorerContexte(id: string) {
@@ -249,8 +259,8 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
   }
 
   return (
-    <div className="relative flex min-h-[calc(100dvh-4.25rem)] flex-1 flex-col">
-      <div ref={carteRef} className="min-h-[28rem] flex-1" role="application" aria-label="Carte de l'explorateur" />
+    <div className="relative flex h-[calc(100dvh-4.25rem)] min-h-[32rem] flex-col">
+      <div ref={carteRef} className="min-h-0 flex-1" role="application" aria-label="Carte de l'explorateur" />
       <div className="pointer-events-none absolute inset-x-0 top-2 z-[500] flex justify-center px-2">
         <div className="pointer-events-auto max-h-[42vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-ligne bg-papier/95 px-3 py-2 text-sm text-encre shadow-sm">
           <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -301,13 +311,33 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
           </button>
         </div>
       </div>
-      <div className="absolute inset-x-0 bottom-0 z-[500] border-t border-ligne bg-papier/95 px-3 py-2 text-sm text-encre">
+      <div className="z-[500] shrink-0 border-t border-ligne bg-papier px-3 py-2 text-sm text-encre">
         <div className="flex flex-wrap gap-2">
           {PERIODES_RAPIDES.map((periode) => (
             <button key={periode.id} type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(anneeChronologiqueLaPlusProche(periode.annee, annees) ?? periode.annee)}>
               {periode.libelle}
             </button>
           ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(snapshotVoisin(annees, annee, -1))}>
+            Snapshot précédent
+          </button>
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, -pasTemporel(annee).grand))}>
+            −{pasTemporel(annee).grand}
+          </button>
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, -pasTemporel(annee).petit))}>
+            −{pasTemporel(annee).petit}
+          </button>
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, pasTemporel(annee).petit))}>
+            +{pasTemporel(annee).petit}
+          </button>
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(decalerAnnee(annees, annee, pasTemporel(annee).grand))}>
+            +{pasTemporel(annee).grand}
+          </button>
+          <button type="button" className="rounded-full border border-ligne px-2 py-0.5" onClick={() => setAnnee(snapshotVoisin(annees, annee, 1))}>
+            Snapshot suivant
+          </button>
         </div>
         <label className="mt-2 block">
           {formaterAnnee(annee)} · fenêtre ±{fenetre} ans
@@ -335,7 +365,10 @@ export function Explorer({ annees, themes }: { annees: readonly number[]; themes
               ×
             </button>
           </div>
-          {vue ? <Panneau vue={vue} themes={themes} onOuvrir={ouvrir} onExplorer={explorerContexte} /> : null}
+          {vue ? <Panneau vue={vue} themes={themes} onOuvrir={ouvrir} onExplorer={explorerContexte} onRemplacer={(suivante) => {
+            setPile((actuelle) => [...actuelle.slice(0, -1), suivante]);
+            if (suivante.genre === "sujet") void explorerContexte(suivante.id);
+          }} /> : null}
         </aside>
       ) : null}
     </div>
@@ -347,11 +380,13 @@ function Panneau({
   themes,
   onOuvrir,
   onExplorer,
+  onRemplacer,
 }: {
   vue: VuePanneau;
   themes: readonly ThemeExplorer[];
   onOuvrir: (vue: VuePanneau) => void;
   onExplorer: (id: string) => void;
+  onRemplacer: (vue: VuePanneau) => void;
 }) {
   const [donnees, setDonnees] = useState<Record<string, unknown> | null>(null);
   const [erreur, setErreur] = useState(false);
@@ -376,21 +411,34 @@ function Panneau({
       <div>
         <h2 className="font-serif text-2xl">Parcours & Thèmes</h2>
         <ul className="mt-3 space-y-3">
-          {themes.map((theme) => (
-            <li key={theme.id}>
-              <p className="font-medium">{sansInterp(theme.titre)}</p>
-              <ul className="mt-1 space-y-1 text-sm">
-                {theme.sujets.map((sujet) => (
-                  <li key={sujet.id}>
-                    <button type="button" className="text-left text-mer underline-offset-2 hover:underline" onClick={() => onOuvrir({ genre: "sujet", id: sujet.id })}>
-                      {sujet.rang != null ? `Sujet ${sujet.rang} · ` : ""}
-                      {sansInterp(sujet.titre)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
+          {themes.map((theme) => {
+            const sujets = [...theme.sujets].sort((a, b) => (a.rang ?? 999) - (b.rang ?? 999));
+            const premier = sujets[0];
+            return (
+              <li key={theme.id} className="rounded-xl border border-ligne px-3 py-2">
+                <p className="font-medium">{sansInterp(theme.titre)}</p>
+                <p className="text-sm text-mute">{plageTheme(theme.debutAnnee, theme.finAnnee)}</p>
+                {premier ? (
+                  <button type="button" className="mt-2 rounded-full bg-mer px-3 py-1 text-sm text-white" onClick={() => onOuvrir({ genre: "sujet", id: premier.id })}>
+                    Explorer
+                  </button>
+                ) : null}
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-sm text-mer">Sujets ({sujets.length})</summary>
+                  <ul className="mt-1 space-y-1 text-sm">
+                    {sujets.map((sujet) => (
+                      <li key={sujet.id}>
+                        <button type="button" className="text-left text-mer underline-offset-2 hover:underline" onClick={() => onOuvrir({ genre: "sujet", id: sujet.id })}>
+                          {sujet.rang != null ? `Sujet ${sujet.rang} · ` : ""}
+                          {sansInterp(sujet.titre)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            );
+          })}
         </ul>
       </div>
     );
@@ -408,8 +456,12 @@ function Panneau({
   if (vue.genre === "sujet") {
     const entites = Array.isArray(donnees.entites) ? (donnees.entites as { id: string; titre: string }[]) : [];
     const evenements = Array.isArray(donnees.evenements) ? (donnees.evenements as { id: string; titre: string }[]) : [];
+    const theme = themes.find((item) => item.sujets.some((sujet) => sujet.id === vue.id));
+    const sujets = [...(theme?.sujets ?? [])].sort((a, b) => (a.rang ?? 999) - (b.rang ?? 999));
+    const index = sujets.findIndex((sujet) => sujet.id === vue.id);
     return (
       <div>
+        <NavigationSujetExplorer index={index} total={sujets.length} precedent={sujets[index - 1]?.id} suivant={sujets[index + 1]?.id} onAller={(id) => onRemplacer({ genre: "sujet", id })} />
         {typeof donnees.visuel === "string" ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={donnees.visuel} alt="" className="aspect-video w-full rounded-xl object-cover" />
@@ -451,6 +503,9 @@ function Panneau({
         <button type="button" className="mt-4 rounded-full bg-mer px-3 py-1.5 text-sm text-white" onClick={() => onExplorer(vue.id)}>
           Explorer ce contexte sur la carte
         </button>
+        <div className="mt-4">
+          <NavigationSujetExplorer index={index} total={sujets.length} precedent={sujets[index - 1]?.id} suivant={sujets[index + 1]?.id} onAller={(id) => onRemplacer({ genre: "sujet", id })} />
+        </div>
       </div>
     );
   }
@@ -493,6 +548,49 @@ function Panneau({
           ))}
         </ul>
       ) : null}
+    </div>
+  );
+}
+
+function plageTheme(debut: number | null, fin: number | null): string {
+  if (debut == null && fin == null) return "";
+  if (debut != null && fin != null) return `${formaterAnnee(debut)} à ${formaterAnnee(fin)}`;
+  return formaterAnnee(debut ?? fin ?? 0);
+}
+
+function NavigationSujetExplorer({
+  index,
+  total,
+  precedent,
+  suivant,
+  onAller,
+}: {
+  index: number;
+  total: number;
+  precedent?: string;
+  suivant?: string;
+  onAller: (id: string) => void;
+}) {
+  if (total === 0 || index < 0) return null;
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2 text-sm">
+      {precedent ? (
+        <button type="button" className="text-mer" onClick={() => onAller(precedent)}>
+          Sujet précédent
+        </button>
+      ) : (
+        <span className="text-mute">Sujet précédent</span>
+      )}
+      <span>
+        Sujet {index + 1} / {total}
+      </span>
+      {suivant ? (
+        <button type="button" className="text-mer" onClick={() => onAller(suivant)}>
+          Sujet suivant
+        </button>
+      ) : (
+        <span className="text-mute">Sujet suivant</span>
+      )}
     </div>
   );
 }

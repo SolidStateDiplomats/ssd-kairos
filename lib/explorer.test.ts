@@ -4,8 +4,11 @@ import { tagsDepuis, type ElementAnnee } from "./carte-couches.ts";
 import {
   compteursExplorer,
   elementsVisibles,
+  decalerAnnee,
   fenetreTemporelle,
   lireEtatExplorer,
+  pasTemporel,
+  snapshotVoisin,
   serialiserEtatExplorer,
   COUCHES_DEFAUT,
 } from "./explorer.ts";
@@ -56,6 +59,16 @@ test("la fenêtre temporelle s'élargit dans l'Antiquité et se resserre au XXe"
   assert.equal(fenetreTemporelle(-500), 150);
   assert.equal(fenetreTemporelle(1200), 50);
   assert.equal(fenetreTemporelle(1850), 15);
+});
+
+test("les pas et les snapshots voisins suivent l'époque", () => {
+  assert.deepEqual(pasTemporel(-200), { petit: 50, grand: 200 });
+  assert.deepEqual(pasTemporel(1200), { petit: 25, grand: 100 });
+  assert.deepEqual(pasTemporel(1900), { petit: 10, grand: 50 });
+  const annees = [1200, 1250, 1300];
+  assert.equal(snapshotVoisin(annees, 1250, -1), 1200);
+  assert.equal(snapshotVoisin(annees, 1250, 1), 1300);
+  assert.equal(decalerAnnee(annees, 1250, 40), 1300);
 });
 
 test("les compteurs et le filtre ignorent un événement sans tag", () => {

@@ -5,7 +5,7 @@ import { RechercheGlobale } from "@/components/recherche-globale";
 
 export function EnTete() {
   return (
-    <header className="sticky top-0 z-30 border-b-4 border-olivier bg-mer-profond">
+    <header className="sticky top-0 z-[2000] border-b-4 border-olivier bg-mer-profond">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3">
         <Link href="/" className="group shrink-0">
           <span className="font-serif text-xl tracking-tight text-white">Kairos</span>

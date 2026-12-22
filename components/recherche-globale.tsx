@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { filtrerRecherche, type EntreeRecherche, type IndexRecherche } from "@/lib/recherche";
 
 let indexPromesse: Promise<IndexRecherche> | null = null;
@@ -84,8 +85,8 @@ export function RechercheGlobale() {
       >
         Recherche
       </button>
-      {ouverte ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-encre/40 px-4 pt-24" onClick={fermer}>
+      {ouverte && typeof document !== "undefined" ? createPortal(
+        <div className="fixed inset-0 z-[3000] flex items-start justify-center bg-encre/40 px-4 pt-24" onClick={fermer}>
           <div
             role="dialog"
             aria-modal="true"
@@ -152,7 +153,8 @@ export function RechercheGlobale() {
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       ) : null}
     </>
   );
