@@ -81,7 +81,7 @@ export async function lireCarteDesSujets(sujetIds: readonly string[]): Promise<L
   const ids = sujetIds.filter(identifiantFiche);
   if (ids.length === 0) return [];
   return lirePages(
-    `/rest/v1/v_sujet_carte?select=id,sujet_id,theme_id,element_type,entite_type,titre,latitude,longitude,geojson,localisation,element_cle,date_libelle,annee,debut_annee,fin_annee,approximatif&sujet_id=in.(${ids.join(",")})&order=ordre.asc.nullslast`,
+    `/rest/v1/v_sujet_carte?select=id,sujet_id,theme_id,element_type,entite_type,titre,latitude,longitude,geojson,localisation,element_cle,date_libelle,annee,fin_annee,approximatif&sujet_id=in.(${ids.join(",")})&order=ordre.asc.nullslast`,
   );
 }
 
