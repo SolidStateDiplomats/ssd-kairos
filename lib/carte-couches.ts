@@ -19,6 +19,7 @@ export type ElementAnnee = {
   debutAnnee: number | null;
   finAnnee: number | null;
   descriptionCourte: string | null;
+  tags: string[];
 };
 
 function texte(valeur: unknown): string | null {
@@ -86,9 +87,17 @@ export function elementsDepuis(valeur: unknown): ElementAnnee[] {
         debutAnnee: nombre(ligne.debut_annee),
         finAnnee: nombre(ligne.fin_annee),
         descriptionCourte: texte(ligne.description_courte),
+        tags: tagsDepuis(ligne.tags),
       },
     ];
   });
+}
+
+const TAGS_CONNUS = new Set(["politique", "militaire", "economie", "sciences", "culture", "societe", "nature"]);
+
+export function tagsDepuis(valeur: unknown): string[] {
+  const brut = Array.isArray(valeur) ? valeur : typeof valeur === "string" ? valeur.replace(/[{}]/g, "").split(",") : [];
+  return [...new Set(brut.flatMap((item) => (typeof item === "string" && TAGS_CONNUS.has(item.trim()) ? [item.trim()] : [])))];
 }
 
 /** Snapshot dans la période, le plus proche du milieu ; sinon le plus proche du milieu. */

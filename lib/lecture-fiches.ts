@@ -127,6 +127,17 @@ export async function lirePointEntite(id: string): Promise<Ligne | null> {
   return lecture.lignes[0] ?? null;
 }
 
+export async function lireTagsEvenements(ids: readonly string[]): Promise<Ligne[]> {
+  const propres = ids.filter(identifiantFiche);
+  if (propres.length === 0) return [];
+  try {
+    return await lirePages(`/rest/v1/v_evenement_fiche?select=evenement_id,tags&evenement_id=in.(${propres.join(",")})&order=evenement_id.asc`);
+  } catch (erreur) {
+    if (erreur instanceof Error && erreur.message.includes("42703")) return [];
+    throw erreur;
+  }
+}
+
 export async function lireCatalogueEvenements(): Promise<Ligne[]> {
   return lirePages(
     "/rest/v1/v_evenement_fiche?select=evenement_id,titre,date_libelle,debut_annee,fin_annee,approximatif,description_courte,lieu_titre,theme_ids,themes&order=debut_annee.asc",

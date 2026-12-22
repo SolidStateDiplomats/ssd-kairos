@@ -18,12 +18,13 @@ Les pages utiles n'exportent pas `revalidate`. Elles passent par `"use cache"`, 
 | `/jour/:id`, `/question/:id` | redirection vers `/` | — |
 | `/connexions` | redirection vers `/evenements` | hors navigation |
 | `/carte` | `app/carte/page.tsx` | pas de `cacheLife` sur la page |
+| `/explorer` | `app/explorer/page.tsx` | espace exploratoire ; l'accueil `/` reste la trame |
 | `GET /api/couche/[annee]` | `app/api/couche/[annee]/route.ts` | stale 60 s, revalidate 3600 s, expire 86400 s ; CDN `s-maxage=3600` |
 | `GET /api/recherche` | `app/api/recherche/route.ts` | index chargé à l'ouverture ; CDN `s-maxage=3600`, `stale-while-revalidate=86400` |
 | `POST /api/revalidate` | `app/api/revalidate/route.ts` | purge le tag de lecture et les chemins `/`, `/themes`, `/sujets`, `/entites`, `/evenements`, `/carte` |
 | `POST /api/revalider-couche` | `app/api/revalider-couche/route.ts` | purge le tag de couche (`revalidateTag`, `expire: 0`) |
 
-Les deux POST exigent `Authorization: Bearer` égal à `KAIROS_REVALIDATE_SECRET`. Sans secret configuré, elles répondent 503. `NEXT_PUBLIC_KAIROS_MOCK=1` ne sert qu'aux tests et reste vide en production. `proxy.ts` redirige `/jour/:id` et `/question/:id` vers `/`. À l'écran : « thème » et « sujet », jamais « jour » ni « question ». Navigation : Thèmes, Carte du monde, Entités, Événements.
+Les deux POST exigent `Authorization: Bearer` égal à `KAIROS_REVALIDATE_SECRET`. Sans secret configuré, elles répondent 503. `NEXT_PUBLIC_KAIROS_MOCK=1` ne sert qu'aux tests et reste vide en production. `proxy.ts` redirige `/jour/:id` et `/question/:id` vers `/`. À l'écran : « thème » et « sujet », jamais « jour » ni « question ». Navigation : Thèmes, Carte du monde, Explorer, Entités, Événements. Le tag `backup-v1-trame` conserve la v1 avant `/explorer`.
 
 ### Composants
 
