@@ -1,5 +1,6 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { VERSION_LECTURE } from "@/lib/donnees";
+import { FRAICHEUR_FICHES } from "@/lib/fraicheur-fiches";
 import type { Ligne, PageListe, ThemeFiche } from "@/lib/fiches";
 import {
   lireCarteDesSujets,
@@ -22,10 +23,8 @@ import {
   lireThemes,
 } from "@/lib/lecture-fiches";
 
-const FRAICHEUR = { stale: 60, revalidate: 60, expire: 300 };
-
 function marquer() {
-  cacheLife(FRAICHEUR);
+  cacheLife(FRAICHEUR_FICHES);
   cacheTag(`lecture-${VERSION_LECTURE}`);
 }
 

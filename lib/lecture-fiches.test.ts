@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lireSujet, lireThemes } from "./lecture-fiches.ts";
+import { lireCatalogueEntites, lireListe, lireSujet, lireThemes } from "./lecture-fiches.ts";
 
 const ID = "de0f2681-7b76-435a-ad4b-2cc3b4f9a959";
 
@@ -66,6 +66,43 @@ test("une erreur réseau est relancée puis lève une erreur", async () => {
   try {
     await assert.rejects(() => lireThemes(), /Lecture Supabase impossible \(réseau\)/);
     assert.equal(appels, 3);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("seul lireListe demande le total exact, et lirePages s'arrête sur une page courte", async () => {
+  preparerEnv();
+  const original = globalThis.fetch;
+  const prefs: Array<string | null> = [];
+  const chemins: string[] = [];
+  globalThis.fetch = async (entree, init) => {
+    const headers = new Headers(init?.headers);
+    prefs.push(headers.get("Prefer"));
+    chemins.push(String(entree));
+    if (String(entree).includes("offset=0")) {
+      const lignes = Array.from({ length: 1000 }, (_, index) => ({ entite_id: String(index) }));
+      return new Response(JSON.stringify(lignes), { status: 200 });
+    }
+    if (String(entree).includes("offset=1000")) {
+      return new Response(JSON.stringify([{ entite_id: "fin" }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([{ sujet_id: ID }]), {
+      status: 200,
+      headers: { "content-range": "0-0/12" },
+    });
+  };
+  try {
+    assert.equal(await lireSujet(ID).then((ligne) => ligne?.sujet_id), ID);
+    assert.equal(prefs[0], null);
+    const catalogue = await lireCatalogueEntites();
+    assert.equal(catalogue.length, 1001);
+    assert.equal(prefs[1], null);
+    assert.equal(prefs[2], null);
+    assert.equal(chemins.some((chemin) => chemin.includes("offset=2000")), false);
+    const liste = await lireListe("/rest/v1/v_entite_fiche?select=entite_id&limit=1");
+    assert.equal(liste.total, 12);
+    assert.equal(prefs[3], "count=exact");
   } finally {
     globalThis.fetch = original;
   }

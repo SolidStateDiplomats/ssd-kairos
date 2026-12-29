@@ -145,11 +145,11 @@ export async function lireCatalogueEvenements(): Promise<Ligne[]> {
 }
 
 export async function lireListe(chemin: string): Promise<PageListe<Ligne>> {
-  const lecture = await lire(chemin);
+  const lecture = await lire(chemin, true);
   return { lignes: lecture.lignes, total: lecture.total };
 }
 
-async function lire(chemin: string): Promise<Lecture> {
+async function lire(chemin: string, compter = false): Promise<Lecture> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "").trim();
   const cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !cle) throw new Error("Configuration Supabase absente.");
@@ -158,8 +158,10 @@ async function lire(chemin: string): Promise<Lecture> {
     if (essai > 0) await attendre(DELAIS_RELANCE_MS[essai - 1] ?? 400);
     let reponse: Response;
     try {
+      const headers: Record<string, string> = { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json" };
+      if (compter) headers.Prefer = "count=exact";
       reponse = await fetch(`${url}${chemin}`, {
-        headers: { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json", Prefer: "count=exact" },
+        headers,
         signal: AbortSignal.timeout(8000),
       });
     } catch {
@@ -170,7 +172,7 @@ async function lire(chemin: string): Promise<Lecture> {
       const json: unknown = await reponse.json();
       if (!Array.isArray(json)) throw new Error("Réponse Supabase illisible.");
       const lignes = json as Ligne[];
-      return { lignes, total: totalDepuis(reponse.headers.get("content-range"), lignes.length) };
+      return { lignes, total: compter ? totalDepuis(reponse.headers.get("content-range"), lignes.length) : lignes.length };
     }
     const code = await codeErreur(reponse);
     if (reponse.status === 400 && code === "22P02") return { lignes: [], total: 0 };
