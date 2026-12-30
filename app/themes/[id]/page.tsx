@@ -41,7 +41,7 @@ async function Theme({ params }: Props) {
   if (!theme) notFound();
   const epoque = libelleEpoque(theme.epoqueLibelle, theme.debutAnnee, theme.finAnnee);
   const navigation = navigationThemes(
-    themes.map((item) => ({ id: item.id, titre: item.titre, ordreTrame: item.ordreTrame })),
+    themes.map((item) => ({ id: item.id, titre: item.titre, debutAnnee: item.debutAnnee, ordreTrame: item.ordreTrame })),
     theme.id,
   );
   const [lignesCarte, lignesEntites, datesCarte] = await Promise.all([

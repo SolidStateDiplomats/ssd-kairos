@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  comparerThemesChrono,
   epoquesDuTheme,
   facettesThemes,
   filtrerThemes,
   regionsDuTheme,
+  trierThemesChrono,
   type ThemeListe,
 } from "./navigation-themes.ts";
 
@@ -116,4 +118,18 @@ test("le tri suit la trame, puis l'ordre chronologique", () => {
     filtrerThemes(CORPUS, { q: "", epoque: null, region: null, tri: "chrono-inverse" }).map((item) => item.id),
     ["mali", "mongols", "bronze"],
   );
+});
+
+test("à dates égales ou sans date, le tri chronologique départage par ordre_trame", () => {
+  const themes = [
+    theme({ id: "tard", titre: "Tard", debutAnnee: 1200, ordreTrame: 2 }),
+    theme({ id: "tot", titre: "Tôt", debutAnnee: -3000, ordreTrame: 9 }),
+    theme({ id: "egal-b", titre: "Égal B", debutAnnee: 1200, ordreTrame: 4 }),
+    theme({ id: "sans-date", titre: "Sans date", debutAnnee: null, ordreTrame: 1 }),
+  ];
+  assert.deepEqual(
+    trierThemesChrono(themes).map((item) => item.id),
+    ["tot", "tard", "egal-b", "sans-date"],
+  );
+  assert.ok(comparerThemesChrono(themes[0], themes[2]) < 0);
 });

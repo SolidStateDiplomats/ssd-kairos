@@ -4,6 +4,7 @@ import { themesEnCache } from "@/app/fiches-cache";
 import { AttenteCarte } from "@/components/attente-carte";
 import { Explorer } from "@/components/explorer";
 import { lireDatesCarte } from "@/lib/donnees";
+import { trierThemesChrono } from "@/lib/navigation-themes";
 
 export const metadata: Metadata = { title: "Explorer", description: "Explorer le monde au fil des années." };
 
@@ -23,7 +24,7 @@ async function ExplorerServeur() {
   return (
     <Explorer
       annees={dates.donnees.map((date) => date.annee)}
-      themes={themes.map((theme) => ({
+      themes={trierThemesChrono(themes).map((theme) => ({
         id: theme.id,
         titre: theme.titre,
         debutAnnee: theme.debutAnnee,

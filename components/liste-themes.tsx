@@ -24,7 +24,7 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
   const [q, setQ] = useState("");
   const [epoque, setEpoque] = useState<string | null>(null);
   const [region, setRegion] = useState<string | null>(null);
-  const [tri, setTri] = useState<TriThemes>("trame");
+  const [tri, setTri] = useState<TriThemes>("chrono");
   const facettes = useMemo(() => facettesThemes(themes), [themes]);
   const filtre = { q, epoque, region, tri };
   const visibles = useMemo(() => filtrerThemes(themes, filtre), [themes, q, epoque, region, tri]);
@@ -33,13 +33,13 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
   useEffect(() => {
     setLus(lireSujetsLus(localStorage));
   }, []);
-  const nbFiltres = [q, epoque, region, tri !== "trame" ? tri : null].filter(Boolean).length;
+  const nbFiltres = [q, epoque, region, tri !== "chrono" ? tri : null].filter(Boolean).length;
 
   function reinitialiser() {
     setQ("");
     setEpoque(null);
     setRegion(null);
-    setTri("trame");
+    setTri("chrono");
   }
 
   return (
@@ -82,8 +82,8 @@ export function ListeThemes({ themes }: { themes: readonly ThemeListe[] }) {
               onChange={(event) => setTri(event.target.value as TriThemes)}
               className="min-w-0 flex-1 rounded-xl border border-ligne bg-papier px-3 py-2 text-sm text-encre outline-none focus:border-mer sm:w-64 sm:flex-none"
             >
-              <option value="trame">Ordre de la trame</option>
               <option value="chrono">Chronologique, du plus ancien</option>
+              <option value="trame">Ordre de la trame</option>
               <option value="chrono-inverse">Chronologique, du plus récent</option>
             </select>
           </div>

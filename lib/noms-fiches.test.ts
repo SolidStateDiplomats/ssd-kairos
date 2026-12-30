@@ -27,12 +27,12 @@ test("un polygone sans latitude donne un point central", () => {
   assert.equal(point?.latitude, 0.8);
 });
 
-test("les thèmes se suivent selon l'ordre de la trame", () => {
+test("les thèmes se suivent selon la date de début, puis l'ordre de la trame", () => {
   const navigation = navigationThemes(
     [
-      { id: "b", titre: "Second", ordreTrame: 2 },
-      { id: "a", titre: "Premier", ordreTrame: 1 },
-      { id: "c", titre: "Troisième", ordreTrame: 3 },
+      { id: "b", titre: "Second", debutAnnee: 1200, ordreTrame: 2 },
+      { id: "a", titre: "Premier", debutAnnee: -800, ordreTrame: 9 },
+      { id: "c", titre: "Troisième", debutAnnee: 1200, ordreTrame: 3 },
     ],
     "b",
   );

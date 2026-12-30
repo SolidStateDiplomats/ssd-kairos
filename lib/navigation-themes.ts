@@ -132,16 +132,30 @@ function correspondRecherche(theme: ThemeListe, q: string): boolean {
   return champs.includes(terme);
 }
 
+export type ThemeChrono = {
+  debutAnnee: number | null;
+  ordreTrame: number | null;
+};
+
+/** Plus ancien d'abord. À dates égales ou sans date de début, départage par ordre_trame. */
+export function comparerThemesChrono(a: ThemeChrono, b: ThemeChrono, sens: 1 | -1 = 1): number {
+  if (a.debutAnnee != null && b.debutAnnee != null && a.debutAnnee !== b.debutAnnee) {
+    return (a.debutAnnee - b.debutAnnee) * sens;
+  }
+  if (a.debutAnnee == null && b.debutAnnee != null) return 1;
+  if (a.debutAnnee != null && b.debutAnnee == null) return -1;
+  return (a.ordreTrame ?? 9999) - (b.ordreTrame ?? 9999);
+}
+
+export function trierThemesChrono<T extends ThemeChrono>(themes: readonly T[]): T[] {
+  return [...themes].sort((a, b) => comparerThemesChrono(a, b));
+}
+
 export function trierThemes(themes: readonly ThemeListe[], tri: TriThemes): ThemeListe[] {
   const liste = [...themes];
   if (tri === "chrono" || tri === "chrono-inverse") {
     const sens = tri === "chrono" ? 1 : -1;
-    liste.sort((a, b) => {
-      if (a.debutAnnee == null && b.debutAnnee == null) return (a.ordreTrame ?? 9999) - (b.ordreTrame ?? 9999);
-      if (a.debutAnnee == null) return 1;
-      if (b.debutAnnee == null) return -1;
-      return (a.debutAnnee - b.debutAnnee) * sens || (a.ordreTrame ?? 9999) - (b.ordreTrame ?? 9999);
-    });
+    liste.sort((a, b) => comparerThemesChrono(a, b, sens));
     return liste;
   }
   liste.sort((a, b) => (a.ordreTrame ?? 9999) - (b.ordreTrame ?? 9999) || a.titre.localeCompare(b.titre, "fr"));
@@ -160,5 +174,5 @@ export function filtrerThemes(themes: readonly ThemeListe[], filtre: FiltreTheme
 }
 
 export function filtreActif(filtre: FiltreThemes): boolean {
-  return Boolean(filtre.q.trim() || filtre.epoque || filtre.region || filtre.tri !== "trame");
+  return Boolean(filtre.q.trim() || filtre.epoque || filtre.region || filtre.tri !== "chrono");
 }
