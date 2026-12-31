@@ -54,7 +54,11 @@ export function InfobulleScene({
 
   if (!visible) return null;
   const contenu = visible.contenu ?? { texte: visible.texte };
-  const largeurMax = Math.min(LARGEUR_INFOBULLE_MAX, Math.max(160, window.innerWidth - 16));
+  const dispo = Math.max(
+    160,
+    window.innerWidth - (bornes?.gauche ?? 0) - (bornes?.droite ?? 0) - 16,
+  );
+  const largeurMax = Math.min(LARGEUR_INFOBULLE_MAX, dispo);
   const largeurMin = Math.min(LARGEUR_INFOBULLE_MIN, largeurMax);
   return (
     <div

@@ -46,7 +46,7 @@ export function placerInfobulle(opts: {
   const droite = opts.vue.width - (opts.bornes?.droite ?? 0) - marge;
   const haut = (opts.bornes?.haut ?? 0) + marge;
   const bas = opts.vue.height - (opts.bornes?.bas ?? 0) - marge;
-  const largeur = Math.min(opts.taille.width, Math.max(0, droite - gauche));
+  const largeur = Math.min(opts.taille.width, LARGEUR_INFOBULLE_MAX, Math.max(0, droite - gauche));
   const hauteur = opts.taille.height;
   const ancre = opts.curseur
     ? { left: opts.curseur.x, top: opts.curseur.y, right: opts.curseur.x, bottom: opts.curseur.y, width: 0, height: 0 }
