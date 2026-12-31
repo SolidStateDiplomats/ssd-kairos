@@ -145,10 +145,51 @@ export function libelleAnnee(annee: number | null): string {
   return annee == null ? "date inconnue" : formaterAnnee(annee);
 }
 
-export function texteInfobulle(lien: LienCause, themeId: string): string {
-  const sens = `${lien.sourceTitre} (${libelleAnnee(lien.sourceAnnee)}) → ${lien.cibleTitre} (${libelleAnnee(lien.cibleAnnee)})`;
-  const hors = lienHorsTheme(lien, themeId) ? " · autre thème" : "";
-  return [styleLien(lien.type).libelle + hors, lien.phrase, sens].filter(Boolean).join("\n");
+export function premierThemeAutre(ids: readonly string[], themeId: string): string | null {
+  return ids.find((id) => id !== themeId) ?? null;
+}
+
+export function mentionThemeLien(
+  lien: LienCause,
+  themeId: string,
+  titresThemes: Readonly<Record<string, string>> = {},
+): string | null {
+  const sourceDedans = lien.sourceThemeIds.includes(themeId);
+  const cibleDedans = lien.cibleThemeIds.includes(themeId);
+  if (sourceDedans && cibleDedans) return null;
+  if (!sourceDedans) {
+    const autre = premierThemeAutre(lien.sourceThemeIds, themeId);
+    const titre = autre ? titresThemes[autre]?.trim() : "";
+    return titre ? `Lien venant du thème ${titre}` : null;
+  }
+  if (!cibleDedans) {
+    const autre = premierThemeAutre(lien.cibleThemeIds, themeId);
+    const titre = autre ? titresThemes[autre]?.trim() : "";
+    return titre ? `Lien vers le thème ${titre}` : null;
+  }
+  return null;
+}
+
+export function contenuInfobulle(
+  lien: LienCause,
+  themeId: string,
+  titresThemes: Readonly<Record<string, string>> = {},
+): { type: string; mention: string | null; phrase: string | null; sens: string } {
+  return {
+    type: styleLien(lien.type).libelle,
+    mention: mentionThemeLien(lien, themeId, titresThemes),
+    phrase: lien.phrase,
+    sens: `${lien.sourceTitre} (${libelleAnnee(lien.sourceAnnee)}) → ${lien.cibleTitre} (${libelleAnnee(lien.cibleAnnee)})`,
+  };
+}
+
+export function texteInfobulle(
+  lien: LienCause,
+  themeId: string,
+  titresThemes: Readonly<Record<string, string>> = {},
+): string {
+  const contenu = contenuInfobulle(lien, themeId, titresThemes);
+  return [contenu.type, contenu.mention, contenu.phrase, contenu.sens].filter(Boolean).join("\n");
 }
 
 export function courbeBezier(depart: PointCarte, arrivee: PointCarte, decalage: number, segments = 18): PointCarte[] {

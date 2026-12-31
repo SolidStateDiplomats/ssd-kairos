@@ -11,6 +11,7 @@ import {
   lienHorsTheme,
   liensCauseDepuis,
   liensDuSujet,
+  mentionThemeLien,
   pointeFleche,
   styleLien,
   texteInfobulle,
@@ -74,8 +75,29 @@ test("les liens du sujet se lisent, se stylent et distinguent l'autre thème", (
   assert.equal(sujet.length, 2);
   assert.equal(lienHorsTheme(sujet[0]!, "guerres"), false);
   assert.equal(lienHorsTheme(sujet[1]!, "guerres"), true);
-  assert.match(texteInfobulle(sujet[1]!, "guerres"), /autre thème/);
+  assert.equal(
+    mentionThemeLien(sujet[1]!, "guerres", { autre: "Partage de l'Afrique" }),
+    "Lien venant du thème Partage de l'Afrique",
+  );
+  assert.equal(mentionThemeLien(sujet[0]!, "guerres", { guerres: "Deux guerres" }), null);
+  assert.match(texteInfobulle(sujet[1]!, "guerres", { autre: "Partage de l'Afrique" }), /Lien venant du thème Partage de l'Afrique/);
+  assert.doesNotMatch(texteInfobulle(sujet[1]!, "guerres", { autre: "Partage de l'Afrique" }), /autre thème/);
   assert.match(texteInfobulle(sujet[0]!, "guerres"), /Attentat de Sarajevo \(1914\) → Ultimatum/);
+});
+
+test("un lien sortant nomme le premier thème différent du thème affiché", () => {
+  const liens = liensCauseDepuis([
+    {
+      ...lignes[0],
+      lien_id: "l4",
+      source_theme_ids: ["guerres"],
+      cible_theme_ids: ["afrique", "asie"],
+    },
+  ]);
+  assert.equal(
+    mentionThemeLien(liens[0]!, "guerres", { afrique: "Afrique", asie: "Asie" }),
+    "Lien vers le thème Afrique",
+  );
 });
 
 test("une coordonnée manquante se complète, sinon le lien reste hors carte", () => {

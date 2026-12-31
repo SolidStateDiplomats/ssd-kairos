@@ -12,17 +12,20 @@ import {
   type NoeudCause,
 } from "@/lib/liens-cause";
 import { sansInterp } from "@/lib/interp";
+import { ancreDepuisElement, type AncreInfobulle } from "@/components/infobulle-scene";
 
 export function ListeCauses({
   liens,
   sujetId,
   noeudActif,
   onNoeud,
+  onInfobulle,
 }: {
   liens: readonly LienCause[];
   sujetId: string;
   noeudActif: string | null;
   onNoeud: (noeud: NoeudCause) => void;
+  onInfobulle?: (ancre: AncreInfobulle | null) => void;
 }) {
   const reseau = disposerReseau(liens);
   const place = placerReseauLibelle(reseau.noeuds);
@@ -75,6 +78,12 @@ export function ListeCauses({
                   onPointerDown={() => setPresse(noeud.id)}
                   onPointerUp={() => setPresse(null)}
                   onPointerCancel={() => setPresse(null)}
+                  onPointerEnter={(event) =>
+                    onInfobulle?.(
+                      ancreDepuisElement(event.currentTarget, titre, { x: event.clientX, y: event.clientY }),
+                    )
+                  }
+                  onPointerLeave={() => onInfobulle?.(null)}
                 >
                   <circle
                     cx={noeud.x}
@@ -92,7 +101,6 @@ export function ListeCauses({
                     fontSize="10"
                     fontWeight={actif ? 700 : 500}
                   >
-                    <title>{titre}</title>
                     <tspan x={noeud.x} dy="0">
                       {annee}
                     </tspan>

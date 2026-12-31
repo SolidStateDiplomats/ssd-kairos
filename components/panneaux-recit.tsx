@@ -13,6 +13,7 @@ import {
 import { sansInterp } from "@/lib/interp";
 import { ListeCauses } from "@/components/reseau-causes";
 import type { LienCause, NoeudCause } from "@/lib/liens-cause";
+import type { AncreInfobulle } from "@/components/infobulle-scene";
 
 const LIBELLE_TYPE: Record<string, string> = {
   personne: "Personne",
@@ -44,6 +45,7 @@ export function PanneauWhoWhat({
   onActeur,
   onEvenement,
   onNoeudCause,
+  onInfobulle,
 }: {
   onglet: OngletPanneau;
   elargi: boolean;
@@ -64,6 +66,7 @@ export function PanneauWhoWhat({
   onActeur: (acteur: ActeurRecit) => void;
   onEvenement: (evenement: EvenementFenetre) => void;
   onNoeudCause: (noeud: NoeudCause) => void;
+  onInfobulle?: (ancre: AncreInfobulle | null) => void;
 }) {
   return (
     <aside
@@ -111,7 +114,7 @@ export function PanneauWhoWhat({
       ) : onglet === "evenements" ? (
         <ListeEvenements evenements={evenements} tags={tags} onTags={onTags} onEvenement={onEvenement} />
       ) : (
-        <ListeCauses liens={liensCause} sujetId={sujetId} noeudActif={noeudActif} onNoeud={onNoeudCause} />
+        <ListeCauses liens={liensCause} sujetId={sujetId} noeudActif={noeudActif} onNoeud={onNoeudCause} onInfobulle={onInfobulle} />
       )}
     </aside>
   );

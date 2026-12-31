@@ -23,3 +23,14 @@ test("si le haut manque, l'infobulle passe sous l'ancre sans sortir de l'écran"
   assert.ok(place.left >= 8);
   assert.ok(place.left + 200 <= 220);
 });
+
+test("l'infobulle reste hors des panneaux ouverts", () => {
+  const place = placerInfobulle({
+    ancre: { left: 20, top: 200, right: 40, bottom: 220, width: 20, height: 20 },
+    taille: { width: 280, height: 80 },
+    vue: { width: 800, height: 600 },
+    bornes: { gauche: 400, droite: 0, haut: 0, bas: 0 },
+  });
+  assert.ok(place.left >= 408);
+  assert.ok(place.left + 280 <= 792);
+});

@@ -1,18 +1,22 @@
+import { ancreDepuisCurseur, type AncreInfobulle } from "./infobulle-scene.ts";
 import {
+  contenuInfobulle,
   courbeBezier,
   lienDessinable,
   lienHorsTheme,
   pointeFleche,
   styleLien,
-  texteInfobulle,
   type LienCause,
 } from "./liens-cause.ts";
 
 type Point = { lat: number; lng: number };
 
+type EvenementFleche = {
+  originalEvent?: { clientX?: number; clientY?: number };
+};
+
 type Couche = {
-  bindTooltip: (texte: string, options?: { sticky?: boolean; direction?: string }) => Couche;
-  on: (evenement: string, suite: () => void) => Couche;
+  on: (evenement: string, suite: (event?: EvenementFleche) => void) => Couche;
   addTo: (groupe: Groupe) => Couche;
   getElement?: () => Element | undefined;
 };
@@ -51,10 +55,11 @@ export function dessinerFlechesCause(
   liens: readonly LienCause[],
   options: {
     themeId: string;
+    titresThemes?: Readonly<Record<string, string>>;
     mobile: boolean;
     reduit: boolean;
     evenementActif: string | null;
-    onInfobulle?: (texte: string | null) => void;
+    onInfobulle?: (ancre: AncreInfobulle | null) => void;
   },
 ): void {
   groupe.clearLayers();
@@ -72,20 +77,43 @@ export function dessinerFlechesCause(
     const hors = lienHorsTheme(lien, options.themeId);
     const touche = options.evenementActif == null || lien.sourceId === options.evenementActif || lien.cibleId === options.evenementActif;
     const opacite = touche ? (hors ? 0.42 : 0.92) : 0.16;
+    const contenu = contenuInfobulle(lien, options.themeId, options.titresThemes);
     const trait = L.polyline(latlngs, {
       pane: PANE_FLECHES,
       color: style.couleur,
-      weight: style.epaisseur * (options.mobile ? 0.7 : 1),
+      weight: style.epaisseur * (options.mobile ? 0.7 : 1) * (hors ? 0.85 : 1),
       opacity: opacite,
       dashArray: style.pointille,
       interactive: true,
-    })
-      .bindTooltip(texteInfobulle(lien, options.themeId), { sticky: true, direction: "top" })
-      .addTo(groupe);
-    const montrer = () => options.onInfobulle?.(texteInfobulle(lien, options.themeId));
+      bubblingMouseEvents: false,
+    }).addTo(groupe);
+    const montrer = (event?: EvenementFleche) => {
+      const x = event?.originalEvent?.clientX;
+      const y = event?.originalEvent?.clientY;
+      if (x == null || y == null) {
+        const milieu = latlngs[Math.floor(latlngs.length / 2)];
+        if (!milieu) return;
+        const point = carte.latLngToLayerPoint({ lat: milieu[0], lng: milieu[1] });
+        const cadre = carte.getPane(PANE_FLECHES)?.getBoundingClientRect();
+        options.onInfobulle?.(
+          ancreDepuisCurseur(contenu, {
+            x: (cadre?.left ?? 0) + point.x,
+            y: (cadre?.top ?? 0) + point.y,
+          }),
+        );
+        return;
+      }
+      options.onInfobulle?.(ancreDepuisCurseur(contenu, { x, y }));
+    };
     trait.on("mouseover", montrer);
     trait.on("click", montrer);
-    trait.on("mouseout", () => undefined);
+    trait.on("mouseout", () => options.onInfobulle?.(null));
+    const elementTrait = trait.getElement?.();
+    if (elementTrait instanceof SVGElement) {
+      elementTrait.setAttribute("tabindex", "0");
+      elementTrait.addEventListener("focus", () => montrer());
+      elementTrait.addEventListener("blur", () => options.onInfobulle?.(null));
+    }
     const pointe = pointeFleche(courbe, options.mobile ? 7 : 9).map((point) => {
       const latlng = carte.layerPointToLatLng(point);
       return [latlng.lat, latlng.lng] as [number, number];
@@ -100,21 +128,6 @@ export function dessinerFlechesCause(
         opacity: opacite,
         interactive: false,
       }).addTo(groupe);
-    }
-    if (hors) {
-      const milieu = latlngs[Math.floor(latlngs.length / 2)];
-      if (milieu) {
-        L.marker(milieu, {
-          pane: PANE_FLECHES,
-          interactive: false,
-          icon: L.divIcon({
-            className: "fleche-autre-theme",
-            html: "<span>autre thème</span>",
-            iconSize: [72, 16],
-            iconAnchor: [36, 8],
-          }),
-        }).addTo(groupe);
-      }
     }
     if (!options.reduit) {
       const element = trait.getElement?.();

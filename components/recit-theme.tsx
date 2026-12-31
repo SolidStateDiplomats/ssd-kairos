@@ -99,6 +99,7 @@ export function RecitTheme({
   liens,
   themeId,
   liensCause,
+  titresThemes,
 }: {
   titreTheme: string;
   etapes: readonly EtapeRecit[];
@@ -111,6 +112,7 @@ export function RecitTheme({
   liens: readonly LienFenetre[];
   themeId: string;
   liensCause: readonly LienCause[];
+  titresThemes: Readonly<Record<string, string>>;
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [etat, setEtat] = useState<EtatScene>({
@@ -200,6 +202,7 @@ export function RecitTheme({
           liens={liens}
           themeId={themeId}
           liensCause={liensCause}
+          titresThemes={titresThemes}
           etat={etat}
           onEtat={setEtat}
           onEtape={aller}
@@ -221,6 +224,7 @@ function SceneRecit({
   liens,
   themeId,
   liensCause,
+  titresThemes,
   etat,
   onEtat,
   onEtape,
@@ -236,6 +240,7 @@ function SceneRecit({
   liens: readonly LienFenetre[];
   themeId: string;
   liensCause: readonly LienCause[];
+  titresThemes: Readonly<Record<string, string>>;
   etat: EtatScene;
   onEtat: (valeur: EtatScene | ((courant: EtatScene) => EtatScene)) => void;
   onEtape: (numero: number) => void;
@@ -277,7 +282,6 @@ function SceneRecit({
   const [largeurTexte, setLargeurTexte] = useState(0);
   const [texteOuvert, setTexteOuvert] = useState(true);
   const [mobile, setMobile] = useState(false);
-  const [infobulleFleche, setInfobulleFleche] = useState<string | null>(null);
   const [infobulle, setInfobulle] = useState<AncreInfobulle | null>(null);
   const garderAnnee = useRef(false);
   const etapeCadree = useRef<number | null>(null);
@@ -580,7 +584,16 @@ function SceneRecit({
         },
         onEachFeature: (feature, layer) => {
           const props = proprietes(feature);
-          layer.bindTooltip(nomAffiche(props), { direction: "top" });
+          const nom = nomAffiche(props);
+          layer.on("mouseover", (event: { originalEvent?: MouseEvent }) => {
+            const souris = event.originalEvent;
+            const cible = ("getElement" in layer ? (layer as { getElement?: () => Element | undefined }).getElement?.() : null) ?? carteRef.current;
+            if (!cible) return;
+            setInfobulle(
+              ancreDepuisElement(cible, nom, souris ? { x: souris.clientX, y: souris.clientY } : undefined),
+            );
+          });
+          layer.on("mouseout", () => setInfobulle(null));
         },
       }).addTo(prochain);
     }
@@ -601,8 +614,16 @@ function SceneRecit({
         fillColor: options.fillColor,
         fillOpacity: options.sien && nouveau && !mouvementReduit ? 0 : options.fillOpacity,
       })
-        .bindTooltip(fichePoint.titre, { direction: "top" })
         .addTo(prochain);
+      marqueur.on("mouseover", (event: { originalEvent?: MouseEvent }) => {
+        const souris = event.originalEvent;
+        const cible = marqueur.getElement?.() ?? carteRef.current;
+        if (!cible) return;
+        setInfobulle(
+          ancreDepuisElement(cible, fichePoint.titre, souris ? { x: souris.clientX, y: souris.clientY } : undefined),
+        );
+      });
+      marqueur.on("mouseout", () => setInfobulle(null));
       marqueur.on("click", () => {
         setEvenementActif(fichePoint.href?.startsWith("/evenements/") ? (options.id ?? null) : null);
         ouvrirFiche(fichePoint);
@@ -907,10 +928,11 @@ function SceneRecit({
         }
         dessinerFlechesCause(L as never, carte as never, flechesRef.current as never, liensSujet, {
           themeId,
+          titresThemes,
           mobile,
           reduit,
           evenementActif,
-          onInfobulle: setInfobulleFleche,
+          onInfobulle: setInfobulle,
         });
       });
     };
@@ -922,7 +944,7 @@ function SceneRecit({
       carte.off("moveend", tracer);
       carte.off("zoomend", tracer);
     };
-  }, [pret, flechesVisibles, liensSujet, themeId, mobile, reduit, evenementActif, etat.etape]);
+  }, [pret, flechesVisibles, liensSujet, themeId, titresThemes, mobile, reduit, evenementActif, etat.etape]);
 
   function ouvrirActeur(acteur: ActeurRecit) {
     ouvrirFiche({
@@ -1024,17 +1046,9 @@ function SceneRecit({
           .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: calc(28rem + 0.85rem); }
           .scene-recit-carte[data-texte="ouvert"] .leaflet-bottom.leaflet-left { left: calc(25rem + 0.35rem); }
         }
-        .fleche-autre-theme { background: transparent; border: 0; }
-        .fleche-autre-theme span {
-          display: inline-block;
-          border-radius: 999px;
-          background: rgba(0,0,0,0.55);
-          color: white;
-          font-size: 10px;
-          line-height: 16px;
-          padding: 0 6px;
-        }
-        .leaflet-tooltip { white-space: pre-line; }
+        .scene-recit-carte .leaflet-tooltip { display: none; }
+        .scene-recit-carte path.leaflet-interactive:focus { outline: none; }
+        .scene-recit-carte path.leaflet-interactive:focus-visible { outline: none; stroke-width: 4; }
       `}</style>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2300] flex items-center justify-between gap-3 bg-gradient-to-b from-black/55 to-transparent px-3 py-2 text-sm">
         <p className="pointer-events-auto min-w-0 truncate font-medium">{sansInterp(titreTheme)}</p>
@@ -1189,7 +1203,7 @@ function SceneRecit({
         ) : planMobile === "evenements" ? (
           <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} />
         ) : (
-          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} />
+          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} onInfobulle={setInfobulle} />
         )}
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
@@ -1228,15 +1242,19 @@ function SceneRecit({
             onActeur={ouvrirActeur}
             onEvenement={ouvrirEvenement}
             onNoeudCause={ouvrirNoeudCause}
+            onInfobulle={setInfobulle}
           />
         </div>
       ) : null}
-      <InfobulleScene ancre={infobulle} />
-      {infobulleFleche ? (
-        <p className="pointer-events-none fixed left-4 top-16 z-[2500] max-w-[280px] whitespace-pre-line rounded-xl bg-black/85 px-2.5 py-1.5 text-xs leading-snug text-white" data-infobulle-fleche>
-          {infobulleFleche}
-        </p>
-      ) : null}
+      <InfobulleScene
+        ancre={infobulle}
+        bornes={{
+          gauche: largeurTexte,
+          droite: largeurPanneau,
+          haut: 8,
+          bas: mobile ? 280 : 8,
+        }}
+      />
       {fiche ? (
         <aside
           className={`absolute top-14 z-[2400] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg ${onglet ? "left-3" : "right-3"}`}
