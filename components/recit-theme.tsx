@@ -281,6 +281,7 @@ function SceneRecit({
       couchesRef.current = L.layerGroup().addTo(carte);
       mapRef.current = carte;
       window.setTimeout(() => carte.invalidateSize(), 80);
+      window.setTimeout(() => carte.invalidateSize(), 400);
       setPret(true);
     });
     return () => {
@@ -755,13 +756,17 @@ function SceneRecit({
     <div className="fixed inset-0 z-[2200] h-[100dvh] bg-encre text-white" role="dialog" aria-modal="true" aria-label="Récit du thème" data-scene-recit>
       <div
         ref={carteRef}
-        className="scene-recit-carte absolute inset-0 max-md:bottom-[46dvh]"
+        className="scene-recit-carte absolute inset-x-0 top-0 h-full max-md:h-[54dvh]"
         data-panneau={onglet ? (elargi ? "elargi" : "ouvert") : undefined}
         role="application"
         aria-label="Carte du récit"
       />
       <style>{`
-        .scene-recit-carte .leaflet-bottom { bottom: calc(46dvh + 0.35rem); }
+        .scene-recit-carte { height: 100%; }
+        .scene-recit-carte .leaflet-bottom { bottom: 0.35rem; }
+        @media (max-width: 767px) {
+          .scene-recit-carte { height: 54dvh !important; }
+        }
         .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
         @media (min-width: 768px) {
           .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
