@@ -325,17 +325,19 @@ function SceneRecit({
         </button>
       </div>
       <div ref={carteRef} className="min-h-0 flex-1" role="application" aria-label="Carte du récit" />
-      <div className="max-h-[42vh] overflow-y-auto rounded-t-2xl border-t border-ligne bg-papier p-4 text-encre md:max-h-none">
-        <a href={`/sujets/${courante.id}`} className="block">
-          <h2 className="font-serif text-2xl">{sansInterp(courante.titre)}</h2>
-          {courante.accroche ? <p className="mt-2 text-mute">{sansInterp(courante.accroche)}</p> : null}
-          {courante.phrases.map((phrase) => (
-            <p key={phrase} className="mt-2 leading-relaxed">
-              {phrase}
-            </p>
-          ))}
-        </a>
-        <div className="mt-4 flex flex-wrap gap-2">
+      <div className="flex shrink-0 flex-col rounded-t-2xl border-t border-ligne bg-papier text-encre">
+        <div className="max-h-[40vh] overflow-y-auto p-4 md:max-h-none">
+          <a href={`/sujets/${courante.id}`} className="block">
+            <h2 className="font-serif text-2xl">{sansInterp(courante.titre)}</h2>
+            {courante.accroche ? <p className="mt-2 text-mute">{sansInterp(courante.accroche)}</p> : null}
+            {courante.phrases.map((phrase) => (
+              <p key={phrase} className="mt-2 leading-relaxed">
+                {phrase}
+              </p>
+            ))}
+          </a>
+        </div>
+        <div className="flex flex-wrap gap-2 border-t border-ligne px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
             className="min-h-11 rounded-full border border-ligne px-4 py-2"

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import { EnTete } from "@/components/en-tete";
 import { SCRIPT_PREFERENCES } from "@/lib/preferences-lecture";
@@ -10,6 +10,10 @@ const serif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-seri
 export const metadata: Metadata = {
   title: { default: "Kairos", template: "%s — Kairos" },
   description: "Apprendre l'histoire du monde, thème par thème.",
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
