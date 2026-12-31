@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { carteSujetsEnCache, entitesThemesEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
+import { carteSujetsEnCache, entitesThemesEnCache, sujetsThemeEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
+import { RecitTheme, type EtapeRecit } from "@/components/recit-theme";
+import { anneePivotRecit, phrasesRecit } from "@/lib/recit-theme";
 import { lireDatesCarte } from "@/lib/donnees";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
@@ -44,10 +46,11 @@ async function Theme({ params }: Props) {
     themes.map((item) => ({ id: item.id, titre: item.titre, debutAnnee: item.debutAnnee, ordreTrame: item.ordreTrame })),
     theme.id,
   );
-  const [lignesCarte, lignesEntites, datesCarte] = await Promise.all([
+  const [lignesCarte, lignesEntites, datesCarte, textesSujets] = await Promise.all([
     carteSujetsEnCache(theme.sujets.map((sujet) => sujet.id)),
     entitesThemesEnCache(themes.map((item) => item.id)),
     lireDatesCarte(),
+    sujetsThemeEnCache(theme.id),
   ]);
   if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
   const points = marqueursTheme(lignesCarte);
@@ -67,6 +70,7 @@ async function Theme({ params }: Props) {
           <TexteInterp texte={theme.accroche} />
         </p>
       ) : null}
+      <RecitTheme etapes={etapesRecit(theme, lignesCarte, textesSujets)} dates={datesCarte.donnees.map((date) => date.annee)} />
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
       {paragraphe(theme.description).map((bloc, index) => (
         <p key={index} className="mt-4 leading-relaxed">
@@ -136,6 +140,53 @@ async function Theme({ params }: Props) {
       </div>
     </article>
   );
+}
+
+function etapesRecit(
+  theme: NonNullable<Awaited<ReturnType<typeof themeEnCache>>>,
+  lignes: readonly Ligne[],
+  textes: readonly Ligne[],
+): EtapeRecit[] {
+  const parSujet = new Map(textes.map((ligne) => [String(ligne.sujet_id ?? ""), ligne]));
+  return [...theme.sujets]
+    .sort((a, b) => (a.rang ?? 999) - (b.rang ?? 999))
+    .map((sujet) => {
+      const ligne = parSujet.get(sujet.id);
+      const points = lignes.flatMap((item) => {
+        if (String(item.sujet_id ?? "") !== sujet.id) return [];
+        if (typeof item.latitude !== "number" || typeof item.longitude !== "number") return [];
+        const id = typeof item.id === "string" ? item.id : null;
+        const titre = nomVisible(item.titre);
+        if (!id || !titre) return [];
+        return [
+          {
+            id,
+            titre,
+            genre: item.element_type === "evenement" ? ("evenement" as const) : ("entite" as const),
+            latitude: item.latitude,
+            longitude: item.longitude,
+          },
+        ];
+      });
+      const annees = lignes.flatMap((item) =>
+        String(item.sujet_id ?? "") === sujet.id && typeof item.annee === "number" ? [item.annee] : [],
+      );
+      const pivot =
+        typeof ligne?.periode_debut === "number"
+          ? ligne.periode_debut
+          : typeof ligne?.debut_annee === "number"
+            ? ligne.debut_annee
+            : sujet.debutAnnee;
+      const texte = typeof ligne?.texte === "string" ? ligne.texte : null;
+      return {
+        id: sujet.id,
+        titre: sujet.titre,
+        accroche: sujet.accroche,
+        phrases: phrasesRecit(texte),
+        annee: anneePivotRecit({ pivot, anneesEvenements: annees, debutTheme: theme.debutAnnee }),
+        points,
+      };
+    });
 }
 
 function marqueursTheme(lignes: readonly Ligne[]): MarqueurCarte[] {

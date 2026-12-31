@@ -23,6 +23,13 @@ export async function lireTheme(id: string): Promise<ThemeFiche | null> {
   return themeDepuis(lecture.lignes[0]);
 }
 
+export async function lireSujetsDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  return lirePages(
+    `/rest/v1/v_sujet?select=sujet_id,texte,accroche,debut_annee,periode_debut,rang&theme_id=eq.${encodeURIComponent(themeId)}&order=rang.asc.nullslast`,
+  );
+}
+
 export async function lireSujet(id: string): Promise<Ligne | null> {
   if (!identifiantFiche(id)) return null;
   const lecture = await lire(`/rest/v1/v_sujet?select=*&sujet_id=eq.${encodeURIComponent(id)}&limit=1`);

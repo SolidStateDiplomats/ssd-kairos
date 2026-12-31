@@ -17,6 +17,7 @@ import {
   lireFriseSujet,
   lireListe,
   lireSujet,
+  lireSujetsDuTheme,
   lireSujetEntites,
   lireSujetEvenements,
   lireTheme,
@@ -38,6 +39,12 @@ export async function themeEnCache(id: string): Promise<ThemeFiche | null> {
   "use cache";
   marquer();
   return lireTheme(id);
+}
+
+export async function sujetsThemeEnCache(themeId: string): Promise<Ligne[]> {
+  "use cache";
+  marquer();
+  return lireSujetsDuTheme(themeId);
 }
 
 export async function sujetEnCache(id: string): Promise<{
