@@ -11,6 +11,8 @@ import {
   type LienFenetre,
 } from "@/lib/fenetre-recit";
 import { sansInterp } from "@/lib/interp";
+import { ListeCauses } from "@/components/reseau-causes";
+import type { LienCause, NoeudCause } from "@/lib/liens-cause";
 
 const LIBELLE_TYPE: Record<string, string> = {
   personne: "Personne",
@@ -19,8 +21,8 @@ const LIBELLE_TYPE: Record<string, string> = {
   lieu: "Lieu",
 };
 
-export type PlanMobile = "recit" | "acteurs" | "evenements";
-export type OngletPanneau = "acteurs" | "evenements";
+export type PlanMobile = "recit" | "acteurs" | "evenements" | "causes";
+export type OngletPanneau = "acteurs" | "evenements" | "causes";
 
 export function PanneauWhoWhat({
   onglet,
@@ -29,6 +31,7 @@ export function PanneauWhoWhat({
   acteurs,
   evenements,
   liens,
+  liensCause,
   sujetId,
   tags,
   onOnglet,
@@ -39,6 +42,7 @@ export function PanneauWhoWhat({
   onSurvol,
   onActeur,
   onEvenement,
+  onNoeudCause,
 }: {
   onglet: OngletPanneau;
   elargi: boolean;
@@ -46,6 +50,7 @@ export function PanneauWhoWhat({
   acteurs: readonly ActeurRecit[];
   evenements: readonly EvenementFenetre[];
   liens: readonly LienFenetre[];
+  liensCause: readonly LienCause[];
   sujetId: string;
   tags: readonly string[];
   onOnglet: (onglet: OngletPanneau) => void;
@@ -56,6 +61,7 @@ export function PanneauWhoWhat({
   onSurvol: (id: string | null) => void;
   onActeur: (acteur: ActeurRecit) => void;
   onEvenement: (evenement: EvenementFenetre) => void;
+  onNoeudCause: (noeud: NoeudCause) => void;
 }) {
   return (
     <aside
@@ -78,6 +84,13 @@ export function PanneauWhoWhat({
           >
             Événements
           </button>
+          <button
+            type="button"
+            className={`rounded-full px-2.5 py-1 text-xs ${onglet === "causes" ? "bg-white text-encre" : "border border-white/30"}`}
+            onClick={() => onOnglet("causes")}
+          >
+            Causes
+          </button>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1">
           <button type="button" className="rounded-full border border-white/30 px-2 py-1 text-xs" onClick={onEpingler} aria-pressed={epingle}>
@@ -93,8 +106,10 @@ export function PanneauWhoWhat({
       </div>
       {onglet === "acteurs" ? (
         <ListeActeurs acteurs={acteurs} liens={liens} sujetId={sujetId} onSurvol={onSurvol} onActeur={onActeur} />
-      ) : (
+      ) : onglet === "evenements" ? (
         <ListeEvenements evenements={evenements} tags={tags} onTags={onTags} onEvenement={onEvenement} />
+      ) : (
+        <ListeCauses liens={liensCause} sujetId={sujetId} onNoeud={onNoeudCause} />
       )}
     </aside>
   );
@@ -255,6 +270,7 @@ export function OngletsMobile({ plan, onPlan }: { plan: PlanMobile; onPlan: (pla
     ["recit", "Récit"],
     ["acteurs", "Acteurs"],
     ["evenements", "Événements"],
+    ["causes", "Causes"],
   ];
   return (
     <div className="flex gap-1 px-3 pt-2" role="tablist" aria-label="Plans du récit" data-onglets-mobile>

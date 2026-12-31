@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { chargerLeaflet } from "@/components/leaflet-chargeur";
 import { anneeChronologiqueLaPlusProche } from "@/lib/annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
@@ -49,6 +49,14 @@ import {
   type EvenementFenetre,
   type LienFenetre,
 } from "@/lib/fenetre-recit";
+import { dessinerFlechesCause, poserPaneFleches } from "@/lib/fleches-cause";
+import {
+  completerCoordonnees,
+  liensDuSujet,
+  type LienCause,
+  type NoeudCause,
+} from "@/lib/liens-cause";
+import { ListeCauses } from "@/components/reseau-causes";
 
 export type EtapeRecit = {
   id: string;
@@ -83,6 +91,8 @@ export function RecitTheme({
   acteurs,
   evenements,
   liens,
+  themeId,
+  liensCause,
 }: {
   titreTheme: string;
   etapes: readonly EtapeRecit[];
@@ -93,6 +103,8 @@ export function RecitTheme({
   acteurs: readonly ActeurRecit[];
   evenements: readonly EvenementFenetre[];
   liens: readonly LienFenetre[];
+  themeId: string;
+  liensCause: readonly LienCause[];
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [etat, setEtat] = useState<EtatScene>({
@@ -180,6 +192,8 @@ export function RecitTheme({
           acteurs={acteurs}
           evenements={evenements}
           liens={liens}
+          themeId={themeId}
+          liensCause={liensCause}
           etat={etat}
           onEtat={setEtat}
           onEtape={aller}
@@ -199,6 +213,8 @@ function SceneRecit({
   acteurs,
   evenements,
   liens,
+  themeId,
+  liensCause,
   etat,
   onEtat,
   onEtape,
@@ -212,6 +228,8 @@ function SceneRecit({
   acteurs: readonly ActeurRecit[];
   evenements: readonly EvenementFenetre[];
   liens: readonly LienFenetre[];
+  themeId: string;
+  liensCause: readonly LienCause[];
   etat: EtatScene;
   onEtat: (valeur: EtatScene | ((courant: EtatScene) => EtatScene)) => void;
   onEtape: (numero: number) => void;
@@ -220,6 +238,7 @@ function SceneRecit({
   const carteRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const couchesRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const flechesRef = useRef<import("leaflet").LayerGroup | null>(null);
   const marqueursRef = useRef(new Map<string, import("leaflet").CircleMarker>());
   const stylesRef = useRef(new Map<string, { radius: number; fillOpacity: number }>());
   const premierCadrage = useRef(true);
@@ -240,8 +259,14 @@ function SceneRecit({
   const [planMobile, setPlanMobile] = useState<PlanMobile>("recit");
   const [tagsFiltre, setTagsFiltre] = useState<string[]>([]);
   const [survolId, setSurvolId] = useState<string | null>(null);
+  const [flechesVisibles, setFlechesVisibles] = useState(true);
+  const [evenementActif, setEvenementActif] = useState<string | null>(null);
+  const [largeurPanneau, setLargeurPanneau] = useState(0);
+  const [mobile, setMobile] = useState(false);
+  const [infobulleFleche, setInfobulleFleche] = useState<string | null>(null);
   const garderAnnee = useRef(false);
   const etapeCadree = useRef<number | null>(null);
+  const panneauCadre = useRef(-1);
   const repriseCadree = useRef(0);
 
   useEffect(() => {
@@ -258,7 +283,21 @@ function SceneRecit({
   useEffect(() => {
     setDetailsMacro(false);
     setPuceOuverte(null);
+    setEvenementActif(null);
   }, [etat.etape]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 767px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    const panneau = document.querySelector("[data-panneau-recit]");
+    setLargeurPanneau(panneau ? Math.round(panneau.getBoundingClientRect().width) : 0);
+  }, [onglet, elargi]);
   const texteLu = [courante.accroche, ...courante.causes.map((item) => item.titre), ...courante.consequences.map((item) => item.titre)]
     .filter(Boolean)
     .join(" ");
@@ -273,12 +312,14 @@ function SceneRecit({
       L.control.zoom({ position: "bottomright" }).addTo(carte);
       carte.attributionControl?.setPrefix(false);
       poserPanesCarte(carte);
+      poserPaneFleches(carte as never);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
         attribution: "© Esri, USGS, NOAA",
         maxZoom: 12,
       }).addTo(carte);
       carte.setView([20, 20], 2);
       couchesRef.current = L.layerGroup().addTo(carte);
+      flechesRef.current = L.layerGroup().addTo(carte);
       mapRef.current = carte;
       window.setTimeout(() => carte.invalidateSize(), 80);
       window.setTimeout(() => carte.invalidateSize(), 400);
@@ -313,7 +354,7 @@ function SceneRecit({
       );
     });
     return () => controleur.abort();
-  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre]);
+  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre, largeurPanneau]);
 
   useEffect(() => {
     const source = etat.annee ?? courante.annee;
@@ -506,7 +547,10 @@ function SceneRecit({
       })
         .bindTooltip(fichePoint.titre, { direction: "top" })
         .addTo(groupe);
-      marqueur.on("click", () => ouvrirFiche(fichePoint));
+      marqueur.on("click", () => {
+        setEvenementActif(fichePoint.href?.startsWith("/evenements/") ? (options.id ?? null) : null);
+        ouvrirFiche(fichePoint);
+      });
       if (options.id) {
         marqueursRef.current.set(options.id, marqueur);
         stylesRef.current.set(options.id, { radius: options.radius, fillOpacity: options.fillOpacity });
@@ -593,7 +637,8 @@ function SceneRecit({
         emprise: { sud: emprise.latitude, ouest: emprise.longitude, nord: emprise.latitude, est: emprise.longitude },
       }));
     }
-    const recadrer = etapeCadree.current !== etat.etape || repriseCadree.current !== reprise;
+    const recadrer = etapeCadree.current !== etat.etape || repriseCadree.current !== reprise || panneauCadre.current !== largeurPanneau;
+    panneauCadre.current = largeurPanneau;
     etapeCadree.current = etat.etape;
     repriseCadree.current = reprise;
     if (recadrer) {
@@ -608,7 +653,12 @@ function SceneRecit({
           [emprise.sud, emprise.ouest],
           [emprise.nord, emprise.est],
         ];
-        const options = { padding: [PADDING_RECIT, PADDING_RECIT] as [number, number], maxZoom: ZOOM_MAX_RECIT, duration: duree };
+        const options = {
+          paddingTopLeft: [PADDING_RECIT, PADDING_RECIT] as [number, number],
+          paddingBottomRight: [PADDING_RECIT + largeurPanneau, PADDING_RECIT] as [number, number],
+          maxZoom: ZOOM_MAX_RECIT,
+          duration: duree,
+        };
         if (anime) carte.flyToBounds(bornes, options);
         else carte.fitBounds(bornes, options);
       }
@@ -697,6 +747,47 @@ function SceneRecit({
   const anneeFenetre = anneeLecture ?? etat.annee ?? courante.annee;
   const acteursVisibles = acteursFenetre(acteurs, courante.id, anneeFenetre, empriseVisible);
   const evenementsVisibles = evenementsFenetre(evenements, courante.id, anneeFenetre, empriseVisible, tagsFiltre);
+  const liensSujet = useMemo(() => {
+    const points = new Map<string, { latitude: number; longitude: number }>();
+    for (const evenement of evenements) {
+      if (evenement.latitude != null && evenement.longitude != null) {
+        points.set(evenement.id, { latitude: evenement.latitude, longitude: evenement.longitude });
+      }
+    }
+    return completerCoordonnees(liensDuSujet(liensCause, courante.id), points);
+  }, [evenements, liensCause, courante.id]);
+
+  useEffect(() => {
+    if (!pret) return;
+    const carte = mapRef.current;
+    const groupe = flechesRef.current;
+    if (!carte || !groupe) return;
+    let annule = false;
+    const tracer = () => {
+      void chargerLeaflet().then((L) => {
+        if (annule || !flechesRef.current) return;
+        if (!flechesVisibles) {
+          flechesRef.current.clearLayers();
+          return;
+        }
+        dessinerFlechesCause(L as never, carte as never, flechesRef.current as never, liensSujet, {
+          themeId,
+          mobile,
+          reduit,
+          evenementActif,
+          onInfobulle: setInfobulleFleche,
+        });
+      });
+    };
+    tracer();
+    carte.on("moveend", tracer);
+    carte.on("zoomend", tracer);
+    return () => {
+      annule = true;
+      carte.off("moveend", tracer);
+      carte.off("zoomend", tracer);
+    };
+  }, [pret, flechesVisibles, liensSujet, themeId, mobile, reduit, evenementActif, etat.etape, anneeCarte]);
 
   function ouvrirActeur(acteur: ActeurRecit) {
     ouvrirFiche({
@@ -712,11 +803,26 @@ function SceneRecit({
     if (carte && evenement.latitude != null && evenement.longitude != null) {
       carte.flyTo([evenement.latitude, evenement.longitude], Math.max(carte.getZoom(), 6), { duration: reduit ? 0 : 0.6 });
     }
+    setEvenementActif(evenement.id);
     ouvrirFiche({
       titre: sansInterp(evenement.titre),
       date: evenement.date,
       description: evenement.description,
       href: `/evenements/${evenement.id}`,
+    });
+  }
+
+  function ouvrirNoeudCause(noeud: NoeudCause) {
+    const carte = mapRef.current;
+    if (carte && noeud.latitude != null && noeud.longitude != null) {
+      carte.flyTo([noeud.latitude, noeud.longitude], Math.max(carte.getZoom(), 6), { duration: reduit ? 0 : 0.6 });
+    }
+    setEvenementActif(noeud.id);
+    ouvrirFiche({
+      titre: sansInterp(noeud.titre),
+      date: noeud.annee != null ? String(noeud.annee) : null,
+      description: null,
+      href: `/evenements/${noeud.id}`,
     });
   }
   function friseWhen(compacte: boolean) {
@@ -770,9 +876,20 @@ function SceneRecit({
         .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
         @media (min-width: 768px) {
           .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
-          .scene-recit-carte[data-panneau="ouvert"] .leaflet-bottom.leaflet-right { right: 21rem; }
-          .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: 29rem; }
+          .scene-recit-carte[data-panneau="ouvert"] .leaflet-bottom.leaflet-right { right: calc(20rem + 0.85rem); }
+          .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: calc(28rem + 0.85rem); }
         }
+        .fleche-autre-theme { background: transparent; border: 0; }
+        .fleche-autre-theme span {
+          display: inline-block;
+          border-radius: 999px;
+          background: rgba(0,0,0,0.55);
+          color: white;
+          font-size: 10px;
+          line-height: 16px;
+          padding: 0 6px;
+        }
+        .leaflet-tooltip { white-space: pre-line; }
       `}</style>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2300] flex items-center justify-between gap-3 bg-gradient-to-b from-black/55 to-transparent px-3 py-2 text-sm">
         <p className="pointer-events-auto min-w-0 truncate font-medium">{sansInterp(titreTheme)}</p>
@@ -791,16 +908,43 @@ function SceneRecit({
           >
             Événements
           </button>
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 ${flechesVisibles ? "border-white bg-white text-encre" : "border-white/40"}`}
+            aria-pressed={flechesVisibles}
+            onClick={() => setFlechesVisibles((valeur) => !valeur)}
+          >
+            Flèches
+          </button>
         </div>
         <p className="pointer-events-auto shrink-0">{libelleEtape(etat.etape, total)}</p>
         <button type="button" className="pointer-events-auto shrink-0 rounded-full border border-white/40 px-3 py-1.5" onClick={onQuitter}>
           Quitter
         </button>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block" data-degrade-scene />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden px-6 pb-4 pt-8 md:block">
+      <div
+        className="pointer-events-none absolute bottom-0 left-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block"
+        style={{ right: largeurPanneau }}
+        data-degrade-scene
+      />
+      <div
+        className="pointer-events-none absolute bottom-0 left-0 z-[2300] hidden px-6 pb-4 pt-8 md:block"
+        style={{ right: largeurPanneau }}
+        data-zone-bandeau
+      >
         <div className="pointer-events-auto mx-auto max-w-4xl">
           <div className="max-h-[30vh] overflow-y-auto">{bandeau}</div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {liensSujet.length > 0 ? (
+              <button
+                type="button"
+                className="rounded-full border border-white/30 bg-white/10 px-2.5 py-1 text-xs"
+                onClick={() => setOnglet("causes")}
+              >
+                {liensSujet.length} lien{liensSujet.length > 1 ? "s" : ""} de cause à effet
+              </button>
+            ) : null}
+          </div>
           {macros.length > 0 ? (
             <button type="button" className="mt-1 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
               {detailsMacro ? "Masquer les détails" : "Détails"}
@@ -829,8 +973,10 @@ function SceneRecit({
           </div>
         ) : planMobile === "acteurs" ? (
           <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} />
-        ) : (
+        ) : planMobile === "evenements" ? (
           <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} />
+        ) : (
+          <ListeCauses liens={liensSujet} sujetId={courante.id} onNoeud={ouvrirNoeudCause} />
         )}
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
@@ -848,6 +994,7 @@ function SceneRecit({
             acteurs={acteursVisibles}
             evenements={evenementsVisibles}
             liens={liens}
+            liensCause={liensSujet}
             sujetId={courante.id}
             tags={tagsFiltre}
             onOnglet={setOnglet}
@@ -861,8 +1008,14 @@ function SceneRecit({
             onSurvol={setSurvolId}
             onActeur={ouvrirActeur}
             onEvenement={ouvrirEvenement}
+            onNoeudCause={ouvrirNoeudCause}
           />
         </div>
+      ) : null}
+      {infobulleFleche ? (
+        <p className="pointer-events-none absolute left-4 top-16 z-[2360] max-w-sm whitespace-pre-line rounded-xl bg-black/80 px-3 py-2 text-xs leading-snug text-white" data-infobulle-fleche>
+          {infobulleFleche}
+        </p>
       ) : null}
       {fiche ? (
         <aside

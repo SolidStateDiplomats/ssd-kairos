@@ -105,6 +105,14 @@ export async function lireConnexionsDuTheme(themeId: string): Promise<Ligne[]> {
   );
 }
 
+export async function lireLiensCauseDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  const theme = encodeURIComponent(themeId);
+  return lirePages(
+    `/rest/v1/v_evenement_liens?select=lien_id,type,phrase,source_id,source_titre,source_annee,source_lat,source_lon,source_theme_ids,source_sujet_ids,cible_id,cible_titre,cible_annee,cible_lat,cible_lon,cible_theme_ids,cible_sujet_ids&or=(source_theme_ids.cs.{${theme}},cible_theme_ids.cs.{${theme}})&order=source_annee.asc.nullslast,lien_id.asc`,
+  );
+}
+
 export async function lireTagsDuTheme(themeId: string): Promise<Ligne[]> {
   if (!identifiantFiche(themeId)) return [];
   try {

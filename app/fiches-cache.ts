@@ -10,6 +10,7 @@ import {
   lireEntitesDesThemes,
   lireEntitesDuTheme,
   lireEvenementsDuTheme,
+  lireLiensCauseDuTheme,
   lireCatalogueEvenements,
   lireConnexionsSujet,
   lireEntite,
@@ -36,6 +37,7 @@ import {
   type EvenementFenetre,
   type LienFenetre,
 } from "@/lib/fenetre-recit";
+import { liensCauseDepuis, type LienCause } from "@/lib/liens-cause";
 
 function marquer() {
   cacheLife(FRAICHEUR_FICHES);
@@ -146,19 +148,22 @@ export async function fenetreThemeEnCache(themeId: string): Promise<{
   acteurs: ActeurRecit[];
   evenements: EvenementFenetre[];
   liens: LienFenetre[];
+  liensCause: LienCause[];
 }> {
   "use cache";
   marquer();
-  const [entites, evenements, connexions, tags] = await Promise.all([
+  const [entites, evenements, connexions, tags, causes] = await Promise.all([
     lireEntitesDuTheme(themeId),
     lireEvenementsDuTheme(themeId),
     lireConnexionsDuTheme(themeId),
     lireTagsDuTheme(themeId),
+    lireLiensCauseDuTheme(themeId),
   ]);
   return {
     acteurs: acteursDepuis(entites),
     evenements: evenementsDepuis(evenements, tagsDepuisFiches(tags)),
     liens: liensDepuis(connexions),
+    liensCause: liensCauseDepuis(causes),
   };
 }
 

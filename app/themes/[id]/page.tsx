@@ -84,6 +84,8 @@ async function Theme({ params }: Props) {
         acteurs={fenetre.acteurs}
         evenements={fenetre.evenements}
         liens={fenetre.liens}
+        themeId={theme.id}
+        liensCause={fenetre.liensCause}
       />
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
       {paragraphe(theme.description).map((bloc, index) => (
