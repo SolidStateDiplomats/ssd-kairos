@@ -26,7 +26,7 @@ export async function lireTheme(id: string): Promise<ThemeFiche | null> {
 export async function lireSujetsDuTheme(themeId: string): Promise<Ligne[]> {
   if (!identifiantFiche(themeId)) return [];
   return lirePages(
-    `/rest/v1/v_sujet?select=sujet_id,texte,accroche,debut_annee,periode_debut,rang&theme_id=eq.${encodeURIComponent(themeId)}&order=rang.asc.nullslast`,
+    `/rest/v1/v_sujet?select=sujet_id,texte,accroche,debut_annee,periode_debut,rang,causes_macro,consequences_macro,visuel_url,visuel_alt&theme_id=eq.${encodeURIComponent(themeId)}&order=rang.asc.nullslast`,
   );
 }
 

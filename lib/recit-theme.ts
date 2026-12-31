@@ -87,11 +87,12 @@ export function libelleEtape(etape: number, total: number): string {
 
 export const DUREE_VOL_RECIT_S = 1.8;
 
-export function dureeVolRecit(reduit: boolean): number {
-  return reduit ? 0 : DUREE_VOL_RECIT_S;
+export function dureeVolRecit(reduit: boolean, vitesse = 1): number {
+  if (reduit) return 0;
+  return DUREE_VOL_RECIT_S / vitesse;
 }
 
-export function delaiApparitionRecit(index: number, reduit: boolean): number {
+export function delaiApparitionRecit(index: number, reduit: boolean, vitesse = 1): number {
   if (reduit) return 0;
-  return Math.min(900, index * 80);
+  return Math.min(900, index * 80) / vitesse;
 }

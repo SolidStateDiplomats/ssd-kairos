@@ -25,6 +25,8 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
   const [largeurVue, setLargeurVue] = useState(0);
   const [placee, setPlacee] = useState(false);
   const glisse = useRef({ actif: false, x: 0, y: 0, scroll: 0, deplace: false, horizontal: false });
+  const [infobulle, setInfobulle] = useState<string | null>(null);
+  const tactile = useRef(false);
   const anneeCourante = new Date().getFullYear();
   const echelle = echelleFriseAccueil(
     barres.map((barre) => ({ debut: barre.debut, fin: barre.fin })),
@@ -156,7 +158,7 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
       </div>
       <div
         ref={piste}
-        className="mt-3 cursor-grab overflow-x-auto overflow-y-hidden pb-3 active:cursor-grabbing"
+        className="mt-3 cursor-grab overflow-x-auto overflow-y-visible pb-3 active:cursor-grabbing"
         style={{ touchAction: "pan-y" }}
         data-piste="accueil"
         onPointerDown={surPointeurBas}
@@ -193,12 +195,10 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
             </p>
             {barres.map((barre, index) => {
               const pose = poses[index]!;
-              const info = [barre.titre, barre.date, barre.description].filter(Boolean).join(" — ");
               return (
                 <Link
                   key={barre.id}
                   href={barre.href}
-                  title={sansInterp(info)}
                   data-libelle={sansInterp(barre.titre)}
                   className="absolute flex h-6 items-center rounded-full px-2 text-[11px] text-white"
                   style={{
@@ -207,16 +207,41 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
                     top: `${1.45 + pose.ligne * 2.05}rem`,
                     background: COULEUR_ENTITE,
                   }}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setInfobulle(barre.id);
+                  }}
+                  onPointerLeave={(event) => {
+                    if (event.pointerType === "mouse") setInfobulle((actuel) => (actuel === barre.id ? null : actuel));
+                  }}
+                  onFocus={() => setInfobulle(barre.id)}
+                  onBlur={() => setInfobulle((actuel) => (actuel === barre.id ? null : actuel))}
                   onClick={(event) => {
                     if (glisse.current.deplace) {
                       event.preventDefault();
                       glisse.current.deplace = false;
+                      return;
+                    }
+                    const mobile = window.matchMedia("(pointer: coarse)").matches;
+                    if (mobile && infobulle !== barre.id) {
+                      event.preventDefault();
+                      tactile.current = true;
+                      setInfobulle(barre.id);
                     }
                   }}
                 >
                   <span className="sticky left-2 max-w-full truncate">
                     <TexteInterp texte={barre.titre} />
                   </span>
+                  {infobulle === barre.id ? (
+                    <span
+                      role="tooltip"
+                      data-infobulle-frise
+                      className="absolute bottom-full left-2 z-30 mb-1 w-64 rounded-xl border border-ligne bg-papier p-2 text-left text-xs text-encre shadow-md"
+                    >
+                      <span className="block font-medium">{sansInterp(barre.titre)}</span>
+                      {barre.date ? <span className="mt-1 block text-mute">{barre.date}</span> : null}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}

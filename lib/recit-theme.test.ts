@@ -56,7 +56,9 @@ test("les étapes avancent, reculent et se lisent depuis l'URL", () => {
 test("le vol et l'apparition des points s'annulent si le mouvement est réduit", () => {
   assert.equal(dureeVolRecit(false), 1.8);
   assert.equal(dureeVolRecit(true), 0);
+  assert.equal(dureeVolRecit(false, 2), 0.9);
   assert.equal(delaiApparitionRecit(0, false), 0);
   assert.equal(delaiApparitionRecit(3, false), 240);
+  assert.equal(delaiApparitionRecit(3, false, 2), 120);
   assert.equal(delaiApparitionRecit(3, true), 0);
 });

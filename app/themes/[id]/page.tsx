@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { carteSujetsEnCache, entitesThemesEnCache, sujetsThemeEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { RecitTheme, type EtapeRecit } from "@/components/recit-theme";
 import { anneePivotRecit, phrasesRecit } from "@/lib/recit-theme";
+import { macrosDepuis } from "@/lib/scene-recit";
 import { lireDatesCarte } from "@/lib/donnees";
 import { AttenteContenu } from "@/components/attente-contenu";
 import { CarteAffichee } from "@/components/carte-affichee";
@@ -70,7 +71,7 @@ async function Theme({ params }: Props) {
           <TexteInterp texte={theme.accroche} />
         </p>
       ) : null}
-      <RecitTheme etapes={etapesRecit(theme, lignesCarte, textesSujets)} dates={datesCarte.donnees.map((date) => date.annee)} />
+      <RecitTheme titreTheme={theme.titre} etapes={etapesRecit(theme, lignesCarte, textesSujets)} dates={datesCarte.donnees.map((date) => date.annee)} />
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
       {paragraphe(theme.description).map((bloc, index) => (
         <p key={index} className="mt-4 leading-relaxed">
@@ -165,6 +166,7 @@ function etapesRecit(
             genre: item.element_type === "evenement" ? ("evenement" as const) : ("entite" as const),
             latitude: item.latitude,
             longitude: item.longitude,
+            date: typeof item.date_libelle === "string" ? item.date_libelle : null,
           },
         ];
       });
@@ -183,6 +185,11 @@ function etapesRecit(
         titre: sujet.titre,
         accroche: sujet.accroche,
         phrases: phrasesRecit(texte),
+        texte,
+        visuelUrl: typeof ligne?.visuel_url === "string" ? ligne.visuel_url : sujet.visuelUrl,
+        visuelAlt: typeof ligne?.visuel_alt === "string" ? ligne.visuel_alt : sujet.visuelAlt,
+        causes: macrosDepuis(ligne?.causes_macro),
+        consequences: macrosDepuis(ligne?.consequences_macro),
         annee: anneePivotRecit({ pivot, anneesEvenements: annees, debutTheme: theme.debutAnnee }),
         points,
       };
