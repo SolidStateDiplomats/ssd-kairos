@@ -31,7 +31,24 @@ import {
 import type { ElementAnnee, VilleCarte } from "@/lib/carte-couches";
 import { nomVilleAffiche } from "@/lib/carte-couches";
 import { FriseWhen } from "@/components/frise-when";
+import {
+  ListeActeurs,
+  ListeEvenements,
+  OngletsMobile,
+  PanneauWhoWhat,
+  type OngletPanneau,
+  type PlanMobile,
+} from "@/components/panneaux-recit";
 import { anneeLectureEtape, periodeThemeWhen, type PeriodeWhen } from "@/lib/frise-when";
+import {
+  acteursFenetre,
+  evenementAttenue,
+  evenementsFenetre,
+  type ActeurRecit,
+  type EmpriseFenetre,
+  type EvenementFenetre,
+  type LienFenetre,
+} from "@/lib/fenetre-recit";
 
 export type EtapeRecit = {
   id: string;
@@ -63,6 +80,9 @@ export function RecitTheme({
   debutTheme,
   finTheme,
   anneesEvenements,
+  acteurs,
+  evenements,
+  liens,
 }: {
   titreTheme: string;
   etapes: readonly EtapeRecit[];
@@ -70,6 +90,9 @@ export function RecitTheme({
   debutTheme: number | null;
   finTheme: number | null;
   anneesEvenements: readonly number[];
+  acteurs: readonly ActeurRecit[];
+  evenements: readonly EvenementFenetre[];
+  liens: readonly LienFenetre[];
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [etat, setEtat] = useState<EtatScene>({
@@ -154,6 +177,9 @@ export function RecitTheme({
             etapes.flatMap((etape) => (etape.debut != null && etape.fin != null ? [{ debut: etape.debut, fin: etape.fin }] : [])),
           )}
           anneesEvenements={anneesEvenements}
+          acteurs={acteurs}
+          evenements={evenements}
+          liens={liens}
           etat={etat}
           onEtat={setEtat}
           onEtape={aller}
@@ -170,6 +196,9 @@ function SceneRecit({
   dates,
   periode,
   anneesEvenements,
+  acteurs,
+  evenements,
+  liens,
   etat,
   onEtat,
   onEtape,
@@ -180,6 +209,9 @@ function SceneRecit({
   dates: readonly number[];
   periode: PeriodeWhen | null;
   anneesEvenements: readonly number[];
+  acteurs: readonly ActeurRecit[];
+  evenements: readonly EvenementFenetre[];
+  liens: readonly LienFenetre[];
   etat: EtatScene;
   onEtat: (valeur: EtatScene | ((courant: EtatScene) => EtatScene)) => void;
   onEtape: (numero: number) => void;
@@ -188,6 +220,8 @@ function SceneRecit({
   const carteRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const couchesRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const marqueursRef = useRef(new Map<string, import("leaflet").CircleMarker>());
+  const stylesRef = useRef(new Map<string, { radius: number; fillOpacity: number }>());
   const premierCadrage = useRef(true);
   const [pret, setPret] = useState(false);
   const [reduit, setReduit] = useState(false);
@@ -199,6 +233,13 @@ function SceneRecit({
   const [anneeLecture, setAnneeLecture] = useState<number | null>(null);
   const [glisseFrise, setGlisseFrise] = useState(false);
   const [anneeCarte, setAnneeCarte] = useState<number | null>(null);
+  const [empriseVisible, setEmpriseVisible] = useState<EmpriseFenetre | null>(null);
+  const [onglet, setOnglet] = useState<OngletPanneau | null>(null);
+  const [epingle, setEpingle] = useState(false);
+  const [elargi, setElargi] = useState(false);
+  const [planMobile, setPlanMobile] = useState<PlanMobile>("recit");
+  const [tagsFiltre, setTagsFiltre] = useState<string[]>([]);
+  const [survolId, setSurvolId] = useState<string | null>(null);
   const garderAnnee = useRef(false);
   const etapeCadree = useRef<number | null>(null);
   const repriseCadree = useRef(0);
@@ -239,6 +280,7 @@ function SceneRecit({
       carte.setView([20, 20], 2);
       couchesRef.current = L.layerGroup().addTo(carte);
       mapRef.current = carte;
+      window.setTimeout(() => carte.invalidateSize(), 80);
       setPret(true);
     });
     return () => {
@@ -270,7 +312,7 @@ function SceneRecit({
       );
     });
     return () => controleur.abort();
-  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape]);
+  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre]);
 
   useEffect(() => {
     const source = etat.annee ?? courante.annee;
@@ -278,6 +320,48 @@ function SceneRecit({
     const id = window.setTimeout(() => setAnneeCarte(source), delai);
     return () => window.clearTimeout(id);
   }, [etat.annee, courante.annee, glisseFrise]);
+
+  useEffect(() => {
+    const carte = mapRef.current;
+    if (!pret || !carte) return;
+    const lire = () => {
+      const bornes = carte.getBounds();
+      setEmpriseVisible({
+        sud: bornes.getSouth(),
+        ouest: bornes.getWest(),
+        nord: bornes.getNorth(),
+        est: bornes.getEast(),
+      });
+    };
+    lire();
+    carte.on("moveend", lire);
+    carte.on("zoomend", lire);
+    return () => {
+      carte.off("moveend", lire);
+      carte.off("zoomend", lire);
+    };
+  }, [pret]);
+
+  const etapePanneau = useRef(etat.etape);
+  useEffect(() => {
+    if (etapePanneau.current === etat.etape) return;
+    etapePanneau.current = etat.etape;
+    if (!epingle) setOnglet(null);
+  }, [etat.etape, epingle]);
+
+  useEffect(() => {
+    for (const [id, marqueur] of marqueursRef.current) {
+      const base = stylesRef.current.get(id);
+      if (!base) continue;
+      const actif = survolId === id;
+      marqueur.setStyle({
+        radius: actif ? base.radius + 4 : base.radius,
+        fillOpacity: actif ? 1 : base.fillOpacity,
+        weight: actif ? 3 : 1,
+      });
+      if (actif) marqueur.bringToFront();
+    }
+  }, [survolId]);
 
   function ouvrirFiche(suivante: FicheScene) {
     setFiche(suivante);
@@ -375,6 +459,8 @@ function SceneRecit({
     const groupe = couchesRef.current;
     if (!carte || !groupe) return;
     groupe.clearLayers();
+    marqueursRef.current.clear();
+    stylesRef.current.clear();
     if (couche?.features) {
       const features = couche.features as { properties?: Record<string, unknown>; geometry?: unknown }[];
       const couleurs = attribuerCouleurs(
@@ -406,7 +492,7 @@ function SceneRecit({
     const poser = (
       lat: number,
       lng: number,
-      options: { pane: string; radius: number; fillColor: string; fillOpacity: number; sien: boolean },
+      options: { pane: string; radius: number; fillColor: string; fillOpacity: number; sien: boolean; id?: string },
       fichePoint: FicheScene,
     ) => {
       const marqueur = L.circleMarker([lat, lng], {
@@ -420,6 +506,10 @@ function SceneRecit({
         .bindTooltip(fichePoint.titre, { direction: "top" })
         .addTo(groupe);
       marqueur.on("click", () => ouvrirFiche(fichePoint));
+      if (options.id) {
+        marqueursRef.current.set(options.id, marqueur);
+        stylesRef.current.set(options.id, { radius: options.radius, fillOpacity: options.fillOpacity });
+      }
       if (options.sien && !mouvementReduit) {
         const delai = delaiApparitionRecit(ordre, false, vitesse);
         ordre += 1;
@@ -437,6 +527,7 @@ function SceneRecit({
           fillColor: "#4A5568",
           fillOpacity: proche ? 0.95 : 0.22,
           sien: proche,
+          id: ville.id,
         },
         {
           titre: nomVilleAffiche(ville),
@@ -448,6 +539,7 @@ function SceneRecit({
     }
     for (const element of elements) {
       const sien = idsSujet.has(element.id);
+      const attenue = element.elementType === "evenement" && evenementAttenue(element.tags, tagsFiltre);
       poser(
         element.latitude,
         element.longitude,
@@ -455,8 +547,9 @@ function SceneRecit({
           pane: PANES_CARTE.elements.nom,
           radius: sien ? 8 : 5,
           fillColor: element.elementType === "evenement" ? "#b5523b" : "#2f5d8a",
-          fillOpacity: sien ? 0.95 : 0.18,
-          sien,
+          fillOpacity: attenue ? 0.08 : sien ? 0.95 : 0.18,
+          sien: attenue ? false : sien,
+          id: element.id,
         },
         {
           titre: sansInterp(element.titre),
@@ -477,6 +570,7 @@ function SceneRecit({
           fillColor: point.genre === "evenement" ? "#b5523b" : "#2f5d8a",
           fillOpacity: 0.95,
           sien: true,
+          id: point.id,
         },
         {
           titre: sansInterp(point.titre),
@@ -599,6 +693,31 @@ function SceneRecit({
     etape.debut != null && etape.fin != null ? [{ etape: index + 1, titre: etape.titre, debut: etape.debut, fin: etape.fin }] : [],
   );
   const anneeFrise = anneeLecture ?? courante.debut ?? courante.annee ?? periode?.debut ?? 0;
+  const anneeFenetre = anneeLecture ?? etat.annee ?? courante.annee;
+  const acteursVisibles = acteursFenetre(acteurs, courante.id, anneeFenetre, empriseVisible);
+  const evenementsVisibles = evenementsFenetre(evenements, courante.id, anneeFenetre, empriseVisible, tagsFiltre);
+
+  function ouvrirActeur(acteur: ActeurRecit) {
+    ouvrirFiche({
+      titre: sansInterp(acteur.titre),
+      date: acteur.date,
+      description: acteur.role,
+      href: `/entites/${acteur.id}`,
+    });
+  }
+
+  function ouvrirEvenement(evenement: EvenementFenetre) {
+    const carte = mapRef.current;
+    if (carte && evenement.latitude != null && evenement.longitude != null) {
+      carte.flyTo([evenement.latitude, evenement.longitude], Math.max(carte.getZoom(), 6), { duration: reduit ? 0 : 0.6 });
+    }
+    ouvrirFiche({
+      titre: sansInterp(evenement.titre),
+      date: evenement.date,
+      description: evenement.description,
+      href: `/evenements/${evenement.id}`,
+    });
+  }
   function friseWhen(compacte: boolean) {
     if (!periode || reperes.length === 0) return null;
     return (
@@ -634,22 +753,47 @@ function SceneRecit({
 
   return (
     <div className="fixed inset-0 z-[2200] h-[100dvh] bg-encre text-white" role="dialog" aria-modal="true" aria-label="Récit du thème" data-scene-recit>
-      <div ref={carteRef} className="scene-recit-carte absolute inset-0 max-md:bottom-[46dvh]" role="application" aria-label="Carte du récit" />
+      <div
+        ref={carteRef}
+        className="scene-recit-carte absolute inset-0 max-md:bottom-[46dvh]"
+        data-panneau={onglet ? (elargi ? "elargi" : "ouvert") : undefined}
+        role="application"
+        aria-label="Carte du récit"
+      />
       <style>{`
         .scene-recit-carte .leaflet-bottom { bottom: calc(46dvh + 0.35rem); }
         .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
         @media (min-width: 768px) {
           .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
+          .scene-recit-carte[data-panneau="ouvert"] .leaflet-bottom.leaflet-right { right: 21rem; }
+          .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: 29rem; }
         }
       `}</style>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2300] flex items-center justify-between gap-3 bg-gradient-to-b from-black/55 to-transparent px-3 py-2 text-sm">
         <p className="pointer-events-auto min-w-0 truncate font-medium">{sansInterp(titreTheme)}</p>
+        <div className="pointer-events-auto hidden items-center gap-2 md:flex">
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 ${onglet === "acteurs" ? "border-white bg-white text-encre" : "border-white/40"}`}
+            onClick={() => setOnglet((actuel) => (actuel === "acteurs" ? null : "acteurs"))}
+          >
+            Acteurs
+          </button>
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 ${onglet === "evenements" ? "border-white bg-white text-encre" : "border-white/40"}`}
+            onClick={() => setOnglet((actuel) => (actuel === "evenements" ? null : "evenements"))}
+          >
+            Événements
+          </button>
+        </div>
         <p className="pointer-events-auto shrink-0">{libelleEtape(etat.etape, total)}</p>
         <button type="button" className="pointer-events-auto shrink-0 rounded-full border border-white/40 px-3 py-1.5" onClick={onQuitter}>
           Quitter
         </button>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden bg-gradient-to-t from-black/70 via-black/35 to-transparent px-6 pb-4 pt-8 md:block">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block" data-degrade-scene />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden px-6 pb-4 pt-8 md:block">
         <div className="pointer-events-auto mx-auto max-w-4xl">
           <div className="max-h-[30vh] overflow-y-auto">{bandeau}</div>
           {macros.length > 0 ? (
@@ -667,15 +811,22 @@ function SceneRecit({
         </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[46dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
+        <OngletsMobile plan={planMobile} onPlan={setPlanMobile} />
         <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
-          {bandeau}
-          {macros.length > 0 ? (
-            <button type="button" className="mt-2 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
-              {detailsMacro ? "Masquer les détails" : "Détails"}
-            </button>
-          ) : null}
-        </div>
+        {planMobile === "recit" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
+            {bandeau}
+            {macros.length > 0 ? (
+              <button type="button" className="mt-2 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
+                {detailsMacro ? "Masquer les détails" : "Détails"}
+              </button>
+            ) : null}
+          </div>
+        ) : planMobile === "acteurs" ? (
+          <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} />
+        ) : (
+          <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} />
+        )}
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
             En savoir plus
@@ -683,8 +834,36 @@ function SceneRecit({
           {controles}
         </div>
       </div>
+      {onglet ? (
+        <div className="hidden md:block">
+          <PanneauWhoWhat
+            onglet={onglet}
+            elargi={elargi}
+            epingle={epingle}
+            acteurs={acteursVisibles}
+            evenements={evenementsVisibles}
+            liens={liens}
+            sujetId={courante.id}
+            tags={tagsFiltre}
+            onOnglet={setOnglet}
+            onElargir={() => setElargi((valeur) => !valeur)}
+            onEpingler={() => setEpingle((valeur) => !valeur)}
+            onFermer={() => {
+              setOnglet(null);
+              setEpingle(false);
+            }}
+            onTags={setTagsFiltre}
+            onSurvol={setSurvolId}
+            onActeur={ouvrirActeur}
+            onEvenement={ouvrirEvenement}
+          />
+        </div>
+      ) : null}
       {fiche ? (
-        <aside className="absolute right-3 top-14 z-[2400] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg" data-fiche-scene>
+        <aside
+          className={`absolute top-14 z-[2400] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg ${onglet ? "left-3" : "right-3"}`}
+          data-fiche-scene
+        >
           <p className="font-serif text-xl">{fiche.titre}</p>
           {fiche.date ? <p className="mt-1 text-sm text-terre">{fiche.date}</p> : null}
           {fiche.description ? <p className="mt-2 text-sm leading-relaxed">{sansInterp(fiche.description)}</p> : null}

@@ -84,6 +84,39 @@ export async function lireEntitesDesThemes(themeIds: readonly string[]): Promise
   return lirePages(`/rest/v1/v_sujet_entite?select=theme_id,entite_id,type&theme_id=in.(${ids.join(",")})&order=entite_id.asc`);
 }
 
+export async function lireEntitesDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  return lirePages(
+    `/rest/v1/v_sujet_entite?select=sujet_id,entite_id,type,titre,date_libelle,debut_annee,fin_annee,description_courte,latitude,longitude,approximatif&theme_id=eq.${encodeURIComponent(themeId)}&order=ordre.asc.nullslast`,
+  );
+}
+
+export async function lireEvenementsDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  return lirePages(
+    `/rest/v1/v_sujet_evenement?select=sujet_id,evenement_id,titre,date_libelle,debut_annee,fin_annee,description_courte,latitude,longitude,approximatif&theme_id=eq.${encodeURIComponent(themeId)}&order=debut_annee.asc.nullslast,ordre.asc.nullslast`,
+  );
+}
+
+export async function lireConnexionsDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  return lirePages(
+    `/rest/v1/v_sujet_connexion?select=sujet_id,source_id,source_titre,cible_id,cible_titre,relation,type&theme_id=eq.${encodeURIComponent(themeId)}&order=relation.asc,source_titre.asc`,
+  );
+}
+
+export async function lireTagsDuTheme(themeId: string): Promise<Ligne[]> {
+  if (!identifiantFiche(themeId)) return [];
+  try {
+    return await lirePages(
+      `/rest/v1/v_evenement_fiche?select=evenement_id,tags&theme_ids=cs.{${encodeURIComponent(themeId)}}&order=evenement_id.asc`,
+    );
+  } catch (erreur) {
+    if (erreur instanceof Error && erreur.message.includes("42703")) return [];
+    throw erreur;
+  }
+}
+
 export async function lireCarteDesSujets(sujetIds: readonly string[]): Promise<Ligne[]> {
   const ids = sujetIds.filter(identifiantFiche);
   if (ids.length === 0) return [];

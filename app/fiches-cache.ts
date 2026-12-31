@@ -6,7 +6,10 @@ import {
   lireCarteDesSujets,
   lireCarteSujet,
   lireCatalogueEntites,
+  lireConnexionsDuTheme,
   lireEntitesDesThemes,
+  lireEntitesDuTheme,
+  lireEvenementsDuTheme,
   lireCatalogueEvenements,
   lireConnexionsSujet,
   lireEntite,
@@ -20,9 +23,19 @@ import {
   lireSujetsDuTheme,
   lireSujetEntites,
   lireSujetEvenements,
+  lireTagsDuTheme,
   lireTheme,
   lireThemes,
 } from "@/lib/lecture-fiches";
+import {
+  acteursDepuis,
+  evenementsDepuis,
+  liensDepuis,
+  tagsDepuisFiches,
+  type ActeurRecit,
+  type EvenementFenetre,
+  type LienFenetre,
+} from "@/lib/fenetre-recit";
 
 function marquer() {
   cacheLife(FRAICHEUR_FICHES);
@@ -127,6 +140,26 @@ export async function carteSujetsEnCache(sujetIds: readonly string[]): Promise<L
   "use cache";
   marquer();
   return lireCarteDesSujets(sujetIds);
+}
+
+export async function fenetreThemeEnCache(themeId: string): Promise<{
+  acteurs: ActeurRecit[];
+  evenements: EvenementFenetre[];
+  liens: LienFenetre[];
+}> {
+  "use cache";
+  marquer();
+  const [entites, evenements, connexions, tags] = await Promise.all([
+    lireEntitesDuTheme(themeId),
+    lireEvenementsDuTheme(themeId),
+    lireConnexionsDuTheme(themeId),
+    lireTagsDuTheme(themeId),
+  ]);
+  return {
+    acteurs: acteursDepuis(entites),
+    evenements: evenementsDepuis(evenements, tagsDepuisFiches(tags)),
+    liens: liensDepuis(connexions),
+  };
 }
 
 export async function listeEnCache(chemin: string): Promise<PageListe<Ligne>> {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { carteSujetsEnCache, entitesThemesEnCache, sujetsThemeEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
+import { carteSujetsEnCache, entitesThemesEnCache, fenetreThemeEnCache, sujetsThemeEnCache, themeEnCache, themesEnCache } from "@/app/fiches-cache";
 import { RecitTheme, type EtapeRecit } from "@/components/recit-theme";
 import { anneePivotRecit, phrasesRecit } from "@/lib/recit-theme";
 import { macrosDepuis } from "@/lib/scene-recit";
@@ -47,11 +47,12 @@ async function Theme({ params }: Props) {
     themes.map((item) => ({ id: item.id, titre: item.titre, debutAnnee: item.debutAnnee, ordreTrame: item.ordreTrame })),
     theme.id,
   );
-  const [lignesCarte, lignesEntites, datesCarte, textesSujets] = await Promise.all([
+  const [lignesCarte, lignesEntites, datesCarte, textesSujets, fenetre] = await Promise.all([
     carteSujetsEnCache(theme.sujets.map((sujet) => sujet.id)),
     entitesThemesEnCache(themes.map((item) => item.id)),
     lireDatesCarte(),
     sujetsThemeEnCache(theme.id),
+    fenetreThemeEnCache(theme.id),
   ]);
   if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
   const points = marqueursTheme(lignesCarte);
@@ -80,6 +81,9 @@ async function Theme({ params }: Props) {
         anneesEvenements={lignesCarte.flatMap((ligne) =>
           ligne.element_type === "evenement" && typeof ligne.annee === "number" ? [ligne.annee] : [],
         )}
+        acteurs={fenetre.acteurs}
+        evenements={fenetre.evenements}
+        liens={fenetre.liens}
       />
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
       {paragraphe(theme.description).map((bloc, index) => (
