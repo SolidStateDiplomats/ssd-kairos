@@ -1,9 +1,12 @@
 import { themeDepuis, type Ligne, type PageListe, type ThemeFiche } from "./fiches.ts";
+import { avecLimiteLecture, delaiRelanceMs, peutRelancer } from "./lecture-limite.ts";
 
 type Lecture = { lignes: Ligne[]; total: number };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DELAIS_RELANCE_MS = [250, 400] as const;
+const RELANCES_MAX = 3;
+const entitesThemeMemoire = new Map<string, Ligne[]>();
+const entitesThemeEnCours = new Map<string, Promise<Ligne[]>>();
 
 export function identifiantFiche(id: string): boolean {
   return UUID.test(id);
@@ -79,9 +82,36 @@ export async function lireCarteSujet(id: string): Promise<Ligne[]> {
 }
 
 export async function lireEntitesDesThemes(themeIds: readonly string[]): Promise<Ligne[]> {
-  const ids = themeIds.filter(identifiantFiche);
+  const ids = [...new Set(themeIds.filter(identifiantFiche))].sort();
   if (ids.length === 0) return [];
-  return lirePages(`/rest/v1/v_sujet_entite?select=theme_id,entite_id,type&theme_id=in.(${ids.join(",")})&order=entite_id.asc`);
+  const lots = await Promise.all(ids.map((id) => lireEntitesThemePourLiens(id)));
+  return lots.flat();
+}
+
+async function lireEntitesThemePourLiens(themeId: string): Promise<Ligne[]> {
+  const connu = entitesThemeMemoire.get(themeId);
+  if (connu) return connu;
+  const encours = entitesThemeEnCours.get(themeId);
+  if (encours) return encours;
+  const promesse = lirePages(
+    `/rest/v1/v_sujet_entite?select=theme_id,entite_id,type&theme_id=eq.${encodeURIComponent(themeId)}&order=entite_id.asc`,
+  )
+    .then((lignes) => {
+      entitesThemeMemoire.set(themeId, lignes);
+      entitesThemeEnCours.delete(themeId);
+      return lignes;
+    })
+    .catch((erreur: unknown) => {
+      entitesThemeEnCours.delete(themeId);
+      throw erreur;
+    });
+  entitesThemeEnCours.set(themeId, promesse);
+  return promesse;
+}
+
+export function viderCacheEntitesThemes(): void {
+  entitesThemeMemoire.clear();
+  entitesThemeEnCours.clear();
 }
 
 export async function lireEntitesDuTheme(themeId: string): Promise<Ligne[]> {
@@ -201,16 +231,23 @@ async function lire(chemin: string, compter = false): Promise<Lecture> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "").trim();
   const cle = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
   if (!url || !cle) throw new Error("Configuration Supabase absente.");
+  const debut = Date.now();
   let derniere = "Lecture Supabase impossible.";
-  for (let essai = 0; essai <= DELAIS_RELANCE_MS.length; essai += 1) {
-    if (essai > 0) await attendre(DELAIS_RELANCE_MS[essai - 1] ?? 400);
+  for (let essai = 0; essai < RELANCES_MAX; essai += 1) {
+    if (essai > 0) {
+      const delai = delaiRelanceMs(essai - 1);
+      if (!peutRelancer(debut, delai)) break;
+      await attendre(delaiPourTest(delai));
+    }
     let reponse: Response;
     try {
-      const headers: Record<string, string> = { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json" };
-      if (compter) headers.Prefer = "count=exact";
-      reponse = await fetch(`${url}${chemin}`, {
-        headers,
-        signal: AbortSignal.timeout(8000),
+      reponse = await avecLimiteLecture(async () => {
+        const headers: Record<string, string> = { apikey: cle, Authorization: `Bearer ${cle}`, Accept: "application/json" };
+        if (compter) headers.Prefer = "count=exact";
+        return fetch(`${url}${chemin}`, {
+          headers,
+          signal: AbortSignal.timeout(8000),
+        });
       });
     } catch {
       derniere = "Lecture Supabase impossible (réseau).";
@@ -228,6 +265,10 @@ async function lire(chemin: string, compter = false): Promise<Lecture> {
     if (!transitoire(reponse.status)) throw new Error(derniere);
   }
   throw new Error(derniere);
+}
+
+function delaiPourTest(delai: number): number {
+  return process.env.NODE_TEST_CONTEXT ? 0 : delai;
 }
 
 function transitoire(statut: number): boolean {

@@ -56,19 +56,21 @@ async function Sujet({ params }: Props) {
   );
   const annee = entier(sujet.periode_debut);
   const finPeriode = entier(sujet.periode_fin);
-  const datesCarte = await lireDatesCarte();
-  if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
-  const anneesSnapshots = datesCarte.donnees.map((date) => date.annee);
   const marqueurs = marqueursDepuis(carte);
   const descriptions = descriptionsDepuis(entites, evenements);
   const posee = friseDepuis(frise, descriptions);
   const causesMacro = macrosDepuis(sujet.causes_macro);
   const consequencesMacro = macrosDepuis(sujet.consequences_macro);
   const themeId = texte(sujet.theme_id);
-  const theme = themeId ? await themeEnCache(themeId) : null;
+  const [datesCarte, theme, themesPublies] = await Promise.all([
+    lireDatesCarte(),
+    themeId ? themeEnCache(themeId) : Promise.resolve(null),
+    themesEnCache(),
+  ]);
+  if (!datesCarte.ok) throw new Error("Dates de carte indisponibles.");
+  const anneesSnapshots = datesCarte.donnees.map((date) => date.annee);
   const navigation = navigationSujets(theme?.sujets ?? [], id);
   const themeTitre = theme?.titre ?? nomVisible(sujet.theme_titre, "Thème");
-  const themesPublies = themeId ? await themesEnCache() : [];
   const liensThemes = themeId
     ? themesLies(themeId, sourcesThemesLies(themesPublies, await entitesThemesEnCache(themesPublies.map((item) => item.id))))
     : [];

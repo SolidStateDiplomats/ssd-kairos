@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { ancreDepuisElement, type AncreInfobulle } from "@/components/infobulle-scene";
 import { formaterAnnee } from "@/lib/annees";
 import {
   anneeDepuisPosition,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/frise-when";
 import { sansInterp } from "@/lib/interp";
 
-export function FriseWhen({
+export const FriseWhen = memo(function FriseWhen({
   periode,
   anneesEvenements,
   reperes,
@@ -22,6 +23,7 @@ export function FriseWhen({
   onApercu,
   onChoisir,
   onGlisse,
+  onInfobulle,
 }: {
   periode: PeriodeWhen;
   anneesEvenements: readonly number[];
@@ -31,9 +33,9 @@ export function FriseWhen({
   onApercu: (annee: number) => void;
   onChoisir: (etape: number, annee: number) => void;
   onGlisse: (actif: boolean) => void;
+  onInfobulle?: (ancre: AncreInfobulle | null) => void;
 }) {
   const piste = useRef<HTMLDivElement>(null);
-  const [survol, setSurvol] = useState<number | null>(null);
   const [largeur, setLargeur] = useState(0);
   const glisse = useRef(false);
   const origineX = useRef(0);
@@ -114,9 +116,6 @@ export function FriseWhen({
   }
 
   const hauteur = (compacte ? 40 : 56) + rangMax * (diametre - 4);
-  const titreSurvol = sansInterp(reperes.find((repere) => repere.etape === survol)?.titre ?? "");
-  const gaucheSurvol = survol == null ? 50 : positionWhen(reperes.find((repere) => repere.etape === survol)?.debut ?? periode.debut, periode) * 100;
-
   return (
     <div
       ref={piste}
@@ -137,13 +136,26 @@ export function FriseWhen({
       onKeyDown={surTouche}
     >
       <div className="absolute inset-x-0 bottom-4 flex h-7 items-end gap-px">
-        {bins.map((valeur, index) => (
-          <span
-            key={index}
-            className="min-w-0 flex-1 rounded-t-sm bg-white/55"
-            style={{ height: valeur === 0 ? "2px" : `${Math.max(18, (valeur / max) * 100)}%` }}
-          />
-        ))}
+        {bins.map((valeur, index) => {
+          const debutBin = Math.round(periode.debut + ((periode.fin - periode.debut) * index) / bins.length);
+          return (
+            <span
+              key={index}
+              className="min-w-0 flex-1 rounded-t-sm bg-white/55"
+              style={{ height: valeur === 0 ? "2px" : `${Math.max(18, (valeur / max) * 100)}%` }}
+              onPointerEnter={(event) =>
+                onInfobulle?.(
+                  ancreDepuisElement(
+                    event.currentTarget,
+                    `${formaterAnnee(debutBin)} · ${valeur} événement${valeur > 1 ? "s" : ""}`,
+                    { x: event.clientX, y: event.clientY },
+                  ),
+                )
+              }
+              onPointerLeave={() => onInfobulle?.(null)}
+            />
+          );
+        })}
       </div>
       {reperes.map((repere, index) => {
         const gauche = positionWhen(repere.debut, periode) * 100;
@@ -153,7 +165,7 @@ export function FriseWhen({
             key={repere.etape}
             type="button"
             data-repere-etape={repere.etape}
-            className="absolute z-10 flex -translate-x-1/2 items-center justify-center rounded-full bg-white font-medium text-encre"
+            className="absolute z-10 flex -translate-x-1/2 items-center justify-center rounded-full bg-white font-medium text-encre transition-transform duration-100 hover:scale-110"
             style={{
               left: `${gauche}%`,
               bottom: rang * (diametre - 2),
@@ -161,12 +173,18 @@ export function FriseWhen({
               height: diametre,
               fontSize: compacte ? 9 : 10,
             }}
-            title={`${repere.etape}. ${sansInterp(repere.titre)}`}
             aria-label={`Étape ${repere.etape} : ${sansInterp(repere.titre)}`}
-            onPointerEnter={() => setSurvol(repere.etape)}
-            onPointerLeave={() => setSurvol(null)}
-            onFocus={() => setSurvol(repere.etape)}
-            onBlur={() => setSurvol(null)}
+            onPointerEnter={(event) =>
+              onInfobulle?.(
+                ancreDepuisElement(event.currentTarget, `${repere.etape}. ${sansInterp(repere.titre)}`, {
+                  x: event.clientX,
+                  y: event.clientY,
+                }),
+              )
+            }
+            onPointerLeave={() => onInfobulle?.(null)}
+            onFocus={(event) => onInfobulle?.(ancreDepuisElement(event.currentTarget, `${repere.etape}. ${sansInterp(repere.titre)}`))}
+            onBlur={() => onInfobulle?.(null)}
           >
             {repere.etape}
           </button>
@@ -176,14 +194,6 @@ export function FriseWhen({
       <p className="pointer-events-none absolute right-0 top-0 z-20 rounded bg-black/55 px-1.5 text-[10px] text-white" data-annee-frise>
         {formaterAnnee(annee)}
       </p>
-      {survol != null && titreSurvol ? (
-        <p
-          className="pointer-events-none absolute -top-7 z-20 max-w-[16rem] -translate-x-1/2 truncate rounded bg-papier px-2 py-0.5 text-xs text-encre"
-          style={{ left: `${Math.min(88, Math.max(12, gaucheSurvol))}%` }}
-        >
-          {titreSurvol}
-        </p>
-      ) : null}
     </div>
   );
-}
+});

@@ -59,6 +59,10 @@ import {
   type NoeudCause,
 } from "@/lib/liens-cause";
 import { ListeCauses } from "@/components/reseau-causes";
+import { idsDepuisFeatures, signatureCouche } from "@/lib/couches-recit";
+import { InfobulleScene, ancreDepuisElement, type AncreInfobulle } from "@/components/infobulle-scene";
+import { PanneauTexteRecit } from "@/components/panneau-texte-recit";
+import type { NomCitable } from "@/lib/noms-dans-texte";
 
 export type EtapeRecit = {
   id: string;
@@ -243,6 +247,9 @@ function SceneRecit({
   const flechesRef = useRef<import("leaflet").LayerGroup | null>(null);
   const marqueursRef = useRef(new Map<string, import("leaflet").CircleMarker>());
   const stylesRef = useRef(new Map<string, { radius: number; fillOpacity: number }>());
+  const signatureCouches = useRef<string | null>(null);
+  const idsPointsConnus = useRef(new Set<string>());
+  const majCouches = useRef(0);
   const premierCadrage = useRef(true);
   const [pret, setPret] = useState(false);
   const [reduit, setReduit] = useState(false);
@@ -264,11 +271,15 @@ function SceneRecit({
   const [flechesVisibles, setFlechesVisibles] = useState(true);
   const [evenementActif, setEvenementActif] = useState<string | null>(null);
   const [largeurPanneau, setLargeurPanneau] = useState(0);
+  const [largeurTexte, setLargeurTexte] = useState(0);
+  const [texteOuvert, setTexteOuvert] = useState(true);
   const [mobile, setMobile] = useState(false);
   const [infobulleFleche, setInfobulleFleche] = useState<string | null>(null);
+  const [infobulle, setInfobulle] = useState<AncreInfobulle | null>(null);
   const garderAnnee = useRef(false);
   const etapeCadree = useRef<number | null>(null);
   const panneauCadre = useRef(-1);
+  const panneauTexteCadre = useRef(-1);
   const repriseCadree = useRef(0);
 
   useEffect(() => {
@@ -300,6 +311,15 @@ function SceneRecit({
     const panneau = document.querySelector("[data-panneau-recit]");
     setLargeurPanneau(panneau ? Math.round(panneau.getBoundingClientRect().width) : 0);
   }, [onglet, elargi]);
+  useEffect(() => {
+    const stocke = window.sessionStorage.getItem("kairos-texte-recit");
+    if (stocke === "0") setTexteOuvert(false);
+  }, []);
+  useEffect(() => {
+    window.sessionStorage.setItem("kairos-texte-recit", texteOuvert ? "1" : "0");
+    const panneau = document.querySelector("[data-panneau-texte-cadre]");
+    setLargeurTexte(!mobile && texteOuvert && panneau ? Math.round(panneau.getBoundingClientRect().width) : 0);
+  }, [texteOuvert, mobile]);
   const texteLu = [courante.accroche, ...courante.causes.map((item) => item.titre), ...courante.consequences.map((item) => item.titre)]
     .filter(Boolean)
     .join(" ");
@@ -357,7 +377,7 @@ function SceneRecit({
       );
     });
     return () => controleur.abort();
-  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre, largeurPanneau]);
+  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre, largeurPanneau, largeurTexte]);
 
   useEffect(() => {
     const source = etat.annee ?? courante.annee;
@@ -445,8 +465,9 @@ function SceneRecit({
     return () => window.removeEventListener("keydown", surTouche);
   }, [etat.etape, etat.debutEtapeMs, total, fiche, detail, onEtape, onQuitter, onEtat]);
 
+  const lectureEnAttente = etat.lecture && (mobile ? planMobile === "texte" : texteOuvert);
   useEffect(() => {
-    if (!etat.lecture || fiche || detail || glisseFrise) return;
+    if (!etat.lecture || fiche || detail || glisseFrise || lectureEnAttente) return;
     if (etat.etape >= total) {
       onEtat((courant) => ({ ...courant, lecture: false }));
       return;
@@ -454,7 +475,7 @@ function SceneRecit({
     const delai = delaiSelonVitesse(delaiLectureRecit(texteLu), etat.vitesse);
     const id = window.setTimeout(() => allerEtape(etapeSuivante(etat.etape, total)), delai);
     return () => window.clearTimeout(id);
-  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, fiche, detail, glisseFrise, onEtape, onEtat, reprise]);
+  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, fiche, detail, glisseFrise, lectureEnAttente, onEtape, onEtat, reprise]);
 
   function allerEtape(numero: number) {
     garderAnnee.current = false;
@@ -503,11 +524,23 @@ function SceneRecit({
     const carte = mapRef.current;
     const groupe = couchesRef.current;
     if (!carte || !groupe) return;
-    groupe.clearLayers();
-    marqueursRef.current.clear();
-    stylesRef.current.clear();
+    const features = (couche?.features ?? []) as { properties?: Record<string, unknown>; geometry?: unknown }[];
+    const signature = signatureCouche({
+      annee: anneeCarte,
+      idsFrontieres: idsDepuisFeatures(features),
+      idsVilles: villes.map((ville) => ville.id),
+      idsElements: elements.map((element) => element.id),
+      idsSujet: sujet.points.map((point) => point.id),
+      tags: tagsFiltre,
+    });
+    if (signature === signatureCouches.current) {
+      recadrerCarte(carte, sujet, mouvementReduit, vitesse, cadrageInitial);
+      return;
+    }
+    const prochain = L.layerGroup();
+    const marqueursSuivants = new Map<string, import("leaflet").CircleMarker>();
+    const stylesSuivants = new Map<string, { radius: number; fillOpacity: number }>();
     if (couche?.features) {
-      const features = couche.features as { properties?: Record<string, unknown>; geometry?: unknown }[];
       const couleurs = attribuerCouleurs(
         features.map((feature) => ({
           cle: String(feature.properties?.nom_normalise ?? feature.properties?.nom_source ?? feature.properties?.id ?? ""),
@@ -530,7 +563,7 @@ function SceneRecit({
           const props = proprietes(feature);
           layer.bindTooltip(nomAffiche(props), { direction: "top" });
         },
-      }).addTo(groupe);
+      }).addTo(prochain);
     }
     const idsSujet = new Set(sujet.points.map((point) => point.id));
     let ordre = 0;
@@ -540,25 +573,26 @@ function SceneRecit({
       options: { pane: string; radius: number; fillColor: string; fillOpacity: number; sien: boolean; id?: string },
       fichePoint: FicheScene,
     ) => {
+      const nouveau = Boolean(options.id && !idsPointsConnus.current.has(options.id));
       const marqueur = L.circleMarker([lat, lng], {
         pane: options.pane,
         radius: options.radius,
         color: "#ffffff",
         weight: 1,
         fillColor: options.fillColor,
-        fillOpacity: options.sien && !mouvementReduit ? 0 : options.fillOpacity,
+        fillOpacity: options.sien && nouveau && !mouvementReduit ? 0 : options.fillOpacity,
       })
         .bindTooltip(fichePoint.titre, { direction: "top" })
-        .addTo(groupe);
+        .addTo(prochain);
       marqueur.on("click", () => {
         setEvenementActif(fichePoint.href?.startsWith("/evenements/") ? (options.id ?? null) : null);
         ouvrirFiche(fichePoint);
       });
       if (options.id) {
-        marqueursRef.current.set(options.id, marqueur);
-        stylesRef.current.set(options.id, { radius: options.radius, fillOpacity: options.fillOpacity });
+        marqueursSuivants.set(options.id, marqueur);
+        stylesSuivants.set(options.id, { radius: options.radius, fillOpacity: options.fillOpacity });
       }
-      if (options.sien && !mouvementReduit) {
+      if (options.sien && nouveau && !mouvementReduit) {
         const delai = delaiApparitionRecit(ordre, false, vitesse);
         ordre += 1;
         window.setTimeout(() => marqueur.setStyle({ fillOpacity: options.fillOpacity }), delai);
@@ -628,6 +662,27 @@ function SceneRecit({
         },
       );
     }
+    groupe.clearLayers();
+    carte.removeLayer(groupe);
+    prochain.addTo(carte);
+    couchesRef.current = prochain;
+    marqueursRef.current = marqueursSuivants;
+    stylesRef.current = stylesSuivants;
+    idsPointsConnus.current = new Set(marqueursSuivants.keys());
+    signatureCouches.current = signature;
+    majCouches.current += 1;
+    carteRef.current?.setAttribute("data-maj-couches", String(majCouches.current));
+    recadrerCarte(carte, sujet, mouvementReduit, vitesse, cadrageInitial);
+    window.setTimeout(() => carte.invalidateSize(), 50);
+  }
+
+  function recadrerCarte(
+    carte: import("leaflet").Map,
+    sujet: EtapeRecit,
+    mouvementReduit: boolean,
+    vitesse: VitesseRecit,
+    cadrageInitial: { current: boolean },
+  ) {
     const emprise = empriseRecit(sujet.points);
     if (emprise.genre === "bornes") {
       onEtat((courant) => ({
@@ -640,33 +695,36 @@ function SceneRecit({
         emprise: { sud: emprise.latitude, ouest: emprise.longitude, nord: emprise.latitude, est: emprise.longitude },
       }));
     }
-    const recadrer = etapeCadree.current !== etat.etape || repriseCadree.current !== reprise || panneauCadre.current !== largeurPanneau;
+    const recadrer =
+      etapeCadree.current !== etat.etape ||
+      repriseCadree.current !== reprise ||
+      panneauCadre.current !== largeurPanneau ||
+      panneauTexteCadre.current !== largeurTexte;
     panneauCadre.current = largeurPanneau;
+    panneauTexteCadre.current = largeurTexte;
     etapeCadree.current = etat.etape;
     repriseCadree.current = reprise;
-    if (recadrer) {
-      const duree = dureeVolRecit(mouvementReduit, vitesse);
-      const anime = duree > 0 && !cadrageInitial.current;
-      cadrageInitial.current = false;
-      if (emprise.genre === "point") {
-        if (anime) carte.flyTo([emprise.latitude, emprise.longitude], emprise.zoom, { duration: duree });
-        else carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
-      } else if (emprise.genre === "bornes") {
-        const bornes: [[number, number], [number, number]] = [
-          [emprise.sud, emprise.ouest],
-          [emprise.nord, emprise.est],
-        ];
-        const options = {
-          paddingTopLeft: [PADDING_RECIT, PADDING_RECIT] as [number, number],
-          paddingBottomRight: [PADDING_RECIT + largeurPanneau, PADDING_RECIT] as [number, number],
-          maxZoom: ZOOM_MAX_RECIT,
-          duration: duree,
-        };
-        if (anime) carte.flyToBounds(bornes, options);
-        else carte.fitBounds(bornes, options);
-      }
+    if (!recadrer) return;
+    const duree = dureeVolRecit(mouvementReduit, vitesse);
+    const anime = duree > 0 && !cadrageInitial.current;
+    cadrageInitial.current = false;
+    if (emprise.genre === "point") {
+      if (anime) carte.flyTo([emprise.latitude, emprise.longitude], emprise.zoom, { duration: duree });
+      else carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
+    } else if (emprise.genre === "bornes") {
+      const bornes: [[number, number], [number, number]] = [
+        [emprise.sud, emprise.ouest],
+        [emprise.nord, emprise.est],
+      ];
+      const options = {
+        paddingTopLeft: [PADDING_RECIT + largeurTexte, PADDING_RECIT] as [number, number],
+        paddingBottomRight: [PADDING_RECIT + largeurPanneau, PADDING_RECIT] as [number, number],
+        maxZoom: ZOOM_MAX_RECIT,
+        duration: duree,
+      };
+      if (anime) carte.flyToBounds(bornes, options);
+      else carte.fitBounds(bornes, options);
     }
-    window.setTimeout(() => carte.invalidateSize(), 50);
   }
 
   const controles = (
@@ -719,8 +777,14 @@ function SceneRecit({
                 key={cle}
                 type="button"
                 className={`max-w-full rounded-full border px-2.5 py-1 text-left text-xs ${puceOuverte === cle ? "border-white bg-white/20" : "border-white/30 bg-white/10"}`}
-                onMouseEnter={() => setPuceOuverte(cle)}
-                onMouseLeave={() => setPuceOuverte((actuel) => (actuel === cle ? null : actuel))}
+                onMouseEnter={(event) => {
+                  setPuceOuverte(cle);
+                  if (item.texte) setInfobulle(ancreDepuisElement(event.currentTarget, item.texte, { x: event.clientX, y: event.clientY }));
+                }}
+                onMouseLeave={() => {
+                  setPuceOuverte((actuel) => (actuel === cle ? null : actuel));
+                  setInfobulle(null);
+                }}
                 onClick={() => setPuceOuverte((actuel) => (actuel === cle ? null : cle))}
               >
                 {item.titre}
@@ -729,7 +793,9 @@ function SceneRecit({
           })}
         </div>
       ) : null}
-      {puceActive?.texte && !detailsMacro ? <p className="mt-2 text-sm leading-snug text-white/90">{puceActive.texte}</p> : null}
+      <div className="mt-2 min-h-[2.75rem] text-sm leading-snug text-white/90" data-zone-puce>
+        {puceActive?.texte && !detailsMacro ? puceActive.texte : null}
+      </div>
       {detailsMacro
         ? macros.map((item) =>
             item.texte ? (
@@ -750,6 +816,46 @@ function SceneRecit({
   const anneeFenetre = anneeLecture ?? etat.annee ?? courante.annee;
   const acteursVisibles = acteursFenetre(acteurs, courante.id, anneeFenetre, empriseVisible);
   const evenementsVisibles = evenementsFenetre(evenements, courante.id, anneeFenetre, empriseVisible, tagsFiltre);
+  const nomsSujet = useMemo<NomCitable[]>(() => {
+    const noms: NomCitable[] = [];
+    for (const acteur of acteurs) {
+      if (!acteur.sujetIds.includes(courante.id)) continue;
+      noms.push({
+        id: acteur.id,
+        titre: acteur.titre,
+        genre: "entite",
+        latitude: acteur.latitude,
+        longitude: acteur.longitude,
+        date: acteur.date,
+        description: acteur.role,
+      });
+    }
+    for (const evenement of evenements) {
+      if (!evenement.sujetIds.includes(courante.id)) continue;
+      noms.push({
+        id: evenement.id,
+        titre: evenement.titre,
+        genre: "evenement",
+        latitude: evenement.latitude,
+        longitude: evenement.longitude,
+        date: evenement.date,
+        description: evenement.description,
+      });
+    }
+    return noms;
+  }, [acteurs, evenements, courante.id]);
+
+  function ouvrirNom(nom: NomCitable) {
+    if (nom.latitude != null && nom.longitude != null) recentrerEvenement(nom.latitude, nom.longitude);
+    if (nom.genre === "evenement") setEvenementActif(nom.id);
+    ouvrirFiche({
+      titre: sansInterp(nom.titre),
+      date: nom.date,
+      description: nom.description,
+      href: nom.genre === "evenement" ? `/evenements/${nom.id}` : `/entites/${nom.id}`,
+    });
+  }
+
   const liensSujet = useMemo(() => {
     const points = new Map<string, { latitude: number; longitude: number }>();
     for (const evenement of evenements) {
@@ -861,6 +967,7 @@ function SceneRecit({
           onEtape(numero);
           onEtat((courant) => ({ ...courant, etape: numero, annee: snapshot, lecture: false, debutEtapeMs: Date.now() }));
         }}
+        onInfobulle={setInfobulle}
       />
     );
   }
@@ -871,6 +978,7 @@ function SceneRecit({
         ref={carteRef}
         className="scene-recit-carte absolute inset-x-0 top-0 h-full max-md:h-[54dvh]"
         data-panneau={onglet ? (elargi ? "elargi" : "ouvert") : undefined}
+        data-texte={!mobile && texteOuvert ? "ouvert" : undefined}
         role="application"
         aria-label="Carte du récit"
       />
@@ -885,6 +993,7 @@ function SceneRecit({
           .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
           .scene-recit-carte[data-panneau="ouvert"] .leaflet-bottom.leaflet-right { right: calc(20rem + 0.85rem); }
           .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: calc(28rem + 0.85rem); }
+          .scene-recit-carte[data-texte="ouvert"] .leaflet-bottom.leaflet-left { left: calc(25rem + 0.35rem); }
         }
         .fleche-autre-theme { background: transparent; border: 0; }
         .fleche-autre-theme span {
@@ -901,6 +1010,14 @@ function SceneRecit({
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2300] flex items-center justify-between gap-3 bg-gradient-to-b from-black/55 to-transparent px-3 py-2 text-sm">
         <p className="pointer-events-auto min-w-0 truncate font-medium">{sansInterp(titreTheme)}</p>
         <div className="pointer-events-auto hidden items-center gap-2 md:flex">
+          <button
+            type="button"
+            className={`rounded-full border px-3 py-1.5 ${texteOuvert ? "border-white bg-white text-encre" : "border-white/40"}`}
+            aria-pressed={texteOuvert}
+            onClick={() => setTexteOuvert((valeur) => !valeur)}
+          >
+            Texte
+          </button>
           <button
             type="button"
             className={`rounded-full border px-3 py-1.5 ${onglet === "acteurs" ? "border-white bg-white text-encre" : "border-white/40"}`}
@@ -930,13 +1047,13 @@ function SceneRecit({
         </button>
       </div>
       <div
-        className="pointer-events-none absolute bottom-0 left-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block"
-        style={{ right: largeurPanneau }}
+        className="pointer-events-none absolute bottom-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block"
+        style={{ left: largeurTexte, right: largeurPanneau }}
         data-degrade-scene
       />
       <div
-        className="pointer-events-none absolute bottom-0 left-0 z-[2300] hidden px-6 pb-4 pt-8 md:block"
-        style={{ right: largeurPanneau }}
+        className="pointer-events-none absolute bottom-0 z-[2300] hidden px-6 pb-4 pt-8 md:block"
+        style={{ left: largeurTexte, right: largeurPanneau }}
         data-zone-bandeau
       >
         <div className="pointer-events-auto mx-auto max-w-4xl">
@@ -963,9 +1080,52 @@ function SceneRecit({
           <button type="button" className="text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
             En savoir plus
           </button>
+          {lectureEnAttente ? (
+            <p className="mt-1 text-xs text-white/70" data-lecture-attente>
+              Lecture en attente, Suivante pour continuer
+            </p>
+          ) : null}
           {controles}
         </div>
       </div>
+      {texteOuvert ? (
+        <aside
+          className="absolute bottom-0 left-0 top-12 z-[2350] hidden w-[25rem] flex-col border-r border-white/15 bg-black/80 text-white shadow-xl md:flex"
+          data-panneau-texte-cadre
+        >
+          <PanneauTexteRecit
+            titre={courante.titre}
+            debut={courante.debut}
+            fin={courante.fin}
+            texte={courante.texte}
+            visuelUrl={courante.visuelUrl}
+            visuelAlt={courante.visuelAlt}
+            noms={nomsSujet}
+            onSurvol={setSurvolId}
+            onNom={ouvrirNom}
+          />
+        </aside>
+      ) : (
+        <button
+          type="button"
+          className="absolute left-0 top-1/2 z-[2350] hidden -translate-y-1/2 rounded-r-xl border border-white/20 bg-black/70 px-1.5 py-6 text-xs md:block"
+          onClick={() => setTexteOuvert(true)}
+          aria-label="Ouvrir le texte"
+        >
+          Texte
+        </button>
+      )}
+      {texteOuvert ? (
+        <button
+          type="button"
+          className="absolute top-1/2 z-[2351] hidden -translate-y-1/2 rounded-r-xl border border-white/20 bg-black/70 px-1 py-6 text-xs md:block"
+          style={{ left: "25rem" }}
+          onClick={() => setTexteOuvert(false)}
+          aria-label="Replier le texte"
+        >
+          ‹
+        </button>
+      ) : null}
       <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[46dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
         <OngletsMobile plan={planMobile} onPlan={setPlanMobile} />
         <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>
@@ -978,6 +1138,18 @@ function SceneRecit({
               </button>
             ) : null}
           </div>
+        ) : planMobile === "texte" ? (
+          <PanneauTexteRecit
+            titre={courante.titre}
+            debut={courante.debut}
+            fin={courante.fin}
+            texte={courante.texte}
+            visuelUrl={courante.visuelUrl}
+            visuelAlt={courante.visuelAlt}
+            noms={nomsSujet}
+            onSurvol={setSurvolId}
+            onNom={ouvrirNom}
+          />
         ) : planMobile === "acteurs" ? (
           <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} />
         ) : planMobile === "evenements" ? (
@@ -1020,8 +1192,9 @@ function SceneRecit({
           />
         </div>
       ) : null}
+      <InfobulleScene ancre={infobulle} />
       {infobulleFleche ? (
-        <p className="pointer-events-none absolute left-4 top-16 z-[2360] max-w-sm whitespace-pre-line rounded-xl bg-black/80 px-3 py-2 text-xs leading-snug text-white" data-infobulle-fleche>
+        <p className="pointer-events-none fixed left-4 top-16 z-[2500] max-w-[280px] whitespace-pre-line rounded-xl bg-black/85 px-2.5 py-1.5 text-xs leading-snug text-white" data-infobulle-fleche>
           {infobulleFleche}
         </p>
       ) : null}

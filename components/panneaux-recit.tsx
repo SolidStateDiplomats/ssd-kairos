@@ -21,7 +21,7 @@ const LIBELLE_TYPE: Record<string, string> = {
   lieu: "Lieu",
 };
 
-export type PlanMobile = "recit" | "acteurs" | "evenements" | "causes";
+export type PlanMobile = "recit" | "texte" | "acteurs" | "evenements" | "causes";
 export type OngletPanneau = "acteurs" | "evenements" | "causes";
 
 export function PanneauWhoWhat({
@@ -270,6 +270,7 @@ export function ListeEvenements({
 export function OngletsMobile({ plan, onPlan }: { plan: PlanMobile; onPlan: (plan: PlanMobile) => void }) {
   const plans: Array<[PlanMobile, string]> = [
     ["recit", "Récit"],
+    ["texte", "Texte"],
     ["acteurs", "Acteurs"],
     ["evenements", "Événements"],
     ["causes", "Causes"],

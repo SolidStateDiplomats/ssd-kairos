@@ -220,7 +220,26 @@ function entier(valeur: unknown): number | null {
   return null;
 }
 
+let datesCarteMemoire: Resultat<DateCarte[]> | null = null;
+let datesCarteEnCours: Promise<Resultat<DateCarte[]>> | null = null;
+
 export async function lireDatesCarte(): Promise<Resultat<DateCarte[]>> {
+  if (datesCarteMemoire?.ok) return datesCarteMemoire;
+  if (datesCarteEnCours) return datesCarteEnCours;
+  datesCarteEnCours = lireDatesCarteSansDedup()
+    .then((resultat) => {
+      if (resultat.ok) datesCarteMemoire = resultat;
+      datesCarteEnCours = null;
+      return resultat;
+    })
+    .catch((erreur: unknown) => {
+      datesCarteEnCours = null;
+      throw erreur;
+    });
+  return datesCarteEnCours;
+}
+
+async function lireDatesCarteSansDedup(): Promise<Resultat<DateCarte[]>> {
   const reponse = await appeler(`/rest/v1/${VUES.carteDates}?select=${COLONNES.dates}&order=annee`);
   if (!reponse.ok) return reponse;
   if (!Array.isArray(reponse.json)) return { ok: false, raison: "reseau" };

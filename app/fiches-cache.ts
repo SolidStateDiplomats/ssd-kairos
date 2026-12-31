@@ -44,6 +44,8 @@ function marquer() {
   cacheTag(`lecture-${VERSION_LECTURE}`);
 }
 
+/** Une lecture en échec lève : le cache précédent reste servi, aucune page d'erreur n'est mémorisée. */
+
 export async function themesEnCache(): Promise<ThemeFiche[]> {
   "use cache";
   marquer();
@@ -132,10 +134,19 @@ export async function catalogueEvenementsEnCache(): Promise<Ligne[]> {
   return lireCatalogueEvenements();
 }
 
+const entitesThemesEnCours = new Map<string, Promise<Ligne[]>>();
+
 export async function entitesThemesEnCache(themeIds: readonly string[]): Promise<Ligne[]> {
   "use cache";
   marquer();
-  return lireEntitesDesThemes(themeIds);
+  const cle = [...new Set(themeIds)].sort().join(",");
+  const encours = entitesThemesEnCours.get(cle);
+  if (encours) return encours;
+  const promesse = lireEntitesDesThemes(themeIds).finally(() => {
+    entitesThemesEnCours.delete(cle);
+  });
+  entitesThemesEnCours.set(cle, promesse);
+  return promesse;
 }
 
 export async function carteSujetsEnCache(sujetIds: readonly string[]): Promise<Ligne[]> {
