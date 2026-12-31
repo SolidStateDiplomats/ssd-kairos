@@ -71,7 +71,16 @@ async function Theme({ params }: Props) {
           <TexteInterp texte={theme.accroche} />
         </p>
       ) : null}
-      <RecitTheme titreTheme={theme.titre} etapes={etapesRecit(theme, lignesCarte, textesSujets)} dates={datesCarte.donnees.map((date) => date.annee)} />
+      <RecitTheme
+        titreTheme={theme.titre}
+        etapes={etapesRecit(theme, lignesCarte, textesSujets)}
+        dates={datesCarte.donnees.map((date) => date.annee)}
+        debutTheme={theme.debutAnnee}
+        finTheme={theme.finAnnee}
+        anneesEvenements={lignesCarte.flatMap((ligne) =>
+          ligne.element_type === "evenement" && typeof ligne.annee === "number" ? [ligne.annee] : [],
+        )}
+      />
       <p className="mt-2 text-sm text-terre">{[epoque, theme.regionLibelle].filter(Boolean).join(" · ")}</p>
       {paragraphe(theme.description).map((bloc, index) => (
         <p key={index} className="mt-4 leading-relaxed">
@@ -191,6 +200,8 @@ function etapesRecit(
         causes: macrosDepuis(ligne?.causes_macro),
         consequences: macrosDepuis(ligne?.consequences_macro),
         annee: anneePivotRecit({ pivot, anneesEvenements: annees, debutTheme: theme.debutAnnee }),
+        debut: sujet.debutAnnee,
+        fin: sujet.finAnnee,
         points,
       };
     });

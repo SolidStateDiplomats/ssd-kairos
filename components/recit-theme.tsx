@@ -30,6 +30,8 @@ import {
 } from "@/lib/scene-recit";
 import type { ElementAnnee, VilleCarte } from "@/lib/carte-couches";
 import { nomVilleAffiche } from "@/lib/carte-couches";
+import { FriseWhen } from "@/components/frise-when";
+import { anneeLectureEtape, periodeThemeWhen, type PeriodeWhen } from "@/lib/frise-when";
 
 export type EtapeRecit = {
   id: string;
@@ -42,6 +44,8 @@ export type EtapeRecit = {
   causes: MacroRecit[];
   consequences: MacroRecit[];
   annee: number | null;
+  debut: number | null;
+  fin: number | null;
   points: Array<PointRecit & { id: string; titre: string; genre: "entite" | "evenement"; date: string | null }>;
 };
 
@@ -56,10 +60,16 @@ export function RecitTheme({
   titreTheme,
   etapes,
   dates,
+  debutTheme,
+  finTheme,
+  anneesEvenements,
 }: {
   titreTheme: string;
   etapes: readonly EtapeRecit[];
   dates: readonly number[];
+  debutTheme: number | null;
+  finTheme: number | null;
+  anneesEvenements: readonly number[];
 }) {
   const [ouvert, setOuvert] = useState(false);
   const [etat, setEtat] = useState<EtatScene>({
@@ -138,6 +148,12 @@ export function RecitTheme({
           titreTheme={titreTheme}
           etapes={etapes}
           dates={dates}
+          periode={periodeThemeWhen(
+            debutTheme,
+            finTheme,
+            etapes.flatMap((etape) => (etape.debut != null && etape.fin != null ? [{ debut: etape.debut, fin: etape.fin }] : [])),
+          )}
+          anneesEvenements={anneesEvenements}
           etat={etat}
           onEtat={setEtat}
           onEtape={aller}
@@ -152,6 +168,8 @@ function SceneRecit({
   titreTheme,
   etapes,
   dates,
+  periode,
+  anneesEvenements,
   etat,
   onEtat,
   onEtape,
@@ -160,6 +178,8 @@ function SceneRecit({
   titreTheme: string;
   etapes: readonly EtapeRecit[];
   dates: readonly number[];
+  periode: PeriodeWhen | null;
+  anneesEvenements: readonly number[];
   etat: EtatScene;
   onEtat: (valeur: EtatScene | ((courant: EtatScene) => EtatScene)) => void;
   onEtape: (numero: number) => void;
@@ -174,6 +194,14 @@ function SceneRecit({
   const [fiche, setFiche] = useState<FicheScene | null>(null);
   const [detail, setDetail] = useState(false);
   const [reprise, setReprise] = useState(0);
+  const [detailsMacro, setDetailsMacro] = useState(false);
+  const [puceOuverte, setPuceOuverte] = useState<string | null>(null);
+  const [anneeLecture, setAnneeLecture] = useState<number | null>(null);
+  const [glisseFrise, setGlisseFrise] = useState(false);
+  const [anneeCarte, setAnneeCarte] = useState<number | null>(null);
+  const garderAnnee = useRef(false);
+  const etapeCadree = useRef<number | null>(null);
+  const repriseCadree = useRef(0);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -185,6 +213,11 @@ function SceneRecit({
 
   const courante = etapes[etat.etape - 1] ?? etapes[0]!;
   const total = etapes.length;
+
+  useEffect(() => {
+    setDetailsMacro(false);
+    setPuceOuverte(null);
+  }, [etat.etape]);
   const texteLu = [courante.accroche, ...courante.causes.map((item) => item.titre), ...courante.consequences.map((item) => item.titre)]
     .filter(Boolean)
     .join(" ");
@@ -195,7 +228,8 @@ function SceneRecit({
     let detruit = false;
     void chargerLeaflet().then((L) => {
       if (detruit || mapRef.current) return;
-      const carte = L.map(element, { attributionControl: true, zoomControl: true, preferCanvas: false });
+      const carte = L.map(element, { attributionControl: true, zoomControl: false, preferCanvas: false });
+      L.control.zoom({ position: "bottomright" }).addTo(carte);
       carte.attributionControl?.setPrefix(false);
       poserPanesCarte(carte);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
@@ -216,7 +250,8 @@ function SceneRecit({
 
   useEffect(() => {
     if (!pret) return;
-    const annee = courante.annee == null ? null : (anneeChronologiqueLaPlusProche(courante.annee, dates) ?? courante.annee);
+    const anneeSource = anneeCarte ?? etat.annee ?? courante.annee;
+    const annee = anneeSource == null ? null : (anneeChronologiqueLaPlusProche(anneeSource, dates) ?? anneeSource);
     const controleur = new AbortController();
     void Promise.all([
       annee == null ? Promise.resolve(null) : fetch(`/api/couche/${annee}`, { signal: controleur.signal }).then((r) => (r.ok ? r.json() : null)),
@@ -235,7 +270,14 @@ function SceneRecit({
       );
     });
     return () => controleur.abort();
-  }, [pret, courante, dates, reduit, etat.vitesse, reprise]);
+  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape]);
+
+  useEffect(() => {
+    const source = etat.annee ?? courante.annee;
+    const delai = glisseFrise ? 90 : 0;
+    const id = window.setTimeout(() => setAnneeCarte(source), delai);
+    return () => window.clearTimeout(id);
+  }, [etat.annee, courante.annee, glisseFrise]);
 
   function ouvrirFiche(suivante: FicheScene) {
     setFiche(suivante);
@@ -263,23 +305,61 @@ function SceneRecit({
         event.preventDefault();
         onEtat((courant) => ({ ...courant, lecture: !courant.lecture }));
       }
-      if (event.key === "ArrowRight") onEtape(etapeSuivante(etat.etape, total));
-      if (event.key === "ArrowLeft") retourArriere();
+      if (event.target instanceof HTMLElement && event.target.closest("[data-frise-when]")) return;
+      if (event.key === "ArrowRight") allerEtape(etapeSuivante(etat.etape, total));
+      if (event.key === "ArrowLeft") {
+        garderAnnee.current = false;
+        retourArriere();
+      }
     }
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
   }, [etat.etape, etat.debutEtapeMs, total, fiche, detail, onEtape, onQuitter, onEtat]);
 
   useEffect(() => {
-    if (!etat.lecture || fiche || detail) return;
+    if (!etat.lecture || fiche || detail || glisseFrise) return;
     if (etat.etape >= total) {
       onEtat((courant) => ({ ...courant, lecture: false }));
       return;
     }
     const delai = delaiSelonVitesse(delaiLectureRecit(texteLu), etat.vitesse);
-    const id = window.setTimeout(() => onEtape(etapeSuivante(etat.etape, total)), delai);
+    const id = window.setTimeout(() => allerEtape(etapeSuivante(etat.etape, total)), delai);
     return () => window.clearTimeout(id);
-  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, fiche, detail, onEtape, onEtat, reprise]);
+  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, fiche, detail, glisseFrise, onEtape, onEtat, reprise]);
+
+  function allerEtape(numero: number) {
+    garderAnnee.current = false;
+    onEtape(numero);
+  }
+
+  useEffect(() => {
+    const debut = courante.debut ?? courante.annee;
+    const fin = courante.fin ?? courante.annee;
+    if (debut == null || fin == null) return;
+    if (glisseFrise) return;
+    if (!etat.lecture || reduit) {
+      if (garderAnnee.current) return;
+      setAnneeLecture(debut);
+      onEtat((courant) => (courant.annee === debut ? courant : { ...courant, annee: debut }));
+      return;
+    }
+    const dansEtape =
+      garderAnnee.current && anneeLecture != null && anneeLecture >= Math.min(debut, fin) && anneeLecture <= Math.max(debut, fin);
+    const origine = dansEtape ? anneeLecture : debut;
+    const duree = delaiSelonVitesse(delaiLectureRecit(texteLu), etat.vitesse);
+    const depart = Date.now();
+    let cadre = 0;
+    const tick = () => {
+      const progression = Math.min(1, (Date.now() - depart) / duree);
+      const annee = anneeLectureEtape(origine, fin, progression);
+      setAnneeLecture(annee);
+      const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
+      onEtat((courant) => (courant.annee === snapshot ? courant : { ...courant, annee: snapshot }));
+      if (progression < 1) cadre = window.requestAnimationFrame(tick);
+    };
+    cadre = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(cadre);
+  }, [etat.etape, courante.debut, courante.fin, courante.annee, etat.lecture, etat.vitesse, etat.debutEtapeMs, glisseFrise, reduit, texteLu, dates, onEtat, reprise]);
 
   async function dessiner(
     couche: { features?: unknown[] } | null,
@@ -418,27 +498,39 @@ function SceneRecit({
         emprise: { sud: emprise.latitude, ouest: emprise.longitude, nord: emprise.latitude, est: emprise.longitude },
       }));
     }
-    const duree = dureeVolRecit(mouvementReduit, vitesse);
-    const anime = duree > 0 && !cadrageInitial.current;
-    cadrageInitial.current = false;
-    if (emprise.genre === "point") {
-      if (anime) carte.flyTo([emprise.latitude, emprise.longitude], emprise.zoom, { duration: duree });
-      else carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
-    } else if (emprise.genre === "bornes") {
-      const bornes: [[number, number], [number, number]] = [
-        [emprise.sud, emprise.ouest],
-        [emprise.nord, emprise.est],
-      ];
-      const options = { padding: [PADDING_RECIT, PADDING_RECIT] as [number, number], maxZoom: ZOOM_MAX_RECIT, duration: duree };
-      if (anime) carte.flyToBounds(bornes, options);
-      else carte.fitBounds(bornes, options);
+    const recadrer = etapeCadree.current !== etat.etape || repriseCadree.current !== reprise;
+    etapeCadree.current = etat.etape;
+    repriseCadree.current = reprise;
+    if (recadrer) {
+      const duree = dureeVolRecit(mouvementReduit, vitesse);
+      const anime = duree > 0 && !cadrageInitial.current;
+      cadrageInitial.current = false;
+      if (emprise.genre === "point") {
+        if (anime) carte.flyTo([emprise.latitude, emprise.longitude], emprise.zoom, { duration: duree });
+        else carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
+      } else if (emprise.genre === "bornes") {
+        const bornes: [[number, number], [number, number]] = [
+          [emprise.sud, emprise.ouest],
+          [emprise.nord, emprise.est],
+        ];
+        const options = { padding: [PADDING_RECIT, PADDING_RECIT] as [number, number], maxZoom: ZOOM_MAX_RECIT, duration: duree };
+        if (anime) carte.flyToBounds(bornes, options);
+        else carte.fitBounds(bornes, options);
+      }
     }
     window.setTimeout(() => carte.invalidateSize(), 50);
   }
 
   const controles = (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className="min-h-11 rounded-full border border-white/40 px-4 py-2" onClick={retourArriere}>
+      <button
+        type="button"
+        className="min-h-11 rounded-full border border-white/40 px-4 py-2"
+        onClick={() => {
+          garderAnnee.current = false;
+          retourArriere();
+        }}
+      >
         Retour
       </button>
       <button
@@ -448,7 +540,7 @@ function SceneRecit({
       >
         {etat.lecture ? "Pause" : "Lecture"}
       </button>
-      <button type="button" className="min-h-11 rounded-full border border-white/40 px-4 py-2" onClick={() => onEtape(etapeSuivante(etat.etape, total))}>
+      <button type="button" className="min-h-11 rounded-full border border-white/40 px-4 py-2" onClick={() => allerEtape(etapeSuivante(etat.etape, total))}>
         Suivante
       </button>
       <button
@@ -462,21 +554,94 @@ function SceneRecit({
     </div>
   );
 
+  const macros = [
+    ...courante.causes.map((item) => ({ ...item, genre: "cause" as const })),
+    ...courante.consequences.map((item) => ({ ...item, genre: "consequence" as const })),
+  ];
+  const puceActive = macros.find((item) => `${item.genre}-${item.titre}` === puceOuverte) ?? null;
   const bandeau = (
     <div className="text-white" data-bandeau-recit>
-      {courante.accroche ? <p className="text-base leading-relaxed md:text-lg">{sansInterp(courante.accroche)}</p> : null}
-      {courante.causes.length > 0 || courante.consequences.length > 0 ? (
-        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {courante.causes.length > 0 ? <ColonneMacro titre="Causes" items={courante.causes} /> : null}
-          {courante.consequences.length > 0 ? <ColonneMacro titre="Conséquences" items={courante.consequences} /> : null}
+      {courante.accroche ? <p className="text-base leading-snug md:text-lg">{sansInterp(courante.accroche)}</p> : null}
+      {macros.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {macros.map((item) => {
+            const cle = `${item.genre}-${item.titre}`;
+            return (
+              <button
+                key={cle}
+                type="button"
+                className={`max-w-full rounded-full border px-2.5 py-1 text-left text-xs ${puceOuverte === cle ? "border-white bg-white/20" : "border-white/30 bg-white/10"}`}
+                onMouseEnter={() => setPuceOuverte(cle)}
+                onMouseLeave={() => setPuceOuverte((actuel) => (actuel === cle ? null : actuel))}
+                onClick={() => setPuceOuverte((actuel) => (actuel === cle ? null : cle))}
+              >
+                {item.titre}
+              </button>
+            );
+          })}
         </div>
       ) : null}
+      {puceActive?.texte && !detailsMacro ? <p className="mt-2 text-sm leading-snug text-white/90">{puceActive.texte}</p> : null}
+      {detailsMacro
+        ? macros.map((item) =>
+            item.texte ? (
+              <p key={`${item.genre}-${item.titre}-detail`} className="mt-2 text-sm leading-snug text-white/90">
+                <span className="font-medium">{item.titre}. </span>
+                {item.texte}
+              </p>
+            ) : null,
+          )
+        : null}
     </div>
   );
 
+  const reperes = etapes.flatMap((etape, index) =>
+    etape.debut != null && etape.fin != null ? [{ etape: index + 1, titre: etape.titre, debut: etape.debut, fin: etape.fin }] : [],
+  );
+  const anneeFrise = anneeLecture ?? courante.debut ?? courante.annee ?? periode?.debut ?? 0;
+  function friseWhen(compacte: boolean) {
+    if (!periode || reperes.length === 0) return null;
+    return (
+      <FriseWhen
+        periode={periode}
+        anneesEvenements={anneesEvenements}
+        reperes={reperes}
+        annee={anneeFrise}
+        compacte={compacte}
+        onGlisse={(actif) => {
+          setGlisseFrise(actif);
+          if (actif) {
+            garderAnnee.current = true;
+            onEtat((courant) => ({ ...courant, lecture: false }));
+          }
+        }}
+        onApercu={(annee) => {
+          garderAnnee.current = true;
+          setAnneeLecture(annee);
+          const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
+          onEtat((courant) => ({ ...courant, annee: snapshot, lecture: false }));
+        }}
+        onChoisir={(numero, annee) => {
+          garderAnnee.current = true;
+          setAnneeLecture(annee);
+          const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
+          onEtape(numero);
+          onEtat((courant) => ({ ...courant, etape: numero, annee: snapshot, lecture: false, debutEtapeMs: Date.now() }));
+        }}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[2200] h-[100dvh] bg-encre text-white" role="dialog" aria-modal="true" aria-label="Récit du thème" data-scene-recit>
-      <div ref={carteRef} className="absolute inset-0 max-md:bottom-[42dvh]" role="application" aria-label="Carte du récit" />
+      <div ref={carteRef} className="scene-recit-carte absolute inset-0 max-md:bottom-[46dvh]" role="application" aria-label="Carte du récit" />
+      <style>{`
+        .scene-recit-carte .leaflet-bottom { bottom: calc(46dvh + 0.35rem); }
+        .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
+        @media (min-width: 768px) {
+          .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
+        }
+      `}</style>
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[2300] flex items-center justify-between gap-3 bg-gradient-to-b from-black/55 to-transparent px-3 py-2 text-sm">
         <p className="pointer-events-auto min-w-0 truncate font-medium">{sansInterp(titreTheme)}</p>
         <p className="pointer-events-auto shrink-0">{libelleEtape(etat.etape, total)}</p>
@@ -484,19 +649,33 @@ function SceneRecit({
           Quitter
         </button>
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden bg-gradient-to-t from-black/75 via-black/45 to-transparent px-6 pb-5 pt-10 md:block">
-        <div className="pointer-events-auto mx-auto max-h-[32vh] max-w-4xl overflow-y-auto">
-          {bandeau}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden bg-gradient-to-t from-black/70 via-black/35 to-transparent px-6 pb-4 pt-8 md:block">
+        <div className="pointer-events-auto mx-auto max-w-4xl">
+          <div className="max-h-[30vh] overflow-y-auto">{bandeau}</div>
+          {macros.length > 0 ? (
+            <button type="button" className="mt-1 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
+              {detailsMacro ? "Masquer les détails" : "Détails"}
+            </button>
+          ) : null}
         </div>
-        <div className="pointer-events-auto mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-3">
+        <div className="pointer-events-auto mx-auto mt-2 max-w-4xl">{friseWhen(false)}</div>
+        <div className="pointer-events-auto mx-auto mt-2 flex max-w-4xl flex-wrap items-center gap-3">
           <button type="button" className="text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
             En savoir plus
           </button>
           {controles}
         </div>
       </div>
-      <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[42dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">{bandeau}</div>
+      <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[46dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
+        <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
+          {bandeau}
+          {macros.length > 0 ? (
+            <button type="button" className="mt-2 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
+              {detailsMacro ? "Masquer les détails" : "Détails"}
+            </button>
+          ) : null}
+        </div>
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
             En savoir plus
@@ -549,18 +728,3 @@ function SceneRecit({
   );
 }
 
-function ColonneMacro({ titre, items }: { titre: string; items: readonly MacroRecit[] }) {
-  return (
-    <div>
-      <p className="text-xs uppercase tracking-wide text-white/70">{titre}</p>
-      <ul className="mt-1 space-y-1">
-        {items.map((item) => (
-          <li key={item.titre}>
-            <p className="text-sm font-medium">{item.titre}</p>
-            {item.texte ? <p className="text-sm text-white/85">{item.texte}</p> : null}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
