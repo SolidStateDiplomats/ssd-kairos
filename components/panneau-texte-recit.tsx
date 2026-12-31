@@ -15,6 +15,7 @@ export function PanneauTexteRecit({
   noms,
   onSurvol,
   onNom,
+  compact,
 }: {
   titre: string;
   debut: number | null;
@@ -25,6 +26,7 @@ export function PanneauTexteRecit({
   noms: readonly NomCitable[];
   onSurvol: (id: string | null) => void;
   onNom: (nom: NomCitable) => void;
+  compact?: boolean;
 }) {
   const zone = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -45,7 +47,11 @@ export function PanneauTexteRecit({
       {periode ? <p className="mt-1 text-sm text-white/70">{periode}</p> : null}
       {visuelUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={visuelUrl} alt={sansInterp(visuelAlt || titre)} className="mt-3 max-h-28 w-full rounded-xl object-contain" />
+        <img
+          src={visuelUrl}
+          alt={sansInterp(visuelAlt || titre)}
+          className={`mt-3 w-full rounded-xl object-contain ${compact ? "max-h-16" : "max-h-28"}`}
+        />
       ) : null}
       {blocs.length === 0 ? <p className="mt-3 text-sm text-white/70">Texte en préparation.</p> : null}
       {blocs.map((bloc) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { chargerLeaflet } from "@/components/leaflet-chargeur";
 import { anneeChronologiqueLaPlusProche } from "@/lib/annees";
 import { attribuerCouleurs, type Boite } from "@/lib/couleurs";
@@ -41,7 +41,7 @@ import {
   type OngletPanneau,
   type PlanMobile,
 } from "@/components/panneaux-recit";
-import { anneeLectureEtape, periodeThemeWhen, type PeriodeWhen } from "@/lib/frise-when";
+import { anneeLectureEtape, periodeThemeWhen, type PeriodeWhen, type RepereSujet } from "@/lib/frise-when";
 import {
   acteursFenetre,
   evenementAttenue,
@@ -258,7 +258,10 @@ function SceneRecit({
   const [reprise, setReprise] = useState(0);
   const [detailsMacro, setDetailsMacro] = useState(false);
   const [puceOuverte, setPuceOuverte] = useState<string | null>(null);
-  const [anneeLecture, setAnneeLecture] = useState<number | null>(null);
+  const horlogeAnnee = useRef(creerHorlogeAnnee(Number.NaN)).current;
+  const anneeLectureRef = useRef<number | null>(null);
+  const anneeFenetreRef = useRef<number | null>(null);
+  const [anneeFenetreEtat, setAnneeFenetreEtat] = useState<number | null>(null);
   const [glisseFrise, setGlisseFrise] = useState(false);
   const [anneeCarte, setAnneeCarte] = useState<number | null>(null);
   const [empriseVisible, setEmpriseVisible] = useState<EmpriseFenetre | null>(null);
@@ -320,6 +323,12 @@ function SceneRecit({
     const panneau = document.querySelector("[data-panneau-texte-cadre]");
     setLargeurTexte(!mobile && texteOuvert && panneau ? Math.round(panneau.getBoundingClientRect().width) : 0);
   }, [texteOuvert, mobile]);
+  useEffect(() => {
+    const carte = mapRef.current;
+    if (!pret || !carte) return;
+    const id = window.setTimeout(() => carte.invalidateSize(), 50);
+    return () => window.clearTimeout(id);
+  }, [pret, largeurPanneau, largeurTexte, planMobile, mobile]);
   const texteLu = [courante.accroche, ...courante.causes.map((item) => item.titre), ...courante.consequences.map((item) => item.titre)]
     .filter(Boolean)
     .join(" ");
@@ -355,10 +364,17 @@ function SceneRecit({
     };
   }, []);
 
+  const anneeSnapshot =
+    (anneeCarte ?? etat.annee ?? courante.annee) == null
+      ? null
+      : (anneeChronologiqueLaPlusProche(anneeCarte ?? etat.annee ?? courante.annee ?? 0, dates) ??
+        anneeCarte ??
+        etat.annee ??
+        courante.annee);
+
   useEffect(() => {
     if (!pret) return;
-    const anneeSource = anneeCarte ?? etat.annee ?? courante.annee;
-    const annee = anneeSource == null ? null : (anneeChronologiqueLaPlusProche(anneeSource, dates) ?? anneeSource);
+    const annee = anneeSnapshot;
     const controleur = new AbortController();
     void Promise.all([
       annee == null ? Promise.resolve(null) : fetch(`/api/couche/${annee}`, { signal: controleur.signal }).then((r) => (r.ok ? r.json() : null)),
@@ -374,10 +390,11 @@ function SceneRecit({
         reduit,
         etat.vitesse,
         premierCadrage,
+        annee,
       );
     });
     return () => controleur.abort();
-  }, [pret, courante, dates, reduit, etat.vitesse, anneeCarte, reprise, etat.etape, tagsFiltre, largeurPanneau, largeurTexte]);
+  }, [pret, courante, dates, reduit, etat.vitesse, anneeSnapshot, reprise, etat.etape, tagsFiltre, largeurPanneau, largeurTexte]);
 
   useEffect(() => {
     const source = etat.annee ?? courante.annee;
@@ -489,20 +506,21 @@ function SceneRecit({
     if (glisseFrise) return;
     if (!etat.lecture || reduit) {
       if (garderAnnee.current) return;
-      setAnneeLecture(debut);
+      poserAnneeLecture(debut, true);
       onEtat((courant) => (courant.annee === debut ? courant : { ...courant, annee: debut }));
       return;
     }
+    const anneeTenue = anneeLectureRef.current;
     const dansEtape =
-      garderAnnee.current && anneeLecture != null && anneeLecture >= Math.min(debut, fin) && anneeLecture <= Math.max(debut, fin);
-    const origine = dansEtape ? anneeLecture : debut;
+      garderAnnee.current && anneeTenue != null && anneeTenue >= Math.min(debut, fin) && anneeTenue <= Math.max(debut, fin);
+    const origine = dansEtape ? anneeTenue : debut;
     const duree = delaiSelonVitesse(delaiLectureRecit(texteLu), etat.vitesse);
     const depart = Date.now();
     let cadre = 0;
     const tick = () => {
       const progression = Math.min(1, (Date.now() - depart) / duree);
       const annee = anneeLectureEtape(origine, fin, progression);
-      setAnneeLecture(annee);
+      poserAnneeLecture(annee, false);
       const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
       onEtat((courant) => (courant.annee === snapshot ? courant : { ...courant, annee: snapshot }));
       if (progression < 1) cadre = window.requestAnimationFrame(tick);
@@ -519,6 +537,7 @@ function SceneRecit({
     mouvementReduit: boolean,
     vitesse: VitesseRecit,
     cadrageInitial: { current: boolean },
+    anneeSnapshotDessin: number | null,
   ) {
     const L = await chargerLeaflet();
     const carte = mapRef.current;
@@ -526,7 +545,7 @@ function SceneRecit({
     if (!carte || !groupe) return;
     const features = (couche?.features ?? []) as { properties?: Record<string, unknown>; geometry?: unknown }[];
     const signature = signatureCouche({
-      annee: anneeCarte,
+      annee: anneeSnapshotDessin,
       idsFrontieres: idsDepuisFeatures(features),
       idsVilles: villes.map((ville) => ville.id),
       idsElements: elements.map((element) => element.id),
@@ -662,9 +681,8 @@ function SceneRecit({
         },
       );
     }
-    groupe.clearLayers();
-    carte.removeLayer(groupe);
     prochain.addTo(carte);
+    carte.removeLayer(groupe);
     couchesRef.current = prochain;
     marqueursRef.current = marqueursSuivants;
     stylesRef.current = stylesSuivants;
@@ -673,7 +691,6 @@ function SceneRecit({
     majCouches.current += 1;
     carteRef.current?.setAttribute("data-maj-couches", String(majCouches.current));
     recadrerCarte(carte, sujet, mouvementReduit, vitesse, cadrageInitial);
-    window.setTimeout(() => carte.invalidateSize(), 50);
   }
 
   function recadrerCarte(
@@ -812,8 +829,17 @@ function SceneRecit({
   const reperes = etapes.flatMap((etape, index) =>
     etape.debut != null && etape.fin != null ? [{ etape: index + 1, titre: etape.titre, debut: etape.debut, fin: etape.fin }] : [],
   );
-  const anneeFrise = anneeLecture ?? courante.debut ?? courante.annee ?? periode?.debut ?? 0;
-  const anneeFenetre = anneeLecture ?? etat.annee ?? courante.annee;
+  const anneeFrise = anneeFenetreEtat ?? courante.debut ?? courante.annee ?? periode?.debut ?? 0;
+  const anneeFenetre = anneeFenetreEtat ?? etat.annee ?? courante.annee;
+
+  function poserAnneeLecture(annee: number, fenetre: boolean) {
+    anneeLectureRef.current = annee;
+    horlogeAnnee.set(annee);
+    if (fenetre || anneeFenetreRef.current !== annee) {
+      anneeFenetreRef.current = annee;
+      setAnneeFenetreEtat(annee);
+    }
+  }
   const acteursVisibles = acteursFenetre(acteurs, courante.id, anneeFenetre, empriseVisible);
   const evenementsVisibles = evenementsFenetre(evenements, courante.id, anneeFenetre, empriseVisible, tagsFiltre);
   const nomsSujet = useMemo<NomCitable[]>(() => {
@@ -896,7 +922,7 @@ function SceneRecit({
       carte.off("moveend", tracer);
       carte.off("zoomend", tracer);
     };
-  }, [pret, flechesVisibles, liensSujet, themeId, mobile, reduit, evenementActif, etat.etape, anneeCarte]);
+  }, [pret, flechesVisibles, liensSujet, themeId, mobile, reduit, evenementActif, etat.etape]);
 
   function ouvrirActeur(acteur: ActeurRecit) {
     ouvrirFiche({
@@ -941,11 +967,12 @@ function SceneRecit({
   function friseWhen(compacte: boolean) {
     if (!periode || reperes.length === 0) return null;
     return (
-      <FriseWhen
+      <FriseWhenTete
+        horloge={horlogeAnnee}
         periode={periode}
         anneesEvenements={anneesEvenements}
         reperes={reperes}
-        annee={anneeFrise}
+        anneeRepli={anneeFrise}
         compacte={compacte}
         onGlisse={(actif) => {
           setGlisseFrise(actif);
@@ -956,13 +983,13 @@ function SceneRecit({
         }}
         onApercu={(annee) => {
           garderAnnee.current = true;
-          setAnneeLecture(annee);
+          poserAnneeLecture(annee, true);
           const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
           onEtat((courant) => ({ ...courant, annee: snapshot, lecture: false }));
         }}
         onChoisir={(numero, annee) => {
           garderAnnee.current = true;
-          setAnneeLecture(annee);
+          poserAnneeLecture(annee, true);
           const snapshot = anneeChronologiqueLaPlusProche(annee, dates) ?? annee;
           onEtape(numero);
           onEtat((courant) => ({ ...courant, etape: numero, annee: snapshot, lecture: false, debutEtapeMs: Date.now() }));
@@ -979,6 +1006,7 @@ function SceneRecit({
         className="scene-recit-carte absolute inset-x-0 top-0 h-full max-md:h-[54dvh]"
         data-panneau={onglet ? (elargi ? "elargi" : "ouvert") : undefined}
         data-texte={!mobile && texteOuvert ? "ouvert" : undefined}
+        data-tiroir={mobile ? planMobile : undefined}
         role="application"
         aria-label="Carte du récit"
       />
@@ -987,6 +1015,7 @@ function SceneRecit({
         .scene-recit-carte .leaflet-bottom { bottom: 0.35rem; }
         @media (max-width: 767px) {
           .scene-recit-carte { height: 54dvh !important; }
+          .scene-recit-carte[data-tiroir="texte"] { height: 28dvh !important; }
         }
         .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
         @media (min-width: 768px) {
@@ -1126,9 +1155,13 @@ function SceneRecit({
           ‹
         </button>
       ) : null}
-      <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[46dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
+      <div
+        className={`absolute inset-x-0 bottom-0 z-[2300] flex flex-col rounded-t-2xl bg-black/80 md:hidden ${
+          planMobile === "texte" ? "max-h-[72dvh]" : "max-h-[46dvh]"
+        }`}
+      >
         <OngletsMobile plan={planMobile} onPlan={setPlanMobile} />
-        <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>
+        {planMobile === "texte" ? null : <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>}
         {planMobile === "recit" ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
             {bandeau}
@@ -1149,6 +1182,7 @@ function SceneRecit({
             noms={nomsSujet}
             onSurvol={setSurvolId}
             onNom={ouvrirNom}
+            compact
           />
         ) : planMobile === "acteurs" ? (
           <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} />
@@ -1161,6 +1195,11 @@ function SceneRecit({
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
             En savoir plus
           </button>
+          {lectureEnAttente ? (
+            <p className="mb-2 text-xs text-white/70" data-lecture-attente>
+              Lecture en attente, Suivante pour continuer
+            </p>
+          ) : null}
           {controles}
         </div>
       </div>
@@ -1244,5 +1283,50 @@ function SceneRecit({
       ) : null}
     </div>
   );
+}
+
+type HorlogeAnnee = {
+  get: () => number;
+  set: (annee: number) => void;
+  subscribe: (abonne: () => void) => () => void;
+};
+
+function creerHorlogeAnnee(initiale: number): HorlogeAnnee {
+  let annee = initiale;
+  const abonnes = new Set<() => void>();
+  return {
+    get: () => annee,
+    set: (valeur) => {
+      if (valeur === annee) return;
+      annee = valeur;
+      for (const abonne of abonnes) abonne();
+    },
+    subscribe: (abonne) => {
+      abonnes.add(abonne);
+      return () => {
+        abonnes.delete(abonne);
+      };
+    },
+  };
+}
+
+function FriseWhenTete({
+  horloge,
+  anneeRepli,
+  ...props
+}: {
+  horloge: HorlogeAnnee;
+  anneeRepli: number;
+  periode: PeriodeWhen;
+  anneesEvenements: readonly number[];
+  reperes: readonly RepereSujet[];
+  compacte?: boolean;
+  onApercu: (annee: number) => void;
+  onChoisir: (etape: number, annee: number) => void;
+  onGlisse: (actif: boolean) => void;
+  onInfobulle?: (ancre: AncreInfobulle | null) => void;
+}) {
+  const annee = useSyncExternalStore(horloge.subscribe, horloge.get, () => anneeRepli);
+  return <FriseWhen {...props} annee={Number.isFinite(annee) ? annee : anneeRepli} />;
 }
 

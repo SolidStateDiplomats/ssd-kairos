@@ -36,3 +36,18 @@ test("le sémaphore ne laisse pas plus de quatre lectures à la fois", async () 
   assert.equal(pic <= LECTURES_SIMULTANEES_MAX, true);
   assert.equal(lecturesActives(), 0);
 });
+
+test("un créneau libéré passe au suivant sans laisser entrer une lecture de plus", async () => {
+  let pic = 0;
+  const lancer = () =>
+    avecLimiteLecture(async () => {
+      pic = Math.max(pic, lecturesActives());
+      await new Promise((resoudre) => setTimeout(resoudre, 15));
+    });
+  const premiers = Array.from({ length: LECTURES_SIMULTANEES_MAX }, () => lancer());
+  await new Promise((resoudre) => setTimeout(resoudre, 5));
+  const suivants = Array.from({ length: 6 }, () => lancer());
+  await Promise.all([...premiers, ...suivants]);
+  assert.equal(pic <= LECTURES_SIMULTANEES_MAX, true);
+  assert.equal(lecturesActives(), 0);
+});

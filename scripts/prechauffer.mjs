@@ -42,7 +42,8 @@ async function chauffer(chemins) {
       const chemin = chemins[index];
       const debut = Date.now();
       try {
-        const reponse = await fetch(`${base}${chemin}`, { redirect: "follow" });
+        const reponse = await fetch(`${base}${chemin}`, { redirect: "follow", signal: AbortSignal.timeout(30000) });
+        await reponse.arrayBuffer();
         durees.push(Date.now() - debut);
         if (reponse.status === 200) ok += 1;
         else if (reponse.status >= 500) erreurs += 1;

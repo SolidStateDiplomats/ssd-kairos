@@ -26,13 +26,15 @@ export function peutRelancer(debutMs: number, delaiMs: number, maintenant = Date
 export async function avecLimiteLecture<T>(travail: () => Promise<T>): Promise<T> {
   if (actifs >= LECTURES_SIMULTANEES_MAX) {
     await new Promise<void>((resoudre) => attente.push(resoudre));
+  } else {
+    actifs += 1;
   }
-  actifs += 1;
   try {
     return await travail();
   } finally {
-    actifs -= 1;
-    attente.shift()?.();
+    const suivant = attente.shift();
+    if (suivant) suivant();
+    else actifs -= 1;
   }
 }
 
