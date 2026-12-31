@@ -471,9 +471,6 @@ function SceneRecit({
           {courante.consequences.length > 0 ? <ColonneMacro titre="Conséquences" items={courante.consequences} /> : null}
         </div>
       ) : null}
-      <button type="button" className="mt-3 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
-        En savoir plus
-      </button>
     </div>
   );
 
@@ -491,11 +488,21 @@ function SceneRecit({
         <div className="pointer-events-auto mx-auto max-h-[32vh] max-w-4xl overflow-y-auto">
           {bandeau}
         </div>
-        <div className="pointer-events-auto mx-auto mt-3 max-w-4xl">{controles}</div>
+        <div className="pointer-events-auto mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-3">
+          <button type="button" className="text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
+            En savoir plus
+          </button>
+          {controles}
+        </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 z-[2300] flex max-h-[42dvh] flex-col rounded-t-2xl bg-black/80 md:hidden">
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3">{bandeau}</div>
-        <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{controles}</div>
+        <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
+            En savoir plus
+          </button>
+          {controles}
+        </div>
       </div>
       {fiche ? (
         <aside className="absolute right-3 top-14 z-[2400] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg" data-fiche-scene>

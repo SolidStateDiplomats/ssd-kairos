@@ -25,8 +25,7 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
   const [largeurVue, setLargeurVue] = useState(0);
   const [placee, setPlacee] = useState(false);
   const glisse = useRef({ actif: false, x: 0, y: 0, scroll: 0, deplace: false, horizontal: false });
-  const [infobulle, setInfobulle] = useState<string | null>(null);
-  const tactile = useRef(false);
+  const [infobulle, setInfobulle] = useState<{ id: string; x: number; y: number } | null>(null);
   const anneeCourante = new Date().getFullYear();
   const echelle = echelleFriseAccueil(
     barres.map((barre) => ({ debut: barre.debut, fin: barre.fin })),
@@ -208,46 +207,54 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
                     background: COULEUR_ENTITE,
                   }}
                   onPointerEnter={(event) => {
-                    if (event.pointerType === "mouse") setInfobulle(barre.id);
+                    if (event.pointerType !== "mouse") return;
+                    const box = event.currentTarget.getBoundingClientRect();
+                    setInfobulle({ id: barre.id, x: box.left, y: box.top });
                   }}
                   onPointerLeave={(event) => {
-                    if (event.pointerType === "mouse") setInfobulle((actuel) => (actuel === barre.id ? null : actuel));
+                    if (event.pointerType === "mouse") setInfobulle((actuel) => (actuel?.id === barre.id ? null : actuel));
                   }}
-                  onFocus={() => setInfobulle(barre.id)}
-                  onBlur={() => setInfobulle((actuel) => (actuel === barre.id ? null : actuel))}
+                  onFocus={(event) => {
+                    const box = event.currentTarget.getBoundingClientRect();
+                    setInfobulle({ id: barre.id, x: box.left, y: box.top });
+                  }}
+                  onBlur={() => setInfobulle((actuel) => (actuel?.id === barre.id ? null : actuel))}
                   onClick={(event) => {
                     if (glisse.current.deplace) {
                       event.preventDefault();
                       glisse.current.deplace = false;
                       return;
                     }
-                    const mobile = window.matchMedia("(pointer: coarse)").matches;
-                    if (mobile && infobulle !== barre.id) {
+                    const mobile = window.matchMedia("(pointer: coarse), (max-width: 700px)").matches;
+                    if (mobile && infobulle?.id !== barre.id) {
                       event.preventDefault();
-                      tactile.current = true;
-                      setInfobulle(barre.id);
+                      const box = event.currentTarget.getBoundingClientRect();
+                      setInfobulle({ id: barre.id, x: box.left, y: box.top });
                     }
                   }}
                 >
                   <span className="sticky left-2 max-w-full truncate">
                     <TexteInterp texte={barre.titre} />
                   </span>
-                  {infobulle === barre.id ? (
-                    <span
-                      role="tooltip"
-                      data-infobulle-frise
-                      className="absolute bottom-full left-2 z-30 mb-1 w-64 rounded-xl border border-ligne bg-papier p-2 text-left text-xs text-encre shadow-md"
-                    >
-                      <span className="block font-medium">{sansInterp(barre.titre)}</span>
-                      {barre.date ? <span className="mt-1 block text-mute">{barre.date}</span> : null}
-                    </span>
-                  ) : null}
                 </Link>
               );
             })}
           </div>
         </div>
       </div>
+      {infobulle ? (
+        <div
+          role="tooltip"
+          data-infobulle-frise
+          className="pointer-events-none fixed z-[80] w-72 rounded-xl border border-ligne bg-papier p-2 text-xs text-encre shadow-md"
+          style={{ left: Math.min(infobulle.x, window.innerWidth - 300), top: Math.max(8, infobulle.y - 72) }}
+        >
+          <p className="font-medium">{sansInterp(barres.find((barre) => barre.id === infobulle.id)?.titre ?? "")}</p>
+          {barres.find((barre) => barre.id === infobulle.id)?.date ? (
+            <p className="mt-1 text-mute">{barres.find((barre) => barre.id === infobulle.id)?.date}</p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
