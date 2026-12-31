@@ -5,6 +5,8 @@ import {
   completerCoordonnees,
   courbeBezier,
   disposerReseau,
+  placerReseauLibelle,
+  titreNoeudCourt,
   lienDessinable,
   lienHorsTheme,
   liensCauseDepuis,
@@ -110,4 +112,19 @@ test("le mini-réseau place les nœuds par année et sépare causes et conséque
     listes.consequences.map((lien) => lien.id),
     ["l1"],
   );
+});
+
+test("le libellé d'un nœud garde l'année lisible et tronque le titre à 22 caractères", () => {
+  assert.equal(titreNoeudCourt("Attentat de Sarajevo"), "Attentat de Sarajevo");
+  assert.equal(titreNoeudCourt("Ultimatum austro-hongrois"), "Ultimatum austro-hong…");
+  const liens = liensCauseDepuis(lignes);
+  const place = placerReseauLibelle(disposerReseau(liens).noeuds);
+  const agadir = place.noeuds.find((noeud) => noeud.id === "agadir");
+  const sarajevo = place.noeuds.find((noeud) => noeud.id === "sarajevo");
+  assert.ok(agadir && sarajevo && agadir.x < sarajevo.x);
+  assert.equal(agadir.libelleDessus, !sarajevo.libelleDessus);
+  assert.ok(sarajevo.x - agadir.x >= 140);
+  const memeAnnee = place.noeuds.filter((noeud) => noeud.annee === 1914);
+  const ys = memeAnnee.map((noeud) => noeud.y).sort((a, b) => a - b);
+  assert.ok(ys.length >= 2 && ys[1]! - ys[0]! >= 70);
 });

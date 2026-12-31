@@ -976,7 +976,7 @@ function SceneRecit({
         ) : planMobile === "evenements" ? (
           <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} />
         ) : (
-          <ListeCauses liens={liensSujet} sujetId={courante.id} onNoeud={ouvrirNoeudCause} />
+          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} />
         )}
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
@@ -996,6 +996,7 @@ function SceneRecit({
             liens={liens}
             liensCause={liensSujet}
             sujetId={courante.id}
+            noeudActif={evenementActif}
             tags={tagsFiltre}
             onOnglet={setOnglet}
             onElargir={() => setElargi((valeur) => !valeur)}

@@ -185,6 +185,49 @@ export function pointeFleche(courbe: readonly PointCarte[], taille: number): Poi
   ];
 }
 
+export const LONGUEUR_TITRE_NOEUD = 22;
+
+export function titreNoeudCourt(titre: string): string {
+  const propre = titre.trim();
+  if (propre.length <= LONGUEUR_TITRE_NOEUD) return propre;
+  return `${propre.slice(0, LONGUEUR_TITRE_NOEUD - 1)}…`;
+}
+
+export type NoeudReseauLibelle = NoeudCause & { libelleDessus: boolean };
+
+export function placerReseauLibelle(noeuds: readonly NoeudCause[]): {
+  noeuds: NoeudReseauLibelle[];
+  largeur: number;
+  hauteur: number;
+} {
+  const colonne = 148;
+  const rangHauteur = 74;
+  const margeX = 80;
+  const margeHaut = 54;
+  const margeBas = 54;
+  const annees = [...new Set(noeuds.map((noeud) => noeud.annee ?? 0))].sort((a, b) => a - b);
+  const piles = new Map<number, number>();
+  let maxRang = 0;
+  const places = noeuds.map((noeud) => {
+    const annee = noeud.annee ?? 0;
+    const rang = piles.get(annee) ?? 0;
+    piles.set(annee, rang + 1);
+    maxRang = Math.max(maxRang, rang);
+    const index = Math.max(0, annees.indexOf(annee));
+    return {
+      ...noeud,
+      x: margeX + index * colonne,
+      y: margeHaut + rang * rangHauteur,
+      libelleDessus: index % 2 === 1,
+    };
+  });
+  return {
+    noeuds: places,
+    largeur: Math.max(168, margeX * 2 + Math.max(0, annees.length - 1) * colonne),
+    hauteur: margeHaut + maxRang * rangHauteur + margeBas,
+  };
+}
+
 export function disposerReseau(liens: readonly LienCause[]): { noeuds: NoeudCause[]; liens: LienCause[] } {
   const parId = new Map<string, NoeudCause>();
   for (const lien of liens) {

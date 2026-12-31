@@ -33,6 +33,7 @@ export function PanneauWhoWhat({
   liens,
   liensCause,
   sujetId,
+  noeudActif,
   tags,
   onOnglet,
   onElargir,
@@ -52,6 +53,7 @@ export function PanneauWhoWhat({
   liens: readonly LienFenetre[];
   liensCause: readonly LienCause[];
   sujetId: string;
+  noeudActif: string | null;
   tags: readonly string[];
   onOnglet: (onglet: OngletPanneau) => void;
   onElargir: () => void;
@@ -109,7 +111,7 @@ export function PanneauWhoWhat({
       ) : onglet === "evenements" ? (
         <ListeEvenements evenements={evenements} tags={tags} onTags={onTags} onEvenement={onEvenement} />
       ) : (
-        <ListeCauses liens={liensCause} sujetId={sujetId} onNoeud={onNoeudCause} />
+        <ListeCauses liens={liensCause} sujetId={sujetId} noeudActif={noeudActif} onNoeud={onNoeudCause} />
       )}
     </aside>
   );
