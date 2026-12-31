@@ -11,7 +11,9 @@ import { PANES_CARTE, poserPanesCarte } from "@/lib/panes-carte";
 import {
   PADDING_RECIT,
   ZOOM_MAX_RECIT,
+  delaiApparitionRecit,
   delaiLectureRecit,
+  dureeVolRecit,
   empriseRecit,
   etapeDepuisUrl,
   etapePrecedente,
@@ -124,7 +126,17 @@ function SceneRecit({
   const carteRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("leaflet").Map | null>(null);
   const couchesRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const premierCadrage = useRef(true);
   const [pret, setPret] = useState(false);
+  const [reduit, setReduit] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduit(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
   const courante = etapes[etape - 1] ?? etapes[0]!;
   const total = etapes.length;
   const texteLu = [courante.accroche, ...courante.phrases].filter(Boolean).join(" ");
@@ -166,10 +178,10 @@ function SceneRecit({
       annee == null ? Promise.resolve([]) : fetch(`/api/explorer/elements/${annee}`, { signal: controleur.signal }).then((r) => (r.ok ? r.json() : [])),
     ]).then(([couche, villes, elements]) => {
       if (controleur.signal.aborted) return;
-      void dessiner(couche, Array.isArray(villes) ? villes : [], Array.isArray(elements) ? elements : [], courante);
+      void dessiner(couche, Array.isArray(villes) ? villes : [], Array.isArray(elements) ? elements : [], courante, reduit, premierCadrage);
     });
     return () => controleur.abort();
-  }, [pret, courante, dates]);
+  }, [pret, courante, dates, reduit]);
 
   useEffect(() => {
     function surTouche(event: KeyboardEvent) {
@@ -197,6 +209,8 @@ function SceneRecit({
     villes: VilleCarte[],
     elements: ElementAnnee[],
     sujet: EtapeRecit,
+    mouvementReduit: boolean,
+    cadrageInitial: { current: boolean },
   ) {
     const L = await chargerLeaflet();
     const carte = mapRef.current;
@@ -230,55 +244,74 @@ function SceneRecit({
       }).addTo(groupe);
     }
     const idsSujet = new Set(sujet.points.map((point) => point.id));
-    for (const ville of villes) {
-      const proche = sujet.points.some((point) => Math.hypot(point.latitude - ville.latitude, point.longitude - ville.longitude) < 0.45);
-      L.circleMarker([ville.latitude, ville.longitude], {
-        pane: PANES_CARTE.villes.nom,
-        radius: proche ? 6 : 4,
+    let ordre = 0;
+    const poser = (
+      lat: number,
+      lng: number,
+      options: { pane: string; radius: number; fillColor: string; fillOpacity: number; sien: boolean },
+      titre: string,
+    ) => {
+      const marqueur = L.circleMarker([lat, lng], {
+        pane: options.pane,
+        radius: options.radius,
         color: "#ffffff",
         weight: 1,
+        fillColor: options.fillColor,
+        fillOpacity: options.sien && !mouvementReduit ? 0 : options.fillOpacity,
+      })
+        .bindTooltip(titre, { direction: "top" })
+        .addTo(groupe);
+      if (options.sien && !mouvementReduit) {
+        const delai = delaiApparitionRecit(ordre, false);
+        ordre += 1;
+        window.setTimeout(() => marqueur.setStyle({ fillOpacity: options.fillOpacity }), delai);
+      }
+    };
+    for (const ville of villes) {
+      const proche = sujet.points.some((point) => Math.hypot(point.latitude - ville.latitude, point.longitude - ville.longitude) < 0.45);
+      poser(ville.latitude, ville.longitude, {
+        pane: PANES_CARTE.villes.nom,
+        radius: proche ? 6 : 4,
         fillColor: "#4A5568",
         fillOpacity: proche ? 0.95 : 0.22,
-      })
-        .bindTooltip(nomVilleAffiche(ville), { direction: "top" })
-        .addTo(groupe);
+        sien: proche,
+      }, nomVilleAffiche(ville));
     }
     for (const element of elements) {
       const sien = idsSujet.has(element.id);
-      L.circleMarker([element.latitude, element.longitude], {
+      poser(element.latitude, element.longitude, {
         pane: PANES_CARTE.elements.nom,
         radius: sien ? 8 : 5,
-        color: "#ffffff",
-        weight: 1,
         fillColor: element.elementType === "evenement" ? "#b5523b" : "#2f5d8a",
         fillOpacity: sien ? 0.95 : 0.18,
-      })
-        .bindTooltip(sansInterp(element.titre), { direction: "top" })
-        .addTo(groupe);
+        sien,
+      }, sansInterp(element.titre));
     }
     for (const point of sujet.points) {
       if (elements.some((element) => element.id === point.id)) continue;
-      L.circleMarker([point.latitude, point.longitude], {
+      poser(point.latitude, point.longitude, {
         pane: PANES_CARTE.elements.nom,
         radius: 8,
-        color: "#ffffff",
-        weight: 1,
         fillColor: point.genre === "evenement" ? "#b5523b" : "#2f5d8a",
         fillOpacity: 0.95,
-      })
-        .bindTooltip(sansInterp(point.titre), { direction: "top" })
-        .addTo(groupe);
+        sien: true,
+      }, sansInterp(point.titre));
     }
     const emprise = empriseRecit(sujet.points);
-    if (emprise.genre === "point") carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
-    else if (emprise.genre === "bornes") {
-      carte.fitBounds(
-        [
-          [emprise.sud, emprise.ouest],
-          [emprise.nord, emprise.est],
-        ],
-        { padding: [PADDING_RECIT, PADDING_RECIT], maxZoom: ZOOM_MAX_RECIT },
-      );
+    const duree = dureeVolRecit(mouvementReduit);
+    const anime = duree > 0 && !cadrageInitial.current;
+    cadrageInitial.current = false;
+    if (emprise.genre === "point") {
+      if (anime) carte.flyTo([emprise.latitude, emprise.longitude], emprise.zoom, { duration: duree });
+      else carte.setView([emprise.latitude, emprise.longitude], emprise.zoom);
+    } else if (emprise.genre === "bornes") {
+      const bornes: [[number, number], [number, number]] = [
+        [emprise.sud, emprise.ouest],
+        [emprise.nord, emprise.est],
+      ];
+      const options = { padding: [PADDING_RECIT, PADDING_RECIT] as [number, number], maxZoom: ZOOM_MAX_RECIT, duration: duree };
+      if (anime) carte.flyToBounds(bornes, options);
+      else carte.fitBounds(bornes, options);
     }
     window.setTimeout(() => carte.invalidateSize(), 50);
   }

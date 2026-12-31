@@ -10,6 +10,8 @@ import {
   libelleEtape,
   medianeAnnees,
   phrasesRecit,
+  delaiApparitionRecit,
+  dureeVolRecit,
 } from "./recit-theme.ts";
 
 test("l'année du récit prend le pivot, sinon la médiane, sinon le début du thème", () => {
@@ -49,4 +51,12 @@ test("les étapes avancent, reculent et se lisent depuis l'URL", () => {
   assert.deepEqual(phrasesRecit("Une phrase. Une deuxième. Une troisième."), ["Une phrase.", "Une deuxième."]);
   assert.ok(delaiLectureRecit("court") >= 10000);
   assert.ok(delaiLectureRecit("x".repeat(800)) <= 12000);
+});
+
+test("le vol et l'apparition des points s'annulent si le mouvement est réduit", () => {
+  assert.equal(dureeVolRecit(false), 1.8);
+  assert.equal(dureeVolRecit(true), 0);
+  assert.equal(delaiApparitionRecit(0, false), 0);
+  assert.equal(delaiApparitionRecit(3, false), 240);
+  assert.equal(delaiApparitionRecit(3, true), 0);
 });

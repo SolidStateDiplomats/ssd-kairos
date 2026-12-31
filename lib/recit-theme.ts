@@ -84,3 +84,14 @@ export function delaiLectureRecit(texte: string): number {
 export function libelleEtape(etape: number, total: number): string {
   return `Étape ${etape}/${total}`;
 }
+
+export const DUREE_VOL_RECIT_S = 1.8;
+
+export function dureeVolRecit(reduit: boolean): number {
+  return reduit ? 0 : DUREE_VOL_RECIT_S;
+}
+
+export function delaiApparitionRecit(index: number, reduit: boolean): number {
+  if (reduit) return 0;
+  return Math.min(900, index * 80);
+}
