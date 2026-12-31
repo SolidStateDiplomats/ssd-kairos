@@ -70,5 +70,6 @@ export function placerInfobulle(opts: {
   }
   left = Math.min(droite - largeur, Math.max(gauche, left));
   top = Math.min(bas - hauteur, Math.max(haut, top));
+  if (top + hauteur > bas) top = Math.max(haut, bas - hauteur);
   return { left, top };
 }

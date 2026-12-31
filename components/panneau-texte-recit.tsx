@@ -28,7 +28,7 @@ export function PanneauTexteRecit({
   visuelAlt: string | null;
   noms: readonly NomCitable[];
   onSurvol: (id: string | null) => void;
-  onNom: (nom: NomCitable) => void;
+  onNom: (nom: NomCitable, element: Element) => void;
   onInfobulle?: (ancre: AncreInfobulle | null) => void;
   compact?: boolean;
 }) {
@@ -111,7 +111,7 @@ export function PanneauTexteRecit({
                   onSurvol(null);
                   onInfobulle?.(null);
                 }}
-                onClick={() => onNom(segment.nom)}
+                onClick={(event) => onNom(segment.nom, event.currentTarget)}
               >
                 {segment.texte}
               </button>

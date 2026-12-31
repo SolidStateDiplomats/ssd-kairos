@@ -66,6 +66,10 @@ export function InfobulleScene({
   );
   const largeurMax = Math.min(LARGEUR_INFOBULLE_MAX, dispo);
   const largeurMin = Math.min(LARGEUR_INFOBULLE_MIN, largeurMax);
+  const hauteurMax = Math.max(
+    72,
+    window.innerHeight - (bornes?.haut ?? 0) - (bornes?.bas ?? 0) - 16,
+  );
   const interactive = Boolean(contenu.href);
   return (
     <div
@@ -77,6 +81,8 @@ export function InfobulleScene({
         width: "max-content",
         minWidth: largeurMin,
         maxWidth: largeurMax,
+        maxHeight: hauteurMax,
+        overflowY: "auto",
       }}
       data-infobulle-scene
       onPointerEnter={() => {

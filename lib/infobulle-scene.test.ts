@@ -24,6 +24,19 @@ test("si le haut manque, l'infobulle passe sous l'ancre sans sortir de l'écran"
   assert.ok(place.left + 200 <= 220);
 });
 
+test("sur mobile, l'infobulle reste au-dessus du tiroir", () => {
+  const place = placerInfobulle({
+    ancre: { left: 20, top: 560, right: 200, bottom: 620, width: 180, height: 60 },
+    taille: { width: 280, height: 110 },
+    vue: { width: 390, height: 844 },
+    bornes: { gauche: 0, droite: 0, haut: 48, bas: 396 },
+  });
+  assert.ok(place.top >= 56);
+  assert.ok(place.top + 110 <= 844 - 396);
+  assert.ok(place.left >= 8);
+  assert.ok(place.left + 280 <= 382);
+});
+
 test("l'infobulle reste hors des panneaux ouverts", () => {
   const place = placerInfobulle({
     ancre: { left: 20, top: 200, right: 40, bottom: 220, width: 20, height: 20 },

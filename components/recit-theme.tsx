@@ -290,7 +290,9 @@ function SceneRecit({
   const [largeurTexte, setLargeurTexte] = useState(0);
   const [texteOuvert, setTexteOuvert] = useState(true);
   const [mobile, setMobile] = useState(false);
+  const mobileRef = useRef(false);
   const [infobulle, setInfobulle] = useState<AncreInfobulle | null>(null);
+  const [basInfobulle, setBasInfobulle] = useState(8);
   const garderAnnee = useRef(false);
   const etapeCadree = useRef<number | null>(null);
   const panneauCadre = useRef(-1);
@@ -331,11 +333,46 @@ function SceneRecit({
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 767px)");
-    const sync = () => setMobile(media.matches);
+    const sync = () => {
+      mobileRef.current = media.matches;
+      setMobile(media.matches);
+    };
     sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    if (!mobile) {
+      setBasInfobulle(8);
+      return;
+    }
+    const mesurer = () => {
+      const tiroir = document.querySelector("[data-tiroir-mobile]");
+      if (!tiroir) {
+        setBasInfobulle(8);
+        return;
+      }
+      const haut = tiroir.getBoundingClientRect().top;
+      setBasInfobulle(Math.max(8, Math.round(window.innerHeight - haut + 8)));
+    };
+    mesurer();
+    window.addEventListener("resize", mesurer);
+    return () => window.removeEventListener("resize", mesurer);
+  }, [mobile, planMobile]);
+
+  useEffect(() => {
+    if (!mobile || !infobulle) return;
+    function fermerAilleurs(event: PointerEvent) {
+      const cible = event.target;
+      if (!(cible instanceof Element)) return;
+      if (cible.closest("[data-infobulle-scene]")) return;
+      setSurvolId(null);
+      setInfobulle(null);
+    }
+    document.addEventListener("pointerdown", fermerAilleurs, true);
+    return () => document.removeEventListener("pointerdown", fermerAilleurs, true);
+  }, [mobile, infobulle]);
 
   useEffect(() => {
     const panneau = document.querySelector("[data-panneau-recit]");
@@ -471,6 +508,11 @@ function SceneRecit({
       if (actif) marqueur.bringToFront();
     }
   }, [survolId]);
+
+  function poserInfobulle(ancre: AncreInfobulle | null) {
+    if (mobileRef.current && ancre == null) return;
+    setInfobulle(ancre);
+  }
 
   function montrerResume(element: Element, resume: ResumeScene, curseur?: { x: number; y: number }) {
     if (resume.id) setSurvolId(resume.id);
@@ -627,6 +669,7 @@ function SceneRecit({
           const props = proprietes(feature);
           const nom = nomAffiche(props);
           layer.on("mouseover", (event: { originalEvent?: MouseEvent }) => {
+            if (mobileRef.current) return;
             const souris = event.originalEvent;
             const cible = ("getElement" in layer ? (layer as { getElement?: () => Element | undefined }).getElement?.() : null) ?? carteRef.current;
             if (!cible) return;
@@ -634,7 +677,10 @@ function SceneRecit({
               ancreDepuisElement(cible, nom, souris ? { x: souris.clientX, y: souris.clientY } : undefined),
             );
           });
-          layer.on("mouseout", () => setInfobulle(null));
+          layer.on("mouseout", () => {
+            if (mobileRef.current) return;
+            setInfobulle(null);
+          });
         },
       }).addTo(prochain);
     }
@@ -657,13 +703,14 @@ function SceneRecit({
       })
         .addTo(prochain);
       marqueur.on("mouseover", (event: { originalEvent?: MouseEvent }) => {
+        if (mobileRef.current) return;
         const souris = event.originalEvent;
         const cible = marqueur.getElement?.() ?? carteRef.current;
         if (!cible) return;
         montrerResume(cible, fichePoint, souris ? { x: souris.clientX, y: souris.clientY } : undefined);
       });
       marqueur.on("mouseout", () => {
-        if (infobulleTenue.current) return;
+        if (mobileRef.current || infobulleTenue.current) return;
         setSurvolId(null);
         setInfobulle(null);
       });
@@ -887,7 +934,7 @@ function SceneRecit({
                 }}
                 onMouseLeave={() => {
                   setPuceOuverte((actuel) => (actuel === cle ? null : actuel));
-                  setInfobulle(null);
+                  if (!mobileRef.current) setInfobulle(null);
                 }}
                 onClick={() => setPuceOuverte((actuel) => (actuel === cle ? null : cle))}
               >
@@ -962,11 +1009,22 @@ function SceneRecit({
     return noms;
   }, [acteurs, evenements, courante.id]);
 
-  function ouvrirNom(nom: NomCitable) {
+  function ouvrirNom(nom: NomCitable, element: Element) {
     recentrerSiPrecis(nom.latitude, nom.longitude, nom.approximatif === true);
     if (nom.genre === "evenement") setEvenementActif(nom.id);
     setSurvolId(nom.id);
     setAppuiResume(nom.id);
+    montrerResume(element, {
+      id: nom.id,
+      titre: nom.titre,
+      type: nom.type ?? nom.genre,
+      date: nom.date ?? null,
+      description: nom.description ?? null,
+      href: nom.genre === "evenement" ? `/evenements/${nom.id}` : `/entites/${nom.id}`,
+      latitude: nom.latitude,
+      longitude: nom.longitude,
+      approximatif: nom.approximatif === true,
+    });
     onEtat((courant) => ({ ...courant, lecture: false }));
   }
 
@@ -999,7 +1057,7 @@ function SceneRecit({
           mobile,
           reduit,
           evenementActif,
-          onInfobulle: setInfobulle,
+          onInfobulle: poserInfobulle,
         });
       });
     };
@@ -1117,7 +1175,7 @@ function SceneRecit({
           onEtape(numero);
           onEtat((courant) => ({ ...courant, etape: numero, annee: snapshot, lecture: false, debutEtapeMs: Date.now() }));
         }}
-        onInfobulle={setInfobulle}
+        onInfobulle={poserInfobulle}
       />
     );
   }
@@ -1247,7 +1305,7 @@ function SceneRecit({
             noms={nomsSujet}
             onSurvol={setSurvolId}
             onNom={ouvrirNom}
-            onInfobulle={setInfobulle}
+            onInfobulle={poserInfobulle}
           />
         </aside>
       ) : (
@@ -1299,7 +1357,7 @@ function SceneRecit({
             onActeur={ouvrirActeur}
             onEvenement={ouvrirEvenement}
             onNoeudCause={ouvrirNoeudCause}
-            onInfobulle={setInfobulle}
+            onInfobulle={poserInfobulle}
           />
         </div>
       ) : null}
@@ -1350,15 +1408,15 @@ function SceneRecit({
             noms={nomsSujet}
             onSurvol={setSurvolId}
             onNom={ouvrirNom}
-            onInfobulle={setInfobulle}
+            onInfobulle={poserInfobulle}
             compact
           />
         ) : planMobile === "acteurs" ? (
-          <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} onInfobulle={setInfobulle} />
+          <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} onInfobulle={poserInfobulle} />
         ) : planMobile === "evenements" ? (
-          <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} onSurvol={setSurvolId} onInfobulle={setInfobulle} />
+          <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} onSurvol={setSurvolId} onInfobulle={poserInfobulle} />
         ) : (
-          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} onSurvol={setSurvolId} onInfobulle={setInfobulle} />
+          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} onSurvol={setSurvolId} onInfobulle={poserInfobulle} />
         )}
         <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
@@ -1377,8 +1435,8 @@ function SceneRecit({
         bornes={{
           gauche: largeurTexte,
           droite: largeurPanneau,
-          haut: 8,
-          bas: mobile ? 280 : 8,
+          haut: mobile ? 48 : 8,
+          bas: mobile ? basInfobulle : 8,
         }}
         onGarder={() => {
           infobulleTenue.current = true;
