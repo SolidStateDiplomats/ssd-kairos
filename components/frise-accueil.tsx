@@ -26,6 +26,7 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
   const [placee, setPlacee] = useState(false);
   const glisse = useRef({ actif: false, x: 0, y: 0, scroll: 0, deplace: false, horizontal: false });
   const [infobulle, setInfobulle] = useState<{ id: string; x: number; y: number } | null>(null);
+  const apercu = useRef<string | null>(null);
   const anneeCourante = new Date().getFullYear();
   const echelle = echelleFriseAccueil(
     barres.map((barre) => ({ debut: barre.debut, fin: barre.fin })),
@@ -206,6 +207,10 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
                     top: `${1.45 + pose.ligne * 2.05}rem`,
                     background: COULEUR_ENTITE,
                   }}
+                  onMouseEnter={(event) => {
+                    const box = event.currentTarget.getBoundingClientRect();
+                    setInfobulle({ id: barre.id, x: box.left, y: box.top });
+                  }}
                   onPointerEnter={(event) => {
                     if (event.pointerType !== "mouse") return;
                     const box = event.currentTarget.getBoundingClientRect();
@@ -226,9 +231,10 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
                       return;
                     }
                     const mobile = window.matchMedia("(pointer: coarse), (max-width: 700px)").matches;
-                    if (mobile && infobulle?.id !== barre.id) {
+                    if (mobile && apercu.current !== barre.id) {
                       event.preventDefault();
                       const box = event.currentTarget.getBoundingClientRect();
+                      apercu.current = barre.id;
                       setInfobulle({ id: barre.id, x: box.left, y: box.top });
                     }
                   }}
@@ -246,7 +252,7 @@ export function FriseAccueil({ barres }: { barres: readonly ElementPose[] }) {
         <div
           role="tooltip"
           data-infobulle-frise
-          className="pointer-events-none fixed z-[80] w-72 rounded-xl border border-ligne bg-papier p-2 text-xs text-encre shadow-md"
+          className="pointer-events-none fixed z-[3000] w-72 rounded-xl border border-ligne bg-papier p-2 text-xs text-encre shadow-md"
           style={{ left: Math.min(infobulle.x, window.innerWidth - 300), top: Math.max(8, infobulle.y - 72) }}
         >
           <p className="font-medium">{sansInterp(barres.find((barre) => barre.id === infobulle.id)?.titre ?? "")}</p>
