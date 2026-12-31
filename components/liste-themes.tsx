@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { lireSujetsLus, progressionTheme } from "@/lib/suivi-lecture";
 import { FiltresRepliables } from "@/components/filtres-repliables";
-import { Frise } from "@/components/frise";
+import { FriseAccueil as FriseThemes } from "@/components/frise-accueil";
 import { nomVisible } from "@/lib/affichage";
 import { dateAffichee } from "@/lib/annees";
 import { altVisuel, libelleEpoque } from "@/lib/fiches";
@@ -190,12 +190,7 @@ function FriseAccueil({ themes }: { themes: readonly ThemeListe[] }) {
   if (bandes.length === 0) return null;
   return (
     <div className="mt-6">
-      <Frise
-        debut={Math.min(...bandes.map((bande) => bande.debut))}
-        fin={Math.max(...bandes.map((bande) => bande.fin))}
-        barres={bandes}
-        titreBarres="Thèmes"
-      />
+      <FriseThemes barres={bandes} />
     </div>
   );
 }
