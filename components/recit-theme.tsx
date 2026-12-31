@@ -11,6 +11,7 @@ import { PANES_CARTE, poserPanesCarte } from "@/lib/panes-carte";
 import {
   PADDING_RECIT,
   ZOOM_MAX_RECIT,
+  ZOOM_NATIF_RELIEF,
   delaiApparitionRecit,
   delaiLectureRecit,
   dureeVolRecit,
@@ -18,6 +19,7 @@ import {
   etapeDepuisUrl,
   etapeSuivante,
   libelleEtape,
+  zoomRecentrageEvenement,
   type PointRecit,
 } from "@/lib/recit-theme";
 import {
@@ -308,14 +310,15 @@ function SceneRecit({
     let detruit = false;
     void chargerLeaflet().then((L) => {
       if (detruit || mapRef.current) return;
-      const carte = L.map(element, { attributionControl: true, zoomControl: false, preferCanvas: false });
+      const carte = L.map(element, { attributionControl: true, zoomControl: false, preferCanvas: false, maxZoom: ZOOM_NATIF_RELIEF });
       L.control.zoom({ position: "bottomright" }).addTo(carte);
       carte.attributionControl?.setPrefix(false);
       poserPanesCarte(carte);
       poserPaneFleches(carte as never);
       L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
         attribution: "© Esri, USGS, NOAA",
-        maxZoom: 12,
+        maxZoom: ZOOM_NATIF_RELIEF,
+        maxNativeZoom: ZOOM_NATIF_RELIEF,
       }).addTo(carte);
       carte.setView([20, 20], 2);
       couchesRef.current = L.layerGroup().addTo(carte);
@@ -798,10 +801,15 @@ function SceneRecit({
     });
   }
 
-  function ouvrirEvenement(evenement: EvenementFenetre) {
+  function recentrerEvenement(latitude: number, longitude: number) {
     const carte = mapRef.current;
-    if (carte && evenement.latitude != null && evenement.longitude != null) {
-      carte.flyTo([evenement.latitude, evenement.longitude], Math.max(carte.getZoom(), 6), { duration: reduit ? 0 : 0.6 });
+    if (!carte) return;
+    carte.setView([latitude, longitude], zoomRecentrageEvenement(), { animate: false });
+  }
+
+  function ouvrirEvenement(evenement: EvenementFenetre) {
+    if (evenement.latitude != null && evenement.longitude != null) {
+      recentrerEvenement(evenement.latitude, evenement.longitude);
     }
     setEvenementActif(evenement.id);
     ouvrirFiche({
@@ -813,9 +821,8 @@ function SceneRecit({
   }
 
   function ouvrirNoeudCause(noeud: NoeudCause) {
-    const carte = mapRef.current;
-    if (carte && noeud.latitude != null && noeud.longitude != null) {
-      carte.flyTo([noeud.latitude, noeud.longitude], Math.max(carte.getZoom(), 6), { duration: reduit ? 0 : 0.6 });
+    if (noeud.latitude != null && noeud.longitude != null) {
+      recentrerEvenement(noeud.latitude, noeud.longitude);
     }
     setEvenementActif(noeud.id);
     ouvrirFiche({

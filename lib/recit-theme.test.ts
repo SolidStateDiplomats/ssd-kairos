@@ -12,6 +12,9 @@ import {
   phrasesRecit,
   delaiApparitionRecit,
   dureeVolRecit,
+  zoomRecentrageEvenement,
+  ZOOM_NATIF_RELIEF,
+  ZOOM_POINT_RECIT,
 } from "./recit-theme.ts";
 
 test("l'année du récit prend le pivot, sinon la médiane, sinon le début du thème", () => {
@@ -51,6 +54,11 @@ test("les étapes avancent, reculent et se lisent depuis l'URL", () => {
   assert.deepEqual(phrasesRecit("Une phrase. Une deuxième. Une troisième."), ["Une phrase.", "Une deuxième."]);
   assert.ok(delaiLectureRecit("court") >= 10000);
   assert.ok(delaiLectureRecit("x".repeat(800)) <= 12000);
+});
+
+test("le recentrage d'un événement reste au zoom d'étape, sans dépasser le fond natif", () => {
+  assert.equal(zoomRecentrageEvenement(), ZOOM_POINT_RECIT);
+  assert.equal(zoomRecentrageEvenement() <= ZOOM_NATIF_RELIEF, true);
 });
 
 test("le vol et l'apparition des points s'annulent si le mouvement est réduit", () => {

@@ -2,7 +2,12 @@ import { sansInterp } from "./interp.ts";
 
 export const ZOOM_POINT_RECIT = 6;
 export const ZOOM_MAX_RECIT = 6;
+export const ZOOM_NATIF_RELIEF = 13;
 export const PADDING_RECIT = 48;
+
+export function zoomRecentrageEvenement(): number {
+  return Math.min(ZOOM_POINT_RECIT, ZOOM_NATIF_RELIEF);
+}
 
 export type PointRecit = {
   latitude: number;
