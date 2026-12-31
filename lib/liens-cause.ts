@@ -236,36 +236,80 @@ export function titreNoeudCourt(titre: string): string {
 
 export type NoeudReseauLibelle = NoeudCause & { libelleDessus: boolean };
 
-export function placerReseauLibelle(noeuds: readonly NoeudCause[]): {
+export function placerReseauLibelle(
+  noeuds: readonly NoeudCause[],
+  largeurMax?: number,
+): {
   noeuds: NoeudReseauLibelle[];
   largeur: number;
   hauteur: number;
 } {
-  const colonne = 148;
-  const rangHauteur = 74;
-  const margeX = 80;
-  const margeHaut = 54;
-  const margeBas = 54;
+  const margeX = largeurMax != null ? 52 : 80;
+  const margeHaut = 28;
+  const margeBas = 56;
+  const rangHauteur = 78;
+  const bandeEcart = 18;
   const annees = [...new Set(noeuds.map((noeud) => noeud.annee ?? 0))].sort((a, b) => a - b);
   const piles = new Map<number, number>();
-  let maxRang = 0;
+  for (const noeud of noeuds) {
+    const annee = noeud.annee ?? 0;
+    piles.set(annee, (piles.get(annee) ?? 0) + 1);
+  }
+  const maxPile = Math.max(1, ...piles.values(), 1);
+  const minColonne = 92;
+  const colonnePreferee = 148;
+  const dispo = largeurMax != null && Number.isFinite(largeurMax) ? Math.max(160, largeurMax) : null;
+  const colonnesMax = dispo == null ? Math.max(1, annees.length) : Math.max(1, Math.floor((dispo - 8) / minColonne));
+  const colonnesParBande = Math.max(1, Math.min(Math.max(1, annees.length), colonnesMax));
+  const colonne =
+    dispo == null
+      ? colonnePreferee
+      : Math.max(minColonne, Math.min(colonnePreferee, (dispo - 8) / colonnesParBande));
+  const bandes = Math.max(1, Math.ceil(Math.max(1, annees.length) / colonnesParBande));
+  const hauteurBande = margeHaut + Math.max(0, maxPile - 1) * rangHauteur + margeBas;
   const places = noeuds.map((noeud) => {
     const annee = noeud.annee ?? 0;
-    const rang = piles.get(annee) ?? 0;
-    piles.set(annee, rang + 1);
-    maxRang = Math.max(maxRang, rang);
     const index = Math.max(0, annees.indexOf(annee));
+    const bande = Math.floor(index / colonnesParBande);
+    const colonneIndex = index % colonnesParBande;
+    const rangDansAnnee = noeuds
+      .filter((autre) => (autre.annee ?? 0) === annee)
+      .sort((a, b) => a.titre.localeCompare(b.titre, "fr") || a.id.localeCompare(b.id))
+      .findIndex((autre) => autre.id === noeud.id);
     return {
       ...noeud,
-      x: margeX + index * colonne,
-      y: margeHaut + rang * rangHauteur,
-      libelleDessus: index % 2 === 1,
+      x: colonne / 2 + colonneIndex * colonne,
+      y: bande * (hauteurBande + bandeEcart) + margeHaut + Math.max(0, rangDansAnnee) * rangHauteur,
+      libelleDessus: false,
     };
   });
+  const largeur = Math.max(168, colonnesParBande * colonne);
   return {
     noeuds: places,
-    largeur: Math.max(168, margeX * 2 + Math.max(0, annees.length - 1) * colonne),
-    hauteur: margeHaut + maxRang * rangHauteur + margeBas,
+    largeur: dispo == null ? Math.max(168, margeX * 2 + Math.max(0, annees.length - 1) * colonnePreferee) : Math.min(dispo, Math.max(largeur, dispo)),
+    hauteur: bandes * hauteurBande + Math.max(0, bandes - 1) * bandeEcart,
+  };
+}
+
+export function placerReseauVertical(noeuds: readonly NoeudCause[]): {
+  noeuds: NoeudReseauLibelle[];
+  largeur: number;
+  hauteur: number;
+} {
+  const tries = [...noeuds].sort(
+    (a, b) => (a.annee ?? 0) - (b.annee ?? 0) || a.titre.localeCompare(b.titre, "fr") || a.id.localeCompare(b.id),
+  );
+  const ligne = 54;
+  const places = tries.map((noeud, index) => ({
+    ...noeud,
+    x: 18,
+    y: 22 + index * ligne,
+    libelleDessus: false,
+  }));
+  return {
+    noeuds: places,
+    largeur: 280,
+    hauteur: Math.max(72, 16 + tries.length * ligne),
   };
 }
 

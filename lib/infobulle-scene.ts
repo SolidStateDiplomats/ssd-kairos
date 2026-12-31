@@ -9,6 +9,8 @@ export type ContenuInfobulle = {
   mention?: string | null;
   phrase?: string | null;
   sens?: string | null;
+  href?: string | null;
+  lien?: string | null;
 };
 
 export type BornesInfobulle = {

@@ -41,6 +41,21 @@ html {
   height: 100%;
 }
 
+html.scene-recit-ouverte,
+html.scene-recit-ouverte body,
+html.scene-recit-ouverte main,
+html.scene-recit-ouverte article {
+  overflow: hidden !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+}
+
+html.scene-recit-ouverte body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+}
+
 html.texte-grand {
   font-size: 112.5%;
 }

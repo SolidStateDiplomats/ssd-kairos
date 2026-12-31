@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   acteursDepuis,
   acteursFenetre,
+  positionPrecise,
   constellation,
   couvreAnnee,
   dansEmprise,
@@ -112,4 +113,11 @@ test("la constellation n'apparaît que si deux liens tiennent entre les acteurs 
   assert.equal(graphe?.noeuds.length, 2);
   assert.equal(graphe?.aretes.length, 2);
   assert.equal(constellation(acteurs, liens.slice(0, 1), "s1"), null);
+});
+
+test("une position n'est précise que si les coordonnées existent et ne sont pas approximatives", () => {
+  assert.deepEqual(positionPrecise(49.61, 6.13, false), { latitude: 49.61, longitude: 6.13 });
+  assert.equal(positionPrecise(49.61, 6.13, true), null);
+  assert.equal(positionPrecise(null, 6.13, false), null);
+  assert.equal(positionPrecise(49.61, null, false), null);
 });

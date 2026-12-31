@@ -6,6 +6,8 @@ export type NomCitable = {
   longitude: number | null;
   date: string | null;
   description: string | null;
+  type?: string | null;
+  approximatif?: boolean;
 };
 
 export type SegmentTexte =

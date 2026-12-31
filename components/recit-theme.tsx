@@ -46,6 +46,7 @@ import {
   acteursFenetre,
   evenementAttenue,
   evenementsFenetre,
+  positionPrecise,
   type ActeurRecit,
   type EmpriseFenetre,
   type EvenementFenetre,
@@ -63,6 +64,7 @@ import { idsDepuisFeatures, signatureCouche } from "@/lib/couches-recit";
 import { InfobulleScene, ancreDepuisElement, type AncreInfobulle } from "@/components/infobulle-scene";
 import { PanneauTexteRecit } from "@/components/panneau-texte-recit";
 import type { NomCitable } from "@/lib/noms-dans-texte";
+import { contenuResume } from "@/lib/resume-scene";
 
 export type EtapeRecit = {
   id: string;
@@ -80,11 +82,16 @@ export type EtapeRecit = {
   points: Array<PointRecit & { id: string; titre: string; genre: "entite" | "evenement"; date: string | null }>;
 };
 
-type FicheScene = {
+type ResumeScene = {
+  id?: string;
   titre: string;
+  type: string | null;
   date: string | null;
   description: string | null;
   href: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  approximatif: boolean;
 };
 
 export function RecitTheme({
@@ -258,8 +265,9 @@ function SceneRecit({
   const premierCadrage = useRef(true);
   const [pret, setPret] = useState(false);
   const [reduit, setReduit] = useState(false);
-  const [fiche, setFiche] = useState<FicheScene | null>(null);
   const [detail, setDetail] = useState(false);
+  const [appuiResume, setAppuiResume] = useState<string | null>(null);
+  const infobulleTenue = useRef(false);
   const [reprise, setReprise] = useState(0);
   const [detailsMacro, setDetailsMacro] = useState(false);
   const [puceOuverte, setPuceOuverte] = useState<string | null>(null);
@@ -295,6 +303,21 @@ function SceneRecit({
     sync();
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const overflowHtml = html.style.overflow;
+    const overflowBody = body.style.overflow;
+    html.classList.add("scene-recit-ouverte");
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.classList.remove("scene-recit-ouverte");
+      html.style.overflow = overflowHtml;
+      body.style.overflow = overflowBody;
+    };
   }, []);
 
   const courante = etapes[etat.etape - 1] ?? etapes[0]!;
@@ -449,9 +472,28 @@ function SceneRecit({
     }
   }, [survolId]);
 
-  function ouvrirFiche(suivante: FicheScene) {
-    setFiche(suivante);
-    onEtat((courant) => ({ ...courant, lecture: false }));
+  function montrerResume(element: Element, resume: ResumeScene, curseur?: { x: number; y: number }) {
+    if (resume.id) setSurvolId(resume.id);
+    setInfobulle(
+      ancreDepuisElement(
+        element,
+        resume.titre,
+        curseur,
+        contenuResume({
+          titre: resume.titre,
+          type: resume.type,
+          date: resume.date,
+          phrase: resume.description,
+          href: resume.href,
+        }),
+      ),
+    );
+  }
+
+  function recentrerSiPrecis(latitude: number | null, longitude: number | null, approximatif: boolean) {
+    const precise = positionPrecise(latitude, longitude, approximatif);
+    if (!precise) return;
+    recentrerEvenement(precise.latitude, precise.longitude);
   }
 
   function retourArriere() {
@@ -466,8 +508,7 @@ function SceneRecit({
   useEffect(() => {
     function surTouche(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (fiche) setFiche(null);
-        else if (detail) setDetail(false);
+        if (detail) setDetail(false);
         else onQuitter();
         return;
       }
@@ -484,11 +525,11 @@ function SceneRecit({
     }
     window.addEventListener("keydown", surTouche);
     return () => window.removeEventListener("keydown", surTouche);
-  }, [etat.etape, etat.debutEtapeMs, total, fiche, detail, onEtape, onQuitter, onEtat]);
+  }, [etat.etape, etat.debutEtapeMs, total, detail, onEtape, onQuitter, onEtat]);
 
   const lectureEnAttente = etat.lecture && (mobile ? planMobile === "texte" : texteOuvert);
   useEffect(() => {
-    if (!etat.lecture || fiche || detail || glisseFrise || lectureEnAttente) return;
+    if (!etat.lecture || detail || glisseFrise || lectureEnAttente) return;
     if (etat.etape >= total) {
       onEtat((courant) => ({ ...courant, lecture: false }));
       return;
@@ -496,7 +537,7 @@ function SceneRecit({
     const delai = delaiSelonVitesse(delaiLectureRecit(texteLu), etat.vitesse);
     const id = window.setTimeout(() => allerEtape(etapeSuivante(etat.etape, total)), delai);
     return () => window.clearTimeout(id);
-  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, fiche, detail, glisseFrise, lectureEnAttente, onEtape, onEtat, reprise]);
+  }, [etat.lecture, etat.etape, etat.vitesse, etat.debutEtapeMs, total, texteLu, detail, glisseFrise, lectureEnAttente, onEtape, onEtat, reprise]);
 
   function allerEtape(numero: number) {
     garderAnnee.current = false;
@@ -603,7 +644,7 @@ function SceneRecit({
       lat: number,
       lng: number,
       options: { pane: string; radius: number; fillColor: string; fillOpacity: number; sien: boolean; id?: string },
-      fichePoint: FicheScene,
+      fichePoint: ResumeScene,
     ) => {
       const nouveau = Boolean(options.id && !idsPointsConnus.current.has(options.id));
       const marqueur = L.circleMarker([lat, lng], {
@@ -619,14 +660,21 @@ function SceneRecit({
         const souris = event.originalEvent;
         const cible = marqueur.getElement?.() ?? carteRef.current;
         if (!cible) return;
-        setInfobulle(
-          ancreDepuisElement(cible, fichePoint.titre, souris ? { x: souris.clientX, y: souris.clientY } : undefined),
-        );
+        montrerResume(cible, fichePoint, souris ? { x: souris.clientX, y: souris.clientY } : undefined);
       });
-      marqueur.on("mouseout", () => setInfobulle(null));
-      marqueur.on("click", () => {
+      marqueur.on("mouseout", () => {
+        if (infobulleTenue.current) return;
+        setSurvolId(null);
+        setInfobulle(null);
+      });
+      marqueur.on("click", (event: { originalEvent?: MouseEvent }) => {
+        const souris = event.originalEvent;
+        const cible = marqueur.getElement?.() ?? carteRef.current;
         setEvenementActif(fichePoint.href?.startsWith("/evenements/") ? (options.id ?? null) : null);
-        ouvrirFiche(fichePoint);
+        recentrerSiPrecis(fichePoint.latitude, fichePoint.longitude, fichePoint.approximatif);
+        if (cible) montrerResume(cible, fichePoint, souris ? { x: souris.clientX, y: souris.clientY } : undefined);
+        if (fichePoint.id) setAppuiResume(fichePoint.id);
+        onEtat((courant) => ({ ...courant, lecture: false }));
       });
       if (options.id) {
         marqueursSuivants.set(options.id, marqueur);
@@ -652,13 +700,21 @@ function SceneRecit({
           id: ville.id,
         },
         {
+          id: ville.id,
           titre: nomVilleAffiche(ville),
+          type: "lieu",
           date: ville.dateLibelle,
           description: ville.descriptionCourte,
           href: `/entites/${ville.id}`,
+          latitude: ville.latitude,
+          longitude: ville.longitude,
+          approximatif: false,
         },
       );
     }
+    const approximatifDe = (id: string) =>
+      acteurs.find((acteur) => acteur.id === id)?.approximatif === true ||
+      evenements.find((evenement) => evenement.id === id)?.approximatif === true;
     for (const element of elements) {
       const sien = idsSujet.has(element.id);
       const attenue = element.elementType === "evenement" && evenementAttenue(element.tags, tagsFiltre);
@@ -674,10 +730,15 @@ function SceneRecit({
           id: element.id,
         },
         {
+          id: element.id,
           titre: sansInterp(element.titre),
+          type: element.elementType === "evenement" ? "evenement" : (element.entiteType ?? "entite"),
           date: element.dateLibelle,
           description: element.descriptionCourte,
           href: element.elementType === "evenement" ? `/evenements/${element.id}` : `/entites/${element.id}`,
+          latitude: element.latitude,
+          longitude: element.longitude,
+          approximatif: approximatifDe(element.id),
         },
       );
     }
@@ -695,10 +756,15 @@ function SceneRecit({
           id: point.id,
         },
         {
+          id: point.id,
           titre: sansInterp(point.titre),
+          type: point.genre,
           date: point.date,
           description: null,
           href: point.genre === "evenement" ? `/evenements/${point.id}` : `/entites/${point.id}`,
+          latitude: point.latitude,
+          longitude: point.longitude,
+          approximatif: approximatifDe(point.id),
         },
       );
     }
@@ -875,6 +941,8 @@ function SceneRecit({
         longitude: acteur.longitude,
         date: acteur.date,
         description: acteur.role,
+        type: acteur.type,
+        approximatif: acteur.approximatif,
       });
     }
     for (const evenement of evenements) {
@@ -887,20 +955,19 @@ function SceneRecit({
         longitude: evenement.longitude,
         date: evenement.date,
         description: evenement.description,
+        type: "evenement",
+        approximatif: evenement.approximatif,
       });
     }
     return noms;
   }, [acteurs, evenements, courante.id]);
 
   function ouvrirNom(nom: NomCitable) {
-    if (nom.latitude != null && nom.longitude != null) recentrerEvenement(nom.latitude, nom.longitude);
+    recentrerSiPrecis(nom.latitude, nom.longitude, nom.approximatif === true);
     if (nom.genre === "evenement") setEvenementActif(nom.id);
-    ouvrirFiche({
-      titre: sansInterp(nom.titre),
-      date: nom.date,
-      description: nom.description,
-      href: nom.genre === "evenement" ? `/evenements/${nom.id}` : `/entites/${nom.id}`,
-    });
+    setSurvolId(nom.id);
+    setAppuiResume(nom.id);
+    onEtat((courant) => ({ ...courant, lecture: false }));
   }
 
   const liensSujet = useMemo(() => {
@@ -947,12 +1014,24 @@ function SceneRecit({
   }, [pret, flechesVisibles, liensSujet, themeId, titresThemes, mobile, reduit, evenementActif, etat.etape]);
 
   function ouvrirActeur(acteur: ActeurRecit) {
-    ouvrirFiche({
-      titre: sansInterp(acteur.titre),
-      date: acteur.date,
-      description: acteur.role,
-      href: `/entites/${acteur.id}`,
-    });
+    recentrerSiPrecis(acteur.latitude, acteur.longitude, acteur.approximatif);
+    setSurvolId(acteur.id);
+    setAppuiResume(acteur.id);
+    const cible = document.querySelector(`[data-acteur="${acteur.id}"]`);
+    if (cible) {
+      montrerResume(cible, {
+        id: acteur.id,
+        titre: sansInterp(acteur.titre),
+        type: acteur.type,
+        date: acteur.date,
+        description: acteur.role,
+        href: `/entites/${acteur.id}`,
+        latitude: acteur.latitude,
+        longitude: acteur.longitude,
+        approximatif: acteur.approximatif,
+      });
+    }
+    onEtat((courant) => ({ ...courant, lecture: false }));
   }
 
   function recentrerEvenement(latitude: number, longitude: number) {
@@ -962,29 +1041,51 @@ function SceneRecit({
   }
 
   function ouvrirEvenement(evenement: EvenementFenetre) {
-    if (evenement.latitude != null && evenement.longitude != null) {
-      recentrerEvenement(evenement.latitude, evenement.longitude);
-    }
+    recentrerSiPrecis(evenement.latitude, evenement.longitude, evenement.approximatif);
     setEvenementActif(evenement.id);
-    ouvrirFiche({
-      titre: sansInterp(evenement.titre),
-      date: evenement.date,
-      description: evenement.description,
-      href: `/evenements/${evenement.id}`,
-    });
+    setSurvolId(evenement.id);
+    setAppuiResume(evenement.id);
+    const cible = document.querySelector(`[data-evenement="${evenement.id}"]`);
+    if (cible) {
+      montrerResume(cible, {
+        id: evenement.id,
+        titre: sansInterp(evenement.titre),
+        type: "evenement",
+        date: evenement.date,
+        description: evenement.description,
+        href: `/evenements/${evenement.id}`,
+        latitude: evenement.latitude,
+        longitude: evenement.longitude,
+        approximatif: evenement.approximatif,
+      });
+    }
+    onEtat((courant) => ({ ...courant, lecture: false }));
   }
 
   function ouvrirNoeudCause(noeud: NoeudCause) {
-    if (noeud.latitude != null && noeud.longitude != null) {
-      recentrerEvenement(noeud.latitude, noeud.longitude);
-    }
+    recentrerSiPrecis(
+      noeud.latitude,
+      noeud.longitude,
+      evenements.find((evenement) => evenement.id === noeud.id)?.approximatif === true,
+    );
     setEvenementActif(noeud.id);
-    ouvrirFiche({
-      titre: sansInterp(noeud.titre),
-      date: noeud.annee != null ? String(noeud.annee) : null,
-      description: null,
-      href: `/evenements/${noeud.id}`,
-    });
+    setSurvolId(noeud.id);
+    setAppuiResume(noeud.id);
+    const cible = document.querySelector(`[data-noeud-cause="${noeud.id}"]`);
+    if (cible) {
+      montrerResume(cible, {
+        id: noeud.id,
+        titre: sansInterp(noeud.titre),
+        type: "evenement",
+        date: noeud.annee != null ? String(noeud.annee) : null,
+        description: null,
+        href: `/evenements/${noeud.id}`,
+        latitude: noeud.latitude,
+        longitude: noeud.longitude,
+        approximatif: evenements.find((evenement) => evenement.id === noeud.id)?.approximatif === true,
+      });
+    }
+    onEtat((courant) => ({ ...courant, lecture: false }));
   }
   function friseWhen(compacte: boolean) {
     if (!periode || reperes.length === 0) return null;
@@ -1021,11 +1122,21 @@ function SceneRecit({
     );
   }
 
+  const friseBureau = friseWhen(false);
+
   return (
-    <div className="fixed inset-0 z-[2200] h-[100dvh] bg-encre text-white" role="dialog" aria-modal="true" aria-label="Récit du thème" data-scene-recit>
+    <div
+      className="fixed inset-0 z-[2200] flex h-[100dvh] flex-col overflow-hidden bg-encre text-white"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Récit du thème"
+      data-scene-recit
+      data-appui-resume={appuiResume ?? ""}
+    >
+      <div className="relative min-h-0 flex-1">
       <div
         ref={carteRef}
-        className="scene-recit-carte absolute inset-x-0 top-0 h-full max-md:h-[54dvh]"
+        className="scene-recit-carte absolute inset-0 h-full max-md:h-[54dvh]"
         data-panneau={onglet ? (elargi ? "elargi" : "ouvert") : undefined}
         data-texte={!mobile && texteOuvert ? "ouvert" : undefined}
         data-tiroir={mobile ? planMobile : undefined}
@@ -1035,13 +1146,15 @@ function SceneRecit({
       <style>{`
         .scene-recit-carte { height: 100%; }
         .scene-recit-carte .leaflet-bottom { bottom: 0.35rem; }
+        @media (min-width: 768px) {
+          .scene-recit-carte .leaflet-bottom { bottom: 17rem; }
+        }
         @media (max-width: 767px) {
           .scene-recit-carte { height: 54dvh !important; }
           .scene-recit-carte[data-tiroir="texte"] { height: 28dvh !important; }
         }
         .scene-recit-carte .leaflet-bottom.leaflet-right { right: 0.35rem; }
         @media (min-width: 768px) {
-          .scene-recit-carte .leaflet-bottom { bottom: 12.5rem; }
           .scene-recit-carte[data-panneau="ouvert"] .leaflet-bottom.leaflet-right { right: calc(20rem + 0.85rem); }
           .scene-recit-carte[data-panneau="elargi"] .leaflet-bottom.leaflet-right { right: calc(28rem + 0.85rem); }
           .scene-recit-carte[data-texte="ouvert"] .leaflet-bottom.leaflet-left { left: calc(25rem + 0.35rem); }
@@ -1090,17 +1203,17 @@ function SceneRecit({
         </button>
       </div>
       <div
-        className="pointer-events-none absolute bottom-0 z-[2290] hidden h-[46vh] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[2290] hidden h-[42%] bg-gradient-to-t from-black/70 via-black/40 to-transparent md:block"
         style={{ left: largeurTexte, right: largeurPanneau }}
         data-degrade-scene
       />
       <div
-        className="pointer-events-none absolute bottom-0 z-[2300] hidden px-6 pb-4 pt-8 md:block"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-[2300] hidden px-6 pb-3 pt-6 md:block"
         style={{ left: largeurTexte, right: largeurPanneau }}
         data-zone-bandeau
       >
         <div className="pointer-events-auto mx-auto max-w-4xl">
-          <div className="max-h-[30vh] overflow-y-auto">{bandeau}</div>
+          <div className="max-h-[22vh] overflow-y-auto">{bandeau}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {liensSujet.length > 0 ? (
               <button
@@ -1118,22 +1231,10 @@ function SceneRecit({
             </button>
           ) : null}
         </div>
-        <div className="pointer-events-auto mx-auto mt-2 max-w-4xl">{friseWhen(false)}</div>
-        <div className="pointer-events-auto mx-auto mt-2 flex max-w-4xl flex-wrap items-center gap-3">
-          <button type="button" className="text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
-            En savoir plus
-          </button>
-          {lectureEnAttente ? (
-            <p className="mt-1 text-xs text-white/70" data-lecture-attente>
-              Lecture en attente, Suivante pour continuer
-            </p>
-          ) : null}
-          {controles}
-        </div>
       </div>
       {texteOuvert ? (
         <aside
-          className="absolute bottom-0 left-0 top-12 z-[2350] hidden w-[25rem] flex-col border-r border-white/15 bg-black/80 text-white shadow-xl md:flex"
+          className="absolute bottom-0 left-0 top-12 z-[2350] hidden min-h-0 w-[25rem] flex-col border-r border-white/15 bg-black/80 text-white shadow-xl md:flex"
           data-panneau-texte-cadre
         >
           <PanneauTexteRecit
@@ -1146,6 +1247,7 @@ function SceneRecit({
             noms={nomsSujet}
             onSurvol={setSurvolId}
             onNom={ouvrirNom}
+            onInfobulle={setInfobulle}
           />
         </aside>
       ) : (
@@ -1169,56 +1271,11 @@ function SceneRecit({
           ‹
         </button>
       ) : null}
-      <div
-        className={`absolute inset-x-0 bottom-0 z-[2300] flex flex-col rounded-t-2xl bg-black/80 md:hidden ${
-          planMobile === "texte" ? "max-h-[72dvh]" : "max-h-[46dvh]"
-        }`}
-      >
-        <OngletsMobile plan={planMobile} onPlan={setPlanMobile} />
-        {planMobile === "texte" ? null : <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>}
-        {planMobile === "recit" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
-            {bandeau}
-            {macros.length > 0 ? (
-              <button type="button" className="mt-2 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
-                {detailsMacro ? "Masquer les détails" : "Détails"}
-              </button>
-            ) : null}
-          </div>
-        ) : planMobile === "texte" ? (
-          <PanneauTexteRecit
-            titre={courante.titre}
-            debut={courante.debut}
-            fin={courante.fin}
-            texte={courante.texte}
-            visuelUrl={courante.visuelUrl}
-            visuelAlt={courante.visuelAlt}
-            noms={nomsSujet}
-            onSurvol={setSurvolId}
-            onNom={ouvrirNom}
-            compact
-          />
-        ) : planMobile === "acteurs" ? (
-          <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} />
-        ) : planMobile === "evenements" ? (
-          <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} />
-        ) : (
-          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} onInfobulle={setInfobulle} />
-        )}
-        <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
-            En savoir plus
-          </button>
-          {lectureEnAttente ? (
-            <p className="mb-2 text-xs text-white/70" data-lecture-attente>
-              Lecture en attente, Suivante pour continuer
-            </p>
-          ) : null}
-          {controles}
-        </div>
-      </div>
       {onglet ? (
-        <div className="hidden md:block">
+        <div
+          className={`absolute right-0 top-12 z-[2350] hidden md:block ${elargi ? "w-[min(28rem,92vw)]" : "w-[min(20rem,88vw)]"} ${friseBureau ? "bottom-0" : "bottom-0"}`}
+          data-panneau-cadre
+        >
           <PanneauWhoWhat
             onglet={onglet}
             elargi={elargi}
@@ -1246,6 +1303,75 @@ function SceneRecit({
           />
         </div>
       ) : null}
+      </div>
+      <div
+        className="relative z-[2300] hidden shrink-0 px-6 pb-3 pt-2 md:block"
+        style={{ paddingLeft: largeurTexte ? largeurTexte + 24 : undefined, paddingRight: largeurPanneau ? largeurPanneau + 24 : undefined }}
+        data-zone-frise
+      >
+        <div className="mx-auto max-w-4xl">{friseBureau}</div>
+        <div className="mx-auto mt-2 flex max-w-4xl flex-wrap items-center gap-3">
+          <button type="button" className="text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
+            En savoir plus
+          </button>
+          {lectureEnAttente ? (
+            <p className="mt-1 text-xs text-white/70" data-lecture-attente>
+              Lecture en attente, Suivante pour continuer
+            </p>
+          ) : null}
+          {controles}
+        </div>
+      </div>
+      <div
+        className={`absolute inset-x-0 bottom-0 z-[2300] flex min-h-0 flex-col overflow-hidden rounded-t-2xl bg-black/80 md:hidden ${
+          planMobile === "texte" ? "h-[72dvh]" : "h-[46dvh]"
+        }`}
+        data-tiroir-mobile={planMobile}
+      >
+        <OngletsMobile plan={planMobile} onPlan={setPlanMobile} />
+        {planMobile === "texte" ? null : <div className="shrink-0 px-3 pt-2">{friseWhen(true)}</div>}
+        {planMobile === "recit" ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2">
+            {bandeau}
+            {macros.length > 0 ? (
+              <button type="button" className="mt-2 text-xs underline underline-offset-2" onClick={() => setDetailsMacro((valeur) => !valeur)}>
+                {detailsMacro ? "Masquer les détails" : "Détails"}
+              </button>
+            ) : null}
+          </div>
+        ) : planMobile === "texte" ? (
+          <PanneauTexteRecit
+            titre={courante.titre}
+            debut={courante.debut}
+            fin={courante.fin}
+            texte={courante.texte}
+            visuelUrl={courante.visuelUrl}
+            visuelAlt={courante.visuelAlt}
+            noms={nomsSujet}
+            onSurvol={setSurvolId}
+            onNom={ouvrirNom}
+            onInfobulle={setInfobulle}
+            compact
+          />
+        ) : planMobile === "acteurs" ? (
+          <ListeActeurs acteurs={acteursVisibles} liens={liens} sujetId={courante.id} onSurvol={setSurvolId} onActeur={ouvrirActeur} onInfobulle={setInfobulle} />
+        ) : planMobile === "evenements" ? (
+          <ListeEvenements evenements={evenementsVisibles} tags={tagsFiltre} onTags={setTagsFiltre} onEvenement={ouvrirEvenement} onSurvol={setSurvolId} onInfobulle={setInfobulle} />
+        ) : (
+          <ListeCauses liens={liensSujet} sujetId={courante.id} noeudActif={evenementActif} onNoeud={ouvrirNoeudCause} onSurvol={setSurvolId} onInfobulle={setInfobulle} />
+        )}
+        <div className="shrink-0 border-t border-white/15 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <button type="button" className="mb-2 text-sm underline underline-offset-2" onClick={() => setDetail(true)}>
+            En savoir plus
+          </button>
+          {lectureEnAttente ? (
+            <p className="mb-2 text-xs text-white/70" data-lecture-attente>
+              Lecture en attente, Suivante pour continuer
+            </p>
+          ) : null}
+          {controles}
+        </div>
+      </div>
       <InfobulleScene
         ancre={infobulle}
         bornes={{
@@ -1254,25 +1380,14 @@ function SceneRecit({
           haut: 8,
           bas: mobile ? 280 : 8,
         }}
+        onGarder={() => {
+          infobulleTenue.current = true;
+        }}
+        onQuitter={() => {
+          infobulleTenue.current = false;
+          setInfobulle(null);
+        }}
       />
-      {fiche ? (
-        <aside
-          className={`absolute top-14 z-[2400] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-ligne bg-papier p-4 text-encre shadow-lg ${onglet ? "left-3" : "right-3"}`}
-          data-fiche-scene
-        >
-          <p className="font-serif text-xl">{fiche.titre}</p>
-          {fiche.date ? <p className="mt-1 text-sm text-terre">{fiche.date}</p> : null}
-          {fiche.description ? <p className="mt-2 text-sm leading-relaxed">{sansInterp(fiche.description)}</p> : null}
-          {fiche.href ? (
-            <a href={fiche.href} className="mt-3 inline-block text-sm text-mer underline-offset-2 hover:underline">
-              Ouvrir la fiche complète
-            </a>
-          ) : null}
-          <button type="button" className="mt-3 block text-sm text-mute" onClick={() => setFiche(null)}>
-            Fermer
-          </button>
-        </aside>
-      ) : null}
       {detail ? (
         <div className="absolute inset-y-0 right-0 z-[2400] flex w-full max-w-lg flex-col bg-papier text-encre shadow-xl" data-detail-sujet>
           <div className="flex items-center justify-between border-b border-ligne px-4 py-3">

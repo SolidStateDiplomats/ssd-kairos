@@ -15,6 +15,7 @@ export type ActeurRecit = {
   role: string | null;
   latitude: number | null;
   longitude: number | null;
+  approximatif: boolean;
 };
 
 export type EvenementFenetre = {
@@ -28,6 +29,7 @@ export type EvenementFenetre = {
   tags: string[];
   latitude: number | null;
   longitude: number | null;
+  approximatif: boolean;
 };
 
 export type LienFenetre = {
@@ -84,6 +86,18 @@ export function couvreAnnee(debut: number | null, fin: number | null, annee: num
   return annee >= bas && annee <= haut;
 }
 
+export function positionPrecise(
+  latitude: number | null,
+  longitude: number | null,
+  approximatif = false,
+): { latitude: number; longitude: number } | null {
+  if (approximatif) return null;
+  if (latitude == null || longitude == null) return null;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  return { latitude, longitude };
+}
+
 export function dansEmprise(latitude: number | null, longitude: number | null, emprise: EmpriseFenetre | null): boolean {
   if (!emprise || latitude == null || longitude == null) return true;
   if (latitude < emprise.sud || latitude > emprise.nord) return false;
@@ -114,6 +128,7 @@ export function acteursDepuis(lignes: readonly Ligne[]): ActeurRecit[] {
       role: roleCourt(ligne.description_courte),
       latitude: nombre(ligne.latitude),
       longitude: nombre(ligne.longitude),
+      approximatif: ligne.approximatif === true,
     });
   }
   return [...parId.values()];
@@ -142,6 +157,7 @@ export function evenementsDepuis(lignes: readonly Ligne[], tagsParId: ReadonlyMa
       tags: tagsParId.get(id) ?? tagsDepuis(ligne.tags),
       latitude: nombre(ligne.latitude),
       longitude: nombre(ligne.longitude),
+      approximatif: ligne.approximatif === true,
     });
   }
   return [...parId.values()];

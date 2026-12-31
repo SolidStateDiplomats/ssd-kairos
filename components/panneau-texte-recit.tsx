@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { formaterAnnee } from "@/lib/annees";
 import { sansInterp } from "@/lib/interp";
 import { segmentsNoms, type NomCitable } from "@/lib/noms-dans-texte";
+import { contenuResume } from "@/lib/resume-scene";
+import { ancreDepuisElement, type AncreInfobulle } from "@/components/infobulle-scene";
 
 export function PanneauTexteRecit({
   titre,
@@ -15,6 +17,7 @@ export function PanneauTexteRecit({
   noms,
   onSurvol,
   onNom,
+  onInfobulle,
   compact,
 }: {
   titre: string;
@@ -26,6 +29,7 @@ export function PanneauTexteRecit({
   noms: readonly NomCitable[];
   onSurvol: (id: string | null) => void;
   onNom: (nom: NomCitable) => void;
+  onInfobulle?: (ancre: AncreInfobulle | null) => void;
   compact?: boolean;
 }) {
   const zone = useRef<HTMLDivElement>(null);
@@ -65,10 +69,48 @@ export function PanneauTexteRecit({
                 type="button"
                 className="text-left text-[#f0c14a] underline decoration-white/30 underline-offset-2"
                 data-nom-cliquable={segment.nom.id}
-                onMouseEnter={() => onSurvol(segment.nom.id)}
-                onMouseLeave={() => onSurvol(null)}
-                onFocus={() => onSurvol(segment.nom.id)}
-                onBlur={() => onSurvol(null)}
+                onMouseEnter={(event) => {
+                  onSurvol(segment.nom.id);
+                  onInfobulle?.(
+                    ancreDepuisElement(
+                      event.currentTarget,
+                      segment.nom.titre,
+                      { x: event.clientX, y: event.clientY },
+                      contenuResume({
+                        titre: segment.nom.titre,
+                        type: segment.nom.type ?? segment.nom.genre,
+                        date: segment.nom.date,
+                        phrase: segment.nom.description,
+                        href: segment.nom.genre === "evenement" ? `/evenements/${segment.nom.id}` : `/entites/${segment.nom.id}`,
+                      }),
+                    ),
+                  );
+                }}
+                onMouseLeave={() => {
+                  onSurvol(null);
+                  onInfobulle?.(null);
+                }}
+                onFocus={(event) => {
+                  onSurvol(segment.nom.id);
+                  onInfobulle?.(
+                    ancreDepuisElement(
+                      event.currentTarget,
+                      segment.nom.titre,
+                      undefined,
+                      contenuResume({
+                        titre: segment.nom.titre,
+                        type: segment.nom.type ?? segment.nom.genre,
+                        date: segment.nom.date,
+                        phrase: segment.nom.description,
+                        href: segment.nom.genre === "evenement" ? `/evenements/${segment.nom.id}` : `/entites/${segment.nom.id}`,
+                      }),
+                    ),
+                  );
+                }}
+                onBlur={() => {
+                  onSurvol(null);
+                  onInfobulle?.(null);
+                }}
                 onClick={() => onNom(segment.nom)}
               >
                 {segment.texte}
